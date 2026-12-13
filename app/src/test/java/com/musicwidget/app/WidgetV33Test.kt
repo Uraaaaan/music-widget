@@ -129,23 +129,6 @@ class WidgetV33Test {
     }
 
     @Test
-    fun probeHeartCover() {
-        val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(Color.rgb(200, 60, 60))
-        }
-        val bitmap = WidgetBackground.fullCover(art, 170f, 170f, WidgetShapes.HEART, scrim = false)
-        val xs = listOf(0.5f)
-        for (fy in listOf(0.02f, 0.1f, 0.3f, 0.5f, 0.7f, 0.85f, 0.92f, 0.95f, 0.99f)) {
-            val p = bitmap.getPixel((bitmap.width * 0.5f).toInt(), (bitmap.height * fy).toInt())
-            println("y=$fy alpha=" + Color.alpha(p) + " rgb=" + Integer.toHexString(p))
-        }
-        for (fx in listOf(0.05f, 0.2f, 0.5f, 0.8f, 0.95f)) {
-            val p = bitmap.getPixel((bitmap.width * fx).toInt(), (bitmap.height * 0.9f).toInt())
-            println("x=$fx alpha=" + Color.alpha(p))
-        }
-    }
-
-    @Test
     fun fullCoverBitmapUsesTheChosenShape() {
         val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.rgb(200, 60, 60))

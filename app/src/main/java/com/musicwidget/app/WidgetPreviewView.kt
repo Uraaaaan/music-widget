@@ -335,7 +335,9 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
         /** v3.1-beta1: キャンバス描画のスタイル用の1枚。 */
         val canvas: Bitmap? = null,
         /** v3.2-bate11: One UI 2×2 の全面ジャケ写（角丸＋下グラデーション）。 */
-        val hero: Bitmap? = null
+        val hero: Bitmap? = null,
+        /** v3.3-beta1: 「全面ジャケット」（写真1枚）。 */
+        val cover: Bitmap? = null
     )
 
     fun render(
@@ -448,6 +450,7 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             append('|').append(colorMode).append(container)
             append('|').append(WidgetPrefs.m3ArtShape(context)).append(WidgetPrefs.m3ButtonShape(context))
             append('|').append(design).append('|').append(WidgetPrefs.m3BgSource(context))
+            append('|').append(WidgetPrefs.fullCoverTitle(context))
             append('|').append(WidgetPrefs.m3ManualColor(context))
             append('|').append(metrics.artDp).append(metrics.controlsDp).append(metrics.playDp)
             append('|').append(metrics.paddingDp).append(metrics.titleSp)
@@ -587,6 +590,24 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
     }
 
     private fun computeLayers(context: Context, i: Inputs): Layers {
+        // v3.3-beta1: 「全面ジャケット」は写真1枚だけ（曲名は View で重ねる）。
+        if (i.m3 && M3Design.isFullCover(i.design)) {
+            return Layers(
+                palette = M3Style.palette(context, i.colorMode, i.art),
+                ink = 0xFFFFFFFF.toInt(),
+                background = null,
+                backgroundRes = 0,
+                backgroundFilter = null,
+                glass = null,
+                cover = WidgetBackground.fullCover(
+                    art = i.art,
+                    widthDp = i.spec.widthDp,
+                    heightDp = i.spec.heightDp,
+                    shape = i.artShape,
+                    scrim = WidgetPrefs.fullCoverTitle(context)
+                )
+            )
+        }
         // v3.1-beta1: キャンバス描画のスタイルは1枚に描いて終わり。
         i.canvas?.let { canvasInputs ->
             val bitmap = M3Canvas.renderCached(
@@ -752,6 +773,28 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
         appliedInk = layers.ink
         appliedPalette = layers.palette
         appliedProgress = -2f
+
+        // v3.3-beta1: 「全面ジャケット」は写真1枚＋（ON のときだけ）曲名。
+        if (layers.cover != null) {
+            val artView = view.findViewById<ImageView>(R.id.widget_art)
+            artView?.setImageBitmap(layers.cover)
+            val titleView = view.findViewById<TextView>(R.id.widget_title)
+            if (titleView != null) {
+                val showTitle = WidgetPrefs.fullCoverTitle(context)
+                titleView.visibility = if (showTitle) View.VISIBLE else View.GONE
+                if (showTitle) {
+                    titleView.text = i.title
+                    titleView.setTextColor(0xFFFFFFFF.toInt())
+                    titleView.setTextSize(
+                        android.util.TypedValue.COMPLEX_UNIT_SP,
+                        WidgetUpdater.fullCoverTitleSp(i.spec.heightDp)
+                    )
+                    titleView.maxLines = if (i.spec.heightDp >= 120f) 2 else 1
+                }
+            }
+            view.findViewById<View>(R.id.widget_root)?.isClickable = false
+            return
+        }
 
         // v3.1-beta1: キャンバス描画のスタイルは、1枚のビットマップとバーだけ。
         if (layers.canvas != null) {
