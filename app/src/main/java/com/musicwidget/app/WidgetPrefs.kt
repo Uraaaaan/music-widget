@@ -87,6 +87,27 @@ object WidgetPrefs {
      */
     private const val KEY_INTERLUDE_DETECT = "interlude_detect"
 
+    /** v3.3-beta1: 「全面ジャケット」で曲名を出すか（既定 OFF）。 */
+    private const val KEY_FULL_COVER_TITLE = "full_cover_title"
+
+    /**
+     * v3.3-beta1: 「ラボ > ベータ版にする」（既定 OFF）。
+     *
+     * ON のときは更新確認をリリース一覧（プレリリース含む）から行う。
+     * OFF のときは従来どおり安定版のみ。いまプレリリース版を入れていても、
+     * 次の安定版が出るまで更新通知は出ない（ダウングレードは案内しない）。
+     */
+    private const val KEY_BETA_CHANNEL = "beta_channel"
+
+    /** v3.3-beta1: 外部設定（署名済み JSON）の利用と状態。 */
+    private const val KEY_REMOTE_ENABLED = "remote_config_enabled"
+    private const val KEY_REMOTE_VERSION = "remote_config_version"
+    private const val KEY_REMOTE_FETCHED_AT = "remote_config_fetched_at"
+    private const val KEY_REMOTE_STATUS = "remote_config_status"
+    private const val KEY_REMOTE_DIGEST = "remote_config_digest"
+    private const val KEY_REMOTE_COLOR_PRESET = "remote_color_preset"
+    private const val KEY_REMOTE_WIDGET_PRESET = "remote_widget_preset"
+
     /**
      * v3.2.1: One UI 2×2 の下部グラデーションの色（白 / 黒 / ジャケット / カスタム）。
      *
@@ -401,12 +422,102 @@ object WidgetPrefs {
     /** ウィジェット枠: 角丸カード / カプセル / スクエア */
     fun m3Container(context: Context): String {
         val stored = prefs(context).getString(KEY_M3_CONTAINER, M3Style.CONTAINER_CARD)
-        return if (stored != null && M3Style.CONTAINERS.contains(stored)) stored else M3Style.CONTAINER_CARD
+        return if (stored == M3Style.CONTAINER_CARD || stored == M3Style.CONTAINER_PILL ||
+            stored == M3Style.CONTAINER_SQUARE || WidgetShapes.isValid(stored)
+        ) {
+            stored!!
+        } else {
+            M3Style.CONTAINER_CARD
+        }
     }
 
     fun setM3Container(context: Context, value: String) {
-        if (!M3Style.CONTAINERS.contains(value)) return
+        if (!(value == M3Style.CONTAINER_CARD || value == M3Style.CONTAINER_PILL ||
+                value == M3Style.CONTAINER_SQUARE || WidgetShapes.isValid(value))
+        ) {
+            return
+        }
         prefs(context).edit().putString(KEY_M3_CONTAINER, value).apply()
+    }
+
+    // ------------------------------------------- v3.3-beta1 全面ジャケット --
+
+    /**
+     * v3.3-beta1: 「全面ジャケット」デザインで曲名を出すか（既定 OFF）。
+     *
+     * OFF はジャケット写真だけ（ボタン・シークバー・文字なし）。ON のときだけ、
+     * 下に薄い幕を敷いて読みやすい曲名を1行重ねる。
+     */
+    fun betaChannel(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BETA_CHANNEL, false)
+
+    fun setBetaChannel(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BETA_CHANNEL, enabled).apply()
+    }
+
+    fun fullCoverTitle(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FULL_COVER_TITLE, false)
+
+    fun setFullCoverTitle(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FULL_COVER_TITLE, show).apply()
+    }
+
+    // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
+
+    /** 外部設定（GitHub の署名済み JSON）を使うか。既定 OFF。 */
+    fun remoteConfigEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REMOTE_ENABLED, false)
+
+    fun setRemoteConfigEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REMOTE_ENABLED, enabled).apply()
+    }
+
+    /** 最後に正常に取得・適用した設定の configVersion（巻き戻し検知に使う）。 */
+    fun remoteConfigVersion(context: Context): Int =
+        prefs(context).getInt(KEY_REMOTE_VERSION, 0)
+
+    fun setRemoteConfigVersion(context: Context, version: Int) {
+        prefs(context).edit().putInt(KEY_REMOTE_VERSION, version.coerceAtLeast(0)).apply()
+    }
+
+    /** 最後に正常取得した日時（Unix ミリ秒。0 = 未取得）。 */
+    fun remoteConfigFetchedAt(context: Context): Long =
+        prefs(context).getLong(KEY_REMOTE_FETCHED_AT, 0L)
+
+    fun setRemoteConfigFetchedAt(context: Context, at: Long) {
+        prefs(context).edit().putLong(KEY_REMOTE_FETCHED_AT, at).apply()
+    }
+
+    /** 最後の取得の結果（[RemoteConfigStatus] の ID）。 */
+    fun remoteConfigStatus(context: Context): String =
+        prefs(context).getString(KEY_REMOTE_STATUS, RemoteConfigStatus.NONE)!!
+
+    fun setRemoteConfigStatus(context: Context, status: String) {
+        prefs(context).edit().putString(KEY_REMOTE_STATUS, status).apply()
+    }
+
+    /** 最後に取得した config.json の SHA-256（同一バージョンの内容変更検知）。 */
+    fun remoteConfigDigest(context: Context): String =
+        prefs(context).getString(KEY_REMOTE_DIGEST, "")!!
+
+    fun setRemoteConfigDigest(context: Context, digest: String) {
+        prefs(context).edit().putString(KEY_REMOTE_DIGEST, digest).apply()
+    }
+
+    /** 色プリセット（外部設定）の選択。空 = 使わない。 */
+    fun remoteColorPreset(context: Context): String =
+        prefs(context).getString(KEY_REMOTE_COLOR_PRESET, "")!!
+
+    fun setRemoteColorPreset(context: Context, id: String) {
+        prefs(context).edit().putString(KEY_REMOTE_COLOR_PRESET, id).apply()
+    }
+
+    /** ウィジェットのデザインプリセット（外部設定）の選択。空 = 使わない。 */
+    fun remoteWidgetPreset(context: Context): String =
+        prefs(context).getString(KEY_REMOTE_WIDGET_PRESET, "")!!
+
+    fun setRemoteWidgetPreset(context: Context, id: String) {
+        prefs(context).edit().putString(KEY_REMOTE_WIDGET_PRESET, id).apply()
     }
 
     /**
@@ -417,15 +528,11 @@ object WidgetPrefs {
      */
     fun m3ArtShape(context: Context): String {
         val stored = prefs(context).getString(KEY_M3_ART_SHAPE, M3Style.ART_SQUIRCLE)
-        if (stored == M3Style.ART_SCALLOP) {
-            prefs(context).edit().putString(KEY_M3_ART_SHAPE, M3Style.ART_SQUIRCLE).apply()
-            return M3Style.ART_SQUIRCLE
-        }
-        return if (stored != null && M3Style.ART_SHAPES.contains(stored)) stored else M3Style.ART_SQUIRCLE
+        return if (WidgetShapes.isValid(stored)) stored!! else M3Style.ART_SQUIRCLE
     }
 
     fun setM3ArtShape(context: Context, value: String) {
-        if (!M3Style.ART_SHAPES.contains(value) || value == M3Style.ART_SCALLOP) return
+        if (!WidgetShapes.isValid(value)) return
         prefs(context).edit().putString(KEY_M3_ART_SHAPE, value).apply()
     }
 
@@ -437,15 +544,11 @@ object WidgetPrefs {
      */
     fun m3ButtonShape(context: Context): String {
         val stored = prefs(context).getString(KEY_M3_BUTTON_SHAPE, M3Style.BUTTON_ROUND)
-        if (stored == M3Style.BUTTON_SCALLOP) {
-            prefs(context).edit().putString(KEY_M3_BUTTON_SHAPE, M3Style.BUTTON_ROUND).apply()
-            return M3Style.BUTTON_ROUND
-        }
-        return if (stored != null && M3Style.BUTTON_SHAPES.contains(stored)) stored else M3Style.BUTTON_ROUND
+        return if (WidgetShapes.isValid(stored)) stored!! else M3Style.BUTTON_ROUND
     }
 
     fun setM3ButtonShape(context: Context, value: String) {
-        if (!M3Style.BUTTON_SHAPES.contains(value) || value == M3Style.BUTTON_SCALLOP) return
+        if (!WidgetShapes.isValid(value)) return
         prefs(context).edit().putString(KEY_M3_BUTTON_SHAPE, value).apply()
     }
 
@@ -566,9 +669,14 @@ object WidgetPrefs {
      * 止まったセッションを拾ったり、Amazon Music を開いたりしないようにする。
      */
     fun enabledPlayers(context: Context): List<String> {
+        // v3.3-beta1: 外部設定で追加された対応アプリ（media_session 等で読めるもの）。
+        // JSON で enabled=true のものは、端末の設定一覧に出していなくても有効にする。
+        val extras = RemoteConfigApplier.extraSupportedPackages(context)
+            .filterNot { NowPlaying.SUPPORTED_PACKAGES.contains(it) }
+        val all = NowPlaying.SUPPORTED_PACKAGES + extras
         val stored = prefs(context).getStringSet(KEY_ENABLED_PLAYERS, null)
-            ?: return NowPlaying.SUPPORTED_PACKAGES
-        return NowPlaying.SUPPORTED_PACKAGES.filter { stored.contains(it) }
+            ?: return all
+        return all.filter { stored.contains(it) || extras.contains(it) }
     }
 
     fun isPlayerEnabled(context: Context, packageName: String?): Boolean {
@@ -599,7 +707,10 @@ object WidgetPrefs {
     }
 
     fun setLastMusicPackage(context: Context, packageName: String?) {
-        if (packageName == null || !NowPlaying.isSupported(packageName)) return
+        if (packageName == null) return
+        val supported = NowPlaying.isSupported(packageName) ||
+            RemoteConfigApplier.extraSupportedPackages(context).contains(packageName)
+        if (!supported) return
         prefs(context).edit().putString(KEY_LAST_MUSIC_APP, packageName).apply()
     }
 
@@ -634,6 +745,16 @@ object WidgetPrefs {
             .putInt(KEY_BLUR_STRENGTH, DEFAULT_BLUR_PERCENT)
             .putBoolean(KEY_SHOW_LYRICS, false)
             .putInt(KEY_LYRIC_OFFSET, 0)
+            // v3.3-beta1: 全面ジャケットの曲名表示・ベータ版チャネル・外部設定。
+            .putBoolean(KEY_FULL_COVER_TITLE, false)
+            .putBoolean(KEY_BETA_CHANNEL, false)
+            .putBoolean(KEY_REMOTE_ENABLED, false)
+            .putInt(KEY_REMOTE_VERSION, 0)
+            .putLong(KEY_REMOTE_FETCHED_AT, 0L)
+            .putString(KEY_REMOTE_STATUS, RemoteConfigStatus.NONE)
+            .putString(KEY_REMOTE_DIGEST, "")
+            .putString(KEY_REMOTE_COLOR_PRESET, "")
+            .putString(KEY_REMOTE_WIDGET_PRESET, "")
             // v3.2.1: ラボの間奏検知（既定 OFF）と、2×2 の下部グラデーション
             // （未設定＝従来の文字色設定から決める）も初期値へ戻す。
             .putBoolean(KEY_INTERLUDE_DETECT, false)

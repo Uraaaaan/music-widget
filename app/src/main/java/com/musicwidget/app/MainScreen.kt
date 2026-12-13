@@ -1105,10 +1105,51 @@ internal fun M3DesignCard(
             M3SectionLabel(stringRes(R.string.m3_bg_label))
             M3BackgroundOptions(state, look)
         }
+        if (M3Design.showsFullCoverTitle(design)) {
+            Spacer(Modifier.height(10.dp))
+            SwitchRow(
+                label = stringRes(R.string.full_cover_title_label),
+                checked = look.fullCoverTitle,
+                onCheckedChange = { state.setFullCoverTitle(it) },
+                hint = stringRes(R.string.full_cover_title_hint)
+            )
+        }
         Spacer(Modifier.height(12.dp))
         M3SectionLabel(stringRes(R.string.m3_color_label))
         M3ColorOptions(state, look)
+        RemoteColorPresetOptions(state, look)
     }
+}
+
+/**
+ * v3.3-beta1: 外部設定（署名済み JSON）のカラープリセット。
+ * 配信されているときだけ、テーマ色の下に選択肢を出す。
+ */
+@Composable
+private fun RemoteColorPresetOptions(state: AppState, look: Look) {
+    val presets = remember(state.revision, state.remoteVersion) { state.remoteColorPresets() }
+    if (presets.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    M3SectionLabel(stringRes(R.string.remote_available_colors))
+    SegmentGroup(
+        options = listOf(
+            SegmentOption("", stringRes(R.string.remote_use_builtin))
+        ) + presets.map { preset ->
+            SegmentOption(
+                preset.id,
+                preset.name,
+                leading = {
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape)
+                            .background(Color(preset.backgroundColor ?: preset.accentColor ?: 0xFF6D4C9F.toInt()))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    )
+                }
+            )
+        },
+        selected = look.remoteColorPreset,
+        onSelect = { state.setRemoteColorPreset(it) }
+    )
 }
 
 /**
@@ -1132,16 +1173,18 @@ internal fun M3ShapeCard(
         onToggle = onToggle,
         modifier = Modifier.padding(top = 10.dp)
     ) {
+        // v3.3-beta1: 参考スクショと同じ 5列のアイコングリッドに刷新。
+        // 枠・ジャケット・ボタンの形を、35 種類のカタログから選ぶ。
         if (M3Design.showsShapeSettings(design)) {
             M3SectionLabel(stringRes(R.string.m3_container_label))
-            M3ContainerOptions(state, look)
-            Spacer(Modifier.height(12.dp))
+            M3ShapeGrid(selected = look.m3Container, onSelect = { state.setM3Container(it) })
+            Spacer(Modifier.height(14.dp))
         }
         M3SectionLabel(stringRes(R.string.m3_art_label))
-        M3ArtOptions(state, look)
-        Spacer(Modifier.height(12.dp))
+        M3ShapeGrid(selected = look.m3Art, onSelect = { state.setM3Art(it) })
+        Spacer(Modifier.height(14.dp))
         M3SectionLabel(stringRes(R.string.m3_button_label))
-        M3ButtonOptions(state, look)
+        M3ShapeGrid(selected = look.m3Button, onSelect = { state.setM3Button(it) })
     }
 }
 
@@ -1164,7 +1207,9 @@ private fun M3DesignOptions(state: AppState, look: Look) {
             SegmentOption(M3Design.TWOTONE, stringRes(R.string.design_twotone)),
             SegmentOption(M3Design.CIRCLE, stringRes(R.string.design_circle)),
             SegmentOption(M3Design.CIRCLE_ART, stringRes(R.string.design_circle_art)),
-            SegmentOption(M3Design.VINYL, stringRes(R.string.design_vinyl))
+            SegmentOption(M3Design.VINYL, stringRes(R.string.design_vinyl)),
+            // v3.3-beta1: 試験的機能の「全面ジャケット」。
+            SegmentOption(M3Design.FULL_COVER, stringRes(R.string.design_full_cover))
         ),
         selected = look.design,
         onSelect = { state.setM3Design(it) }
@@ -1191,46 +1236,6 @@ private fun M3ColorOptions(state: AppState, look: Look) {
         ),
         selected = look.m3Color,
         onSelect = { state.setM3Color(it) }
-    )
-}
-
-@Composable
-private fun M3ContainerOptions(state: AppState, look: Look) {
-    SegmentGroup(
-        // カプセル → ラウンデッド → スクエア の順に統一。
-        options = listOf(
-            SegmentOption(M3Style.CONTAINER_PILL, stringRes(R.string.m3_container_pill), leading = { ShapeIcon(R.drawable.ic_menu_frame_pill) }),
-            SegmentOption(M3Style.CONTAINER_CARD, stringRes(R.string.m3_container_card), leading = { ShapeIcon(R.drawable.ic_menu_frame_card) }),
-            SegmentOption(M3Style.CONTAINER_SQUARE, stringRes(R.string.m3_container_square), leading = { ShapeIcon(R.drawable.ic_menu_frame_square) })
-        ),
-        selected = look.m3Container,
-        onSelect = { state.setM3Container(it) }
-    )
-}
-
-@Composable
-private fun M3ArtOptions(state: AppState, look: Look) {
-    SegmentGroup(
-        options = listOf(
-            SegmentOption(M3Style.ART_CIRCLE, stringRes(R.string.m3_art_circle), leading = { ShapeIcon(R.drawable.ic_menu_shape_circle) }),
-            SegmentOption(M3Style.ART_SQUIRCLE, stringRes(R.string.m3_art_squircle), leading = { ShapeIcon(R.drawable.ic_menu_shape_round) }),
-            SegmentOption(M3Style.ART_SQUARE, stringRes(R.string.m3_art_square), leading = { ShapeIcon(R.drawable.ic_menu_shape_square) })
-        ),
-        selected = look.m3Art,
-        onSelect = { state.setM3Art(it) }
-    )
-}
-
-@Composable
-private fun M3ButtonOptions(state: AppState, look: Look) {
-    SegmentGroup(
-        options = listOf(
-            SegmentOption(M3Style.BUTTON_CIRCLE, stringRes(R.string.m3_button_circle), leading = { ShapeIcon(R.drawable.ic_menu_shape_circle) }),
-            SegmentOption(M3Style.BUTTON_ROUND, stringRes(R.string.m3_button_round), leading = { ShapeIcon(R.drawable.ic_menu_shape_round) }),
-            SegmentOption(M3Style.BUTTON_SQUARE, stringRes(R.string.m3_button_square), leading = { ShapeIcon(R.drawable.ic_menu_shape_square) })
-        ),
-        selected = look.m3Button,
-        onSelect = { state.setM3Button(it) }
     )
 }
 

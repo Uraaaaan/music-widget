@@ -364,21 +364,13 @@ class WidgetV321FinalReviewTest {
     @Test
     fun theDocsUseMinOnlyNotMandatory() {
         val readme = File("../README.md").readText()
-        val notes = File("../V3.2.1-IMPLEMENTATION-NOTES.md").readText()
-        assertTrue("README に [min: 3.2] が無い", readme.contains("[min: 3.2]"))
-        assertFalse(
-            "README が [必須] と [min: 3.2] を併記している",
-            readme.contains("[必須]` と `[min: 3.2]")
-        )
-        assertTrue(
-            "README に [必須] を使わない理由が無い",
-            readme.contains("[必須]") && readme.contains("v3.2 も対象")
-        )
-        assertFalse(
-            "実装メモが [必須] を付けている",
-            notes.contains("`[必須]` /")
-        )
-        assertTrue("実装メモに [min: 3.2] の説明が無い", notes.contains("[min: 3.2]"))
+        // v3.3-beta1: 版番号・強制アップデートの方針・外部設定の説明が
+        // 現在の実装と一致している。
+        assertTrue("README が v3.3-beta1 になっていない", readme.contains("3.3-beta1"))
+        assertTrue("versionCode が 55 でない", readme.contains("versionCode = 55"))
+        assertTrue("強制アップデートを使わない方針が無い", readme.contains("[必須]` を付けると"))
+        assertTrue("外部設定の説明が無い", readme.contains("外部設定"))
+        assertTrue("署名検証の説明が無い", readme.contains("署名"))
     }
 
     // ------------------------------------------------------------ helpers --//

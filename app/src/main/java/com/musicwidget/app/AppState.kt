@@ -44,7 +44,10 @@ enum class Route(val depth: Int) {
     LAB(2),
 
     /** v3.2.2: 「at Music > 引き継ぎ」（別の端末へ再生履歴を移す）。 */
-    AT_MUSIC_TRANSFER(2)
+    AT_MUSIC_TRANSFER(2),
+
+    /** v3.3-beta1: 「その他 > ラボ > 外部設定」（署名付き JSON の取得）。 */
+    REMOTE_CONFIG(3)
 }
 
 /**
@@ -459,9 +462,94 @@ class AppState(val activity: MainActivity) {
      */
     fun interludeDetection(): Boolean = WidgetPrefs.interludeDetection(activity)
 
+    /**
+     * v3.3-beta1: 「ラボ > ベータ版にする」。ON にしたら、すぐ新しい版を
+     * 調べ直す（プレリリースが見つかれば更新カード・通知に出る）。
+     */
+    fun betaChannel(): Boolean = WidgetPrefs.betaChannel(activity)
+
+    fun setBetaChannel(enabled: Boolean) {
+        WidgetPrefs.setBetaChannel(activity, enabled)
+        checkForUpdates()
+        push()
+    }
+
     fun setInterludeDetection(enabled: Boolean) {
         WidgetPrefs.setInterludeDetection(activity, enabled)
         push()
+    }
+
+    // ------------------------------------- v3.3-beta1 全面ジャケット・外部設定 --//
+
+    /** 「全面ジャケット」で曲名を出すか（既定 OFF）。 */
+    fun setFullCoverTitle(show: Boolean) {
+        WidgetPrefs.setFullCoverTitle(activity, show)
+        push()
+        scheduleWidgetUpdate()
+    }
+
+    /** 外部設定の変更を画面へ知らせるための版番号。 */
+    var remoteVersion by mutableIntStateOf(0)
+        private set
+
+    var remoteUpdating by mutableStateOf(false)
+        private set
+
+    fun remoteState(): RemoteConfigState = RemoteConfigManager.state(activity)
+
+    fun remoteColorPresets(): List<RemoteColorPreset> = RemoteConfigApplier.colorPresets(activity)
+
+    fun remoteWidgetPresets(): List<RemoteWidgetPreset> = RemoteConfigApplier.widgetPresets(activity)
+
+    fun remoteTips(): List<RemoteTip> = RemoteConfigApplier.tips(activity)
+
+    fun setRemoteConfigEnabled(enabled: Boolean) {
+        RemoteConfigManager.setEnabled(activity, enabled)
+        remoteVersion++
+        push()
+        scheduleWidgetUpdate()
+    }
+
+    fun setRemoteColorPreset(id: String) {
+        WidgetPrefs.setRemoteColorPreset(activity, id)
+        remoteVersion++
+        push()
+        scheduleWidgetUpdate()
+    }
+
+    fun setRemoteWidgetPreset(id: String) {
+        WidgetPrefs.setRemoteWidgetPreset(activity, id)
+        remoteVersion++
+        push()
+        scheduleWidgetUpdate()
+    }
+
+    /**
+     * 「今すぐ更新」。連続タップによる多重通信を防ぐため、実行中は何もしない。
+     * 通信は裏のスレッドで行い、結果だけを画面へ返す。
+     */
+    fun updateRemoteConfig() {
+        if (remoteUpdating) return
+        remoteUpdating = true
+        Thread({
+            val outcome = try {
+                RemoteConfigManager.updateNow(activity)
+            } catch (t: Throwable) {
+                null
+            }
+            activity.runOnUiThread {
+                remoteUpdating = false
+                remoteVersion++
+                val message = when (outcome?.status) {
+                    RemoteConfigStatus.OK -> R.string.remote_update_success
+                    RemoteConfigStatus.SIGNATURE_FAILED -> R.string.remote_update_signature_failed
+                    else -> R.string.remote_update_failed
+                }
+                toast(activity.getString(message))
+                push()
+                scheduleWidgetUpdate()
+            }
+        }, "remote-config-update").apply { isDaemon = true }.start()
     }
 
     // ------------------------------- v3.2.1 One UI 2×2 の下部グラデ --//
@@ -752,6 +840,8 @@ class AppState(val activity: MainActivity) {
      */
     fun fullReset() {
         WidgetPrefs.reset(activity)
+        // v3.3-beta1: 外部設定の保存ファイルと状態も消す（初期状態 OFF）。
+        RemoteConfigManager.clear(activity)
         AppTheme.reset(activity)
         MusicNowRepository.clear(activity)
         LyricsRepository.clearCache(activity)
@@ -1046,22 +1136,15 @@ class AppState(val activity: MainActivity) {
         }
     )
 
+    /**
+     * v3.3-beta1: 枠・ジャケット・ボタンの形は、35 種類のカタログ
+     * （[WidgetShapes]）の名前をそのまま使う。
+     */
     fun m3ContainerLabel(value: String): String = activity.getString(
-        when (value) {
-            M3Style.CONTAINER_PILL -> R.string.m3_container_pill
-            M3Style.CONTAINER_SQUARE -> R.string.m3_container_square
-            else -> R.string.m3_container_card
-        }
+        WidgetShapes.labelRes(M3Style.containerShape(value))
     )
 
-    fun m3ArtLabel(value: String): String = activity.getString(
-        when (value) {
-            M3Style.ART_CIRCLE -> R.string.m3_art_circle
-            M3Style.ART_SQUARE -> R.string.m3_art_square
-            M3Style.ART_SCALLOP -> R.string.m3_art_scallop
-            else -> R.string.m3_art_squircle
-        }
-    )
+    fun m3ArtLabel(value: String): String = activity.getString(WidgetShapes.labelRes(value))
 
     /** v3.1-beta1: スタイル名。 */
     fun m3DesignLabel(value: String): String = activity.getString(
@@ -1071,6 +1154,7 @@ class AppState(val activity: MainActivity) {
             M3Design.CIRCLE -> R.string.design_circle
             M3Design.CIRCLE_ART -> R.string.design_circle_art
             M3Design.VINYL -> R.string.design_vinyl
+            M3Design.FULL_COVER -> R.string.design_full_cover
             else -> R.string.design_classic
         }
     )
@@ -1087,14 +1171,7 @@ class AppState(val activity: MainActivity) {
         }
     )
 
-    fun m3ButtonLabel(value: String): String = activity.getString(
-        when (value) {
-            M3Style.BUTTON_CIRCLE -> R.string.m3_button_circle
-            M3Style.BUTTON_SQUARE -> R.string.m3_button_square
-            M3Style.BUTTON_SCALLOP -> R.string.m3_button_scallop
-            else -> R.string.m3_button_round
-        }
-    )
+    fun m3ButtonLabel(value: String): String = activity.getString(WidgetShapes.labelRes(value))
 
     private fun modeLabel(value: String): String = activity.getString(
         when (value) {
@@ -1159,7 +1236,11 @@ class Look private constructor(
     val lyrics: Boolean,
     /** v3.2-bate5: 歌詞の取得元は「自動」（v3.2-bate13 以降は LRCLIB のみ）。 */
     /** v3.2-bate2: 歌詞のタイミング微調整（0.1 秒単位、-20..+20）。 */
-    val lyricOffset: Int
+    val lyricOffset: Int,
+    /** v3.3-beta1: 全面ジャケットで曲名を出すか。 */
+    val fullCoverTitle: Boolean,
+    /** v3.3-beta1: 外部設定のカラープリセット（空 = 標準）。 */
+    val remoteColorPreset: String
 ) {
     val bgAlbum: Boolean get() = bgMode == WidgetPrefs.BG_ALBUM
 
@@ -1190,7 +1271,9 @@ class Look private constructor(
             transition = WidgetPrefs.transition(context),
             blur = WidgetPrefs.blurPercent(context),
             lyrics = WidgetPrefs.showLyrics(context),
-            lyricOffset = WidgetPrefs.lyricOffsetTenths(context)
+            lyricOffset = WidgetPrefs.lyricOffsetTenths(context),
+            fullCoverTitle = WidgetPrefs.fullCoverTitle(context),
+            remoteColorPreset = WidgetPrefs.remoteColorPreset(context)
         )
     }
 }

@@ -901,4 +901,81 @@ object WidgetBackground {
         }
         return out
     }
+
+    // ------------------------------------- v3.3-beta1 全面ジャケット／形の枠 --//
+
+    /**
+     * v3.3-beta1: 「全面ジャケット」の1枚絵。
+     *
+     * セルいっぱいにジャケット写真を CENTER_CROP し、選んだ
+     * [WidgetShapes] の形で切り抜く。角の外側は透明なので、壁紙がそのまま見える。
+     * [scrim] が true のとき（曲名 ON）は、下 45% に薄い黒の幕を敷いて、
+     * 白文字の曲名が明るい写真の上でも読めるようにする。
+     *
+     * 写真が無いときは [surface] のベタ面を同じ形で描く（設定が消えない）。
+     */
+    fun fullCover(
+        art: Bitmap?,
+        widthDp: Float,
+        heightDp: Float,
+        shape: String,
+        scrim: Boolean,
+        surface: Int = 0xFF202124.toInt()
+    ): Bitmap {
+        val width = (widthDp * 3f).toInt().coerceIn(240, 1400)
+        val perDp = width / widthDp.coerceAtLeast(1f)
+        val height = (heightDp * perDp).toInt().coerceAtLeast(120)
+        val normalized = WidgetShapes.normalize(shape)
+        val key = "fc|${art?.let { fingerprint(it) } ?: "none"}|$widthDp|$heightDp|" +
+            "$normalized|$scrim|$surface"
+        cacheGet(key)?.let { return it }
+
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.clipPath(WidgetShapes.path(normalized, RectF(0f, 0f, w, h)))
+
+        if (art != null) {
+            drawCover(canvas, art, w, h, smooth = true)
+        } else {
+            canvas.drawColor(surface)
+        }
+
+        if (scrim) {
+            val top = h * 0.55f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, top, 0f, h,
+                    0x00000000, 0xA6000000.toInt(),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, top, w, h, paint)
+        }
+
+        cachePut(key, output)
+        return output
+    }
+
+    /**
+     * v3.3-beta1: ウィジェットの枠（コンテナ）を [WidgetShapes] の形で描いた
+     * 白い面。drawable と同じく、色は WidgetUpdater が setColorFilter で乗せる。
+     */
+    fun containerSurface(widthDp: Float, heightDp: Float, shape: String): Bitmap {
+        val normalized = WidgetShapes.normalize(shape)
+        val width = (widthDp * 2f).toInt().coerceIn(96, 900)
+        val perDp = width / widthDp.coerceAtLeast(1f)
+        val height = (heightDp * perDp).toInt().coerceAtLeast(24)
+        val key = "cs|$widthDp|$heightDp|$normalized"
+        cacheGet(key)?.let { return it }
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        canvas.drawPath(
+            WidgetShapes.path(normalized, RectF(0f, 0f, width.toFloat(), height.toFloat())),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+        )
+        cachePut(key, output)
+        return output
+    }
 }

@@ -146,14 +146,20 @@ object MusicNowRepository {
     }
 
     /** メモリ上の集計を保存する。上限の間隔を見て、必要なら書く。 */
-    private fun persist(context: Context, nowMs: Long, force: Boolean) {
+    private fun persist(
+        context: Context,
+        nowMs: Long,
+        force: Boolean,
+        /** v3.3-beta1: ライフサイクル終了時は書き込みの完了まで待つ（commit）。 */
+        commit: Boolean = false
+    ) {
         if (!dirty) {
             if (force) rememberActiveMonth(context, nowMs)
             return
         }
         if (!force && nowMs >= lastPersistAt && nowMs - lastPersistAt < SAVE_INTERVAL_MS) return
         val months = cachedMonths ?: return
-        writeMonths(context, months, nowMs)
+        writeMonths(context, months, nowMs, commit)
     }
 
     // ------------------------------------------------------------ 再生セッション --
@@ -807,11 +813,25 @@ object MusicNowRepository {
      * 曲の切り替わり・一時停止・停止・セッション終了・アプリ内リセットで呼ぶ。
      * 強制終了されたときに失うのは、最後の書き出しからの最大 [SAVE_INTERVAL_MS]。
      */
-    fun flush(context: Context) {
+    fun flush(context: Context, commit: Boolean = false) {
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            persist(context, now, force = true)
+            persist(context, now, force = true, commit = commit)
             rememberActiveMonth(context, now)
+        }
+    }
+
+    /**
+     * v3.3-beta1: 画面を離れる・アプリを終える直前の書き出し。
+     *
+     * 未保存の集計があれば `commit()` で書き終えてから戻る（Android の自動
+     * バックアップが古いファイルを取得しないように）。何も無ければ何もしない。
+     */
+    fun flushOnStop(context: Context) {
+        try {
+            flush(context, commit = true)
+        } catch (t: Throwable) {
+            Log.i(TAG, "flush on stop failed: ${t.javaClass.simpleName}")
         }
     }
 
@@ -921,11 +941,19 @@ object MusicNowRepository {
     private fun writeMonths(
         context: Context,
         months: LinkedHashMap<String, MonthData>,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        /**
+         * v3.3-beta1: true なら `commit()` で書き込みの完了まで待つ。
+         * Android の自動バックアップは「保存された時点のファイル」を取得するので、
+         * 画面を離れる・アプリを終える直前だけは確実に書き終える。
+         * ふだんの5秒ごとの保存は `apply()` のまま（毎回待たない）。
+         */
+        commit: Boolean = false
     ) {
         try {
             val json = serializeMonths(months)
-            prefs(context).edit().putString(KEY_MONTHS, json).apply()
+            val editor = prefs(context).edit().putString(KEY_MONTHS, json)
+            if (commit) editor.commit() else editor.apply()
             // v3.2.1: 書いた内容を、キャッシュの「保存済み」として覚える。
             cachedMonths = months
             cachedRaw = json

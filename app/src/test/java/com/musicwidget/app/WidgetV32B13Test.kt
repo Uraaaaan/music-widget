@@ -301,25 +301,21 @@ class WidgetV32B13Test {
 
     @Test
     fun aSavedScallopFallsBackToRounded() {
-        // ジャケット: スカラップ → 角丸（ラウンデッド）。
+        // v3.3-beta1: スカラップ（12ローブ）は形のカタログに戻ったので、
+        // 保存値はそのまま使える。未知の値だけが角丸へ落ちる。
         WidgetPrefs.store(context).edit().putString("m3_art_shape", M3Style.ART_SCALLOP).commit()
+        assertEquals(M3Style.ART_SCALLOP, WidgetPrefs.m3ArtShape(context))
+        WidgetPrefs.store(context).edit().putString("m3_art_shape", "unknown_shape").commit()
         assertEquals(M3Style.ART_SQUIRCLE, WidgetPrefs.m3ArtShape(context))
-        assertEquals(
-            M3Style.ART_SQUIRCLE,
-            WidgetPrefs.store(context).getString("m3_art_shape", null)
-        )
-        // ボタン: スカラップ → 角丸（ラウンデッド）。
-        WidgetPrefs.store(context).edit().putString("m3_button_shape", M3Style.BUTTON_SCALLOP).commit()
+        // ボタンも同じ（知らない値だけ角丸へ）。
+        WidgetPrefs.store(context).edit().putString("m3_button_shape", "unknown_shape").commit()
+        // v3.3-beta1: 保存値はそのまま（勝手に書き換えない）。読むたびに既定へ落とす。
         assertEquals(M3Style.BUTTON_ROUND, WidgetPrefs.m3ButtonShape(context))
-        assertEquals(
-            M3Style.BUTTON_ROUND,
-            WidgetPrefs.store(context).getString("m3_button_shape", null)
-        )
-        // 新しくスカラップを保存することはできない。
+        // v3.3-beta1: スカラップはカタログの形なので、新しく保存できる。
         WidgetPrefs.setM3ArtShape(context, M3Style.ART_SCALLOP)
         WidgetPrefs.setM3ButtonShape(context, M3Style.BUTTON_SCALLOP)
-        assertEquals(M3Style.ART_SQUIRCLE, WidgetPrefs.m3ArtShape(context))
-        assertEquals(M3Style.BUTTON_ROUND, WidgetPrefs.m3ButtonShape(context))
+        assertEquals(M3Style.ART_SCALLOP, WidgetPrefs.m3ArtShape(context))
+        assertEquals(M3Style.BUTTON_SCALLOP, WidgetPrefs.m3ButtonShape(context))
     }
 
     @Test

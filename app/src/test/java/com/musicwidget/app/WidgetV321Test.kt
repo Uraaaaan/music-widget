@@ -456,9 +456,13 @@ class WidgetV321Test {
         )
         val white = hero(0xFFFFFF, TintInk.LIGHT_VEIL_ALPHA)
         val x = white.width / 2
+        // v3.3-beta1: 幕は 0.34 から。曲名より上はジャケ写のまま、曲名の位置
+        // （0.5 前後）ではもう少し明るくなり、下端はしっかり白くなる。
+        val atTop = Color.red(white.getPixel(x, (white.height * 0.30f).toInt()))
         val atHalf = Color.red(white.getPixel(x, (white.height * 0.52f).toInt()))
         val atBottom = Color.red(white.getPixel(x, (white.height * 0.97f).toInt()))
-        assertTrue("5割でまだ幕がかかっている（$atHalf）", atHalf < 80)
+        assertEquals("曲名より上に幕がかかっている", 30, atTop)
+        assertTrue("曲名の位置で幕がかかっていない（$atHalf）", atHalf > 60)
         assertTrue("下端が白くなっていない（$atBottom）", atBottom > 200)
 
         // 黒い幕は下ほど暗い。
@@ -829,12 +833,14 @@ class WidgetV321Test {
     // ------------- 2. 文字帯で測るコントラストと、届かない色の扱い --//
 
     @Test
-    fun theVeilStartsAtTheHalfAndGetsDenserTowardsTheBottom() {
-        // v3.2.1: 幕は下半分（0.50）から。上半分はジャケ写そのまま（幕 0）。
-        assertEquals(0.50f, TintInk.VEIL_FADE_START)
+    fun theVeilStartsAboveTheTitleAndGetsDenserTowardsTheBottom() {
+        // v3.3-beta1: 幕は 0.34 から（曲名の帯 0.26 の上半分が背景に埋もれる
+        // のを防ぐ）。それより上はジャケ写そのまま（幕 0）。
+        assertEquals(0.34f, TintInk.VEIL_FADE_START)
         assertEquals(0, TintInk.veilAlphaAt(0.10f, 242))
         assertEquals(0, TintInk.veilAlphaAt(0.26f, 242))
-        assertEquals(0, TintInk.veilAlphaAt(0.50f, 242))
+        assertEquals(0, TintInk.veilAlphaAt(0.34f, 242))
+        assertTrue("曲名の位置で幕がかかっていない", TintInk.veilAlphaAt(0.50f, 242) >= 90)
         // 下半分は、下へ行くほど濃くなる（ベタ塗りにならず、なめらか）。
         var previous = -1
         for (fraction in listOf(0.51f, 0.60f, 0.70f, 0.80f, 0.90f, 1f)) {

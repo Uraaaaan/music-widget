@@ -2,6 +2,7 @@ package com.musicwidget.app
 
 import android.os.Build
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -62,6 +63,15 @@ object UpdateChecker {
      */
     const val REPO = "Uraaaaan/music-widget"
     const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    /**
+     * v3.3-beta1: ベータ版チャネルの取得先。
+     *
+     * 「設定 > その他 > ラボ > ベータ版にする」が ON のときだけ、最新1件ではなく
+     * 一覧（新しい順・最大10件）を読み、`draft == false` のリリース
+     * （`prerelease == true` を含む）から、いまより新しい最新版を選ぶ。
+     * OFF のときは従来どおり [API_URL]（安定版のみ）だけを使う。
+     */
+    const val RELEASES_LIST_URL = "https://api.github.com/repos/$REPO/releases?per_page=10"
     /** リリース一覧（`html_url` が空のときの落とし先）。 */
     const val RELEASES_URL = "https://github.com/$REPO/releases"
     const val USER_AGENT = "MusicWidget-Android"
@@ -69,15 +79,29 @@ object UpdateChecker {
     private const val TIMEOUT_MS = 4_000
     private const val TAG = "UpdateChecker"
 
-    /** いまの版より新しいリリースがあるか調べる。通信はここだけで行う。 */
-    fun check(currentVersion: String = BuildConfig.VERSION_NAME): UpdateCheckResult {
+    /**
+     * いまの版より新しいリリースがあるか調べる。通信はここだけで行う。
+     *
+     * @param betaChannel true なら [RELEASES_LIST_URL] の一覧からプレリリースも
+     *   含めて新しい版を探す（「ラボ > ベータ版にする」が ON のとき）。
+     *   false は従来どおり `releases/latest`（安定版）だけ。
+     */
+    fun check(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        betaChannel: Boolean = false
+    ): UpdateCheckResult {
+        val url = if (betaChannel) RELEASES_LIST_URL else API_URL
         val json = try {
-            fetch(API_URL)
+            fetch(url)
         } catch (t: Throwable) {
-            Log.i(TAG, "latest release unavailable: ${t.javaClass.simpleName}")
+            Log.i(TAG, "release unavailable: ${t.javaClass.simpleName}")
             return UpdateCheckResult.FAILED
         }
-        return checkFromJson(json, currentVersion)
+        return if (betaChannel) {
+            checkFromList(json, currentVersion)
+        } else {
+            checkFromJson(json, currentVersion)
+        }
     }
 
     /**
@@ -98,6 +122,46 @@ object UpdateChecker {
             Log.i(TAG, "latest release unreadable: ${t.javaClass.simpleName}")
             UpdateCheckResult.FAILED
         }
+    }
+
+    /**
+     * v3.3-beta1: ベータ版チャネルの応答（リリース一覧の JSON 配列）から、
+     * いまより新しい最新のリリースを1つ選ぶ。
+     *
+     *  - `draft == true` は **常に除外**（下書きは誰にも見せない）。
+     *  - `prerelease == true` は **含める**（ベータ版チャネルなので）。
+     *  - `tag_name` が読めない・バージョンでない項目は飛ばす（1件の壊れで全体を
+     *    失敗にしない。ただし JSON 自体が壊れていれば [UpdateCheckResult.FAILED]）。
+     *  - `min_sdk` で端末が対象外の版も飛ばす。
+     *  - 候補が無ければ「最新」。1件も読めない応答（配列でない等）は失敗。
+     */
+    internal fun checkFromList(
+        json: String?,
+        currentVersion: String,
+        deviceSdk: Int = Build.VERSION.SDK_INT
+    ): UpdateCheckResult {
+        if (json == null) return UpdateCheckResult.FAILED
+        val array = try {
+            JSONArray(json)
+        } catch (t: Throwable) {
+            Log.i(TAG, "release list invalid: ${t.javaClass.simpleName}")
+            return UpdateCheckResult.FAILED
+        }
+        var best: UpdateInfo? = null
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            if (item.optBoolean("draft", false)) continue
+            val tag = item.optString("tag_name").trim()
+            if (tag.isEmpty()) continue
+            val version = tag.removePrefix("v").removePrefix("V").trim()
+            if (parseVersion(version) == null) continue
+            if (!isNewer(version, currentVersion)) continue
+            if (best != null && !isNewer(version, best!!.versionName)) continue
+            // 一覧の項目も stable の JSON と同じ形なので、同じ変換を使う。
+            val info = releaseInfo(item, version, deviceSdk) ?: continue
+            best = info
+        }
+        return if (best == null) UpdateCheckResult.UP_TO_DATE else UpdateCheckResult(best!!, false)
     }
 
     /**
@@ -204,11 +268,19 @@ object UpdateChecker {
         if (tag.isEmpty()) return null
         val version = tag.removePrefix("v").removePrefix("V").trim()
         if (version.isEmpty() || !isNewer(version, currentVersion)) return null
+        return releaseInfo(root, version, deviceSdk)
+    }
 
-        // v3.2: リリースノートは画面・通知に載せる長さに切る（外部入力の
-        // 長さ上限）。制御タグ（[必須] など）は先頭付近に書かれるので、
-        // 切る前に読む。[min_sdk] は切ったあとでは見つからないことがあるため
-        // 判定用の本文は上限まで広げて使う。
+    /**
+     * v3.3-beta1: 1件のリリース JSON を [UpdateInfo] にする（安定版・一覧の共通処理）。
+     *
+     *  - リリースノートは画面・通知に載せる長さに切る（外部入力の長さ上限）。
+     *    制御タグ（[必須] など）は先頭付近に書かれるので、切る前に読む。
+     *  - `[min_sdk: N]` で端末が対象外の版は null（存在自体を知らせない）。
+     *  - `html_url` は https の github.com だけを許し、それ以外は一覧 URL へ落とす。
+     */
+    private fun releaseInfo(root: JSONObject, version: String, deviceSdk: Int): UpdateInfo? {
+        val tag = root.optString("tag_name").trim().ifEmpty { version }
         val body = root.optString("body").trim().take(SafeInput.MAX_RELEASE_BODY_CHARS)
         // v3.1.4: [min_sdk: N] は「この版が動く最低の Android」。端末がそれより
         // 古ければ、この版は非対応として **何もしない**（通知・赤ドット・強制ロックの

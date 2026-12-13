@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  v3.3-beta1: Android 11（API 30）以下向けの自動バックアップ設定。
+
+  **at Music の再生履歴（sharedpref/music_now.xml）だけ** を対象にし、
+  クライアント側の暗号化（clientSideEncryption）が使える場合のみ許可する。
+  暗号化条件を満たせない古い端末では、バックアップの対象外になる
+  （互換性のために暗号化を外すことはしない）。
+
+  `backup_rules.xml`（全除外）はこの版で廃止した。
+-->
+<full-backup-content>
+    <include
+        domain="sharedpref"
+        path="music_now.xml"
+        requireFlags="clientSideEncryption" />
+</full-backup-content>

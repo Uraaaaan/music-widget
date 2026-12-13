@@ -130,12 +130,16 @@ object Lrc {
      *
      * 途中に時刻タグ付きの空行があっても、最初の「歌詞」行の時刻で判定する。
      */
-    fun isIntroInterlude(lines: List<LyricLine>, positionMs: Long): Boolean {
+    fun isIntroInterlude(
+        lines: List<LyricLine>,
+        positionMs: Long,
+        introMs: Long = INTERLUDE_INTRO_MS
+    ): Boolean {
         val first = firstLyricIndex(lines)
         if (first < 0) return false
         val position = positionMs.coerceAtLeast(0L)
         val firstTime = lines[first].timeMs
-        return firstTime >= INTERLUDE_INTRO_MS && position < firstTime
+        return firstTime >= introMs && position < firstTime
     }
 
     /**
@@ -159,10 +163,15 @@ object Lrc {
      * [INTERLUDE_HOLD_MS] を基本に、次の歌詞の
      * [INTERLUDE_SWITCH_BEFORE_NEXT_MS] 前までには必ず切り替わるよう短くする。
      */
-    fun gapHoldMs(previousTimeMs: Long, nextTimeMs: Long): Long {
+    fun gapHoldMs(
+        previousTimeMs: Long,
+        nextTimeMs: Long,
+        holdMs: Long = INTERLUDE_HOLD_MS,
+        switchBeforeMs: Long = INTERLUDE_SWITCH_BEFORE_NEXT_MS
+    ): Long {
         val gap = nextTimeMs - previousTimeMs
-        val latest = gap - INTERLUDE_SWITCH_BEFORE_NEXT_MS
-        return INTERLUDE_HOLD_MS.coerceAtMost(latest).coerceAtLeast(0L)
+        val latest = gap - switchBeforeMs
+        return holdMs.coerceAtMost(latest).coerceAtLeast(0L)
     }
 
     /**
@@ -176,14 +185,22 @@ object Lrc {
      * 歌詞のまま（最大 [INTERLUDE_HOLD_MS]、次の歌詞の
      * [INTERLUDE_SWITCH_BEFORE_NEXT_MS] 前まで）。
      */
-    fun gapLyricPair(lines: List<LyricLine>, positionMs: Long): Pair<Int, Int>? {
+    fun gapLyricPair(
+        lines: List<LyricLine>,
+        positionMs: Long,
+        gapMs: Long = INTERLUDE_GAP_MS,
+        holdMs: Long = INTERLUDE_HOLD_MS,
+        switchBeforeMs: Long = INTERLUDE_SWITCH_BEFORE_NEXT_MS
+    ): Pair<Int, Int>? {
         val position = positionMs.coerceAtLeast(0L)
         val prev = lyricIndexBefore(lines, position)
         if (prev < 0) return null
         val next = lyricIndexAfter(lines, prev)
         if (next < 0) return null
-        if (lines[next].timeMs - lines[prev].timeMs < INTERLUDE_GAP_MS) return null
-        if (position - lines[prev].timeMs < gapHoldMs(lines[prev].timeMs, lines[next].timeMs)) {
+        if (lines[next].timeMs - lines[prev].timeMs < gapMs) return null
+        if (position - lines[prev].timeMs <
+            gapHoldMs(lines[prev].timeMs, lines[next].timeMs, holdMs, switchBeforeMs)
+        ) {
             return null
         }
         return prev to next
@@ -198,8 +215,11 @@ object Lrc {
     fun isGapInterlude(
         lines: List<LyricLine>,
         @Suppress("UNUSED_PARAMETER") index: Int,
-        positionMs: Long
-    ): Boolean = gapLyricPair(lines, positionMs) != null
+        positionMs: Long,
+        timing: RemoteLyricsTiming = RemoteLyricsTiming()
+    ): Boolean = gapLyricPair(
+        lines, positionMs, timing.gapThresholdMs, timing.holdMs, timing.switchBeforeNextMs
+    ) != null
 
     /**
      * いまが間奏中か。
@@ -209,10 +229,15 @@ object Lrc {
      *  2. LRC の時刻タグだけの空行の区間
      *  3. 空白行が無いときの、[INTERLUDE_GAP_MS] 以上の行間
      */
-    fun isInterlude(lines: List<LyricLine>, index: Int, positionMs: Long): Boolean =
-        isIntroInterlude(lines, positionMs) ||
+    fun isInterlude(
+        lines: List<LyricLine>,
+        index: Int,
+        positionMs: Long,
+        timing: RemoteLyricsTiming = RemoteLyricsTiming()
+    ): Boolean =
+        isIntroInterlude(lines, positionMs, timing.introThresholdMs) ||
             isBlankInterlude(lines, positionMs) ||
-            isGapInterlude(lines, index, positionMs)
+            isGapInterlude(lines, index, positionMs, timing)
 
     /** `[offset:+500]`（ミリ秒）。 */
     private val OFFSET = Regex("\\[offset:([+-]?\\d+)]", RegexOption.IGNORE_CASE)
@@ -284,7 +309,9 @@ object Lrc {
         lines: List<LyricLine>,
         positionMs: Long,
         shown: Int = 3,
-        interlude: Boolean = false
+        interlude: Boolean = false,
+        /** v3.3-beta1: 外部設定で変えられる間奏判定のしきい値（ミリ秒）。 */
+        timing: RemoteLyricsTiming = RemoteLyricsTiming()
     ): LyricWindow? {
         if (lines.isEmpty()) return null
         val position = positionMs.coerceAtLeast(0L)
@@ -295,7 +322,7 @@ object Lrc {
             //  2. LRC の時刻タグだけの空行の区間
             //  3. 空行が無いときの、8秒以上の行間
             // 1・3 は「空でない歌詞行」だけを基準にする（間に空行があっても崩れない）。
-            if (isIntroInterlude(lines, position)) {
+            if (isIntroInterlude(lines, position, timing.introThresholdMs)) {
                 val first = firstLyricIndex(lines)
                 val upcoming = if (first >= 0) lines[first].text else ""
                 return LyricWindow("", INTERLUDE_DOTS, if (shown >= 2) upcoming else "")
@@ -310,7 +337,10 @@ object Lrc {
                     next = if (shown >= 2) textAt(lines, next) else ""
                 )
             }
-            val gap = gapLyricPair(lines, position)
+            val gap = gapLyricPair(
+                lines, position,
+                timing.gapThresholdMs, timing.holdMs, timing.switchBeforeNextMs
+            )
             if (gap != null) {
                 // 前には直前の歌詞、現在行に「・・・」、次に次の歌詞。
                 return LyricWindow(
@@ -1136,6 +1166,9 @@ object LyricsRepository {
         // 曲の長さは「この曲」の値を先に控える（待っている間に曲が変わっても、
         // 検索候補はこの曲の長さに近いものを選ぶ）。
         val duration = NowPlaying.durationMs
+        // v3.3-beta1: 外部設定の補正ルール（ホワイトリスト命令だけ）を、検索の
+        // 曲名・アーティスト名にだけ適用する。キャッシュのキーや表示は元の名前のまま。
+        val (searchTitle, searchArtist) = RemoteConfigApplier.normalizeQuery(context, title, artist)
         executor.execute {
             // 曲送りが重なったとき用: メモリに残すのは「まだいまの曲」のときだけ。
             // v3.2.1: 曲が切り替わって中止されたセッションも、結果を反映しない。
@@ -1161,8 +1194,8 @@ object LyricsRepository {
             }
             val text = try {
                 fetchLyrics(
-                    title = title,
-                    artist = artist,
+                    title = searchTitle,
+                    artist = searchArtist,
                     album = album,
                     durationMs = duration,
                     // 429 / 503 を受けたら、検索フォールバックをせずに諦める。
@@ -1410,7 +1443,9 @@ object LyricsRepository {
             lyricPosition(context),
             shown,
             // v3.2.1: 設定 > その他 > ラボ「間奏を自動検知する」。
-            WidgetPrefs.interludeDetection(context)
+            WidgetPrefs.interludeDetection(context),
+            // v3.3-beta1: 外部設定のしきい値（OFF・未取得なら既定値）。
+            RemoteConfigApplier.lyricsTiming(context)
         )
     }
 

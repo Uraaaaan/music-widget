@@ -95,9 +95,9 @@ fun UpdateNoticeDialog() {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // v3.2: update_dialog_body は空（表示しない）。変更点だけを出す。
-                // v3.2.2: 今回の変更点（update_322_changes）を出す。
+                // v3.3-beta1: 今回の変更点（update_33_changes）を出す。
                 Text(
-                    BoldText.annotated(stringRes(R.string.update_322_changes)),
+                    BoldText.annotated(stringRes(R.string.update_33_changes)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )

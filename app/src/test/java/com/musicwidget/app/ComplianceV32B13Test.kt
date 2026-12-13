@@ -216,31 +216,27 @@ class ComplianceV32B13Test {
     // ------------------------------------------------------ バックアップ --//
 
     @Test
-    fun automaticBackupIsOff() {
+    fun automaticBackupIsOnForTheHistoryOnly() {
+        // v3.3-beta1: 許可リスト方式。対象は music_now.xml 1ファイルだけ。
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("android:allowBackup=\"false\""))
+        assertTrue(manifest.contains("android:allowBackup=\"true\""))
         assertTrue(manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
-        assertTrue(manifest.contains("android:fullBackupContent=\"@xml/backup_rules\""))
-        // 旧設定が残っていない。
-        assertFalse(manifest.contains("android:allowBackup=\"true\""))
+        assertTrue(manifest.contains("android:fullBackupContent=\"@xml/full_backup_content\""))
+        assertFalse(manifest.contains("@xml/backup_rules"))
     }
 
     @Test
-    fun theBackupRulesExcludeEverything() {
+    fun theBackupRulesAllowOnlyTheHistory() {
         val extraction = File("src/main/res/xml/data_extraction_rules.xml").readText()
-        assertTrue(extraction.contains("<cloud-backup>"))
+        assertTrue(extraction.contains("<cloud-backup disableIfNoEncryptionCapabilities=\"true\">"))
         assertTrue(extraction.contains("<device-transfer>"))
-        for (domain in listOf("root", "file", "database", "sharedpref", "external")) {
-            assertTrue(
-                "data_extraction_rules に $domain の除外がない",
-                extraction.contains("<exclude domain=\"$domain\" path=\".\" />")
-            )
-        }
+        assertTrue(extraction.contains("<include\n            domain=\"sharedpref\"\n            path=\"music_now.xml\" />"))
+        assertFalse("除外ではなく許可リストで限定する", extraction.contains("<exclude"))
 
-        val legacy = File("src/main/res/xml/backup_rules.xml").readText()
+        val legacy = File("src/main/res/xml/full_backup_content.xml").readText()
         assertTrue(legacy.contains("<full-backup-content>"))
-        assertTrue(legacy.contains("<exclude domain=\"sharedpref\" path=\".\" />"))
-        assertTrue(legacy.contains("<exclude domain=\"file\" path=\".\" />"))
+        assertTrue(legacy.contains("path=\"music_now.xml\""))
+        assertTrue(legacy.contains("requireFlags=\"clientSideEncryption\""))
     }
 
     // ------------------------------------------------------ ポリシー等 --//
@@ -260,7 +256,7 @@ class ComplianceV32B13Test {
         assertFalse(body.contains("NetEase"))
         // 「一切外部送信しない」のような、実装と違う断定はしない。
         assertFalse(body.contains("一切外部"))
-        assertEquals("最終更新日：2026年12月12日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月13日", context.getString(R.string.privacy_updated))
     }
 
     @Test

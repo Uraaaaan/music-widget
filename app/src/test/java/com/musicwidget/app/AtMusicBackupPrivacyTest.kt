@@ -101,7 +101,10 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theManifestKeepsItsBackupAndPermissionRules() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue("allowBackup が false でない", manifest.contains("android:allowBackup=\"false\""))
+        // v3.3-beta1: at Music の再生履歴だけを対象に、自動バックアップを有効にした。
+        assertTrue("allowBackup が true でない", manifest.contains("android:allowBackup=\"true\""))
+        assertTrue(manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
+        assertTrue(manifest.contains("android:fullBackupContent=\"@xml/full_backup_content\""))
         // 新しい権限を足していない（INTERNET と通知だけ）。
         val permissions = Regex("<uses-permission android:name=\"([^\"]+)\"")
             .findAll(manifest).map { it.groupValues[1] }.toSet()
@@ -184,7 +187,7 @@ class AtMusicBackupPrivacyTest {
             )
         )
         assertTrue(privacy.contains("パスワードを忘れた場合、開発者側でも復元できません。"))
-        assertEquals("最終更新日：2026年12月12日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月13日", context.getString(R.string.privacy_updated))
     }
 
     @Test
@@ -241,10 +244,11 @@ class AtMusicBackupPrivacyTest {
     }
 
     @Test
-    fun theVeilIsDenserFromTheHalfDownwards() {
-        // v3.2.2: 0% は完全オフのまま、5割〜100% の幕を濃くする。
-        assertEquals(0, TintInk.veilAlphaAt(0.5f, 242))
-        assertTrue(TintInk.veilAlphaAt(0.6f, 242) > 60)
+    fun theVeilStartsAboveTheTitleAndDensensDownwards() {
+        // v3.3-beta1: 幕は 0.34 から（曲名の上半分が背景に埋もれないため）。
+        assertEquals(0, TintInk.veilAlphaAt(0.34f, 242))
+        assertTrue(TintInk.veilAlphaAt(0.5f, 242) >= 90)
+        assertTrue(TintInk.veilAlphaAt(0.6f, 242) > TintInk.veilAlphaAt(0.5f, 242))
         assertTrue(TintInk.veilAlphaAt(0.75f, 242) > 130)
         assertEquals(242, TintInk.veilAlphaAt(1f, 242))
     }
@@ -292,12 +296,13 @@ class AtMusicBackupPrivacyTest {
 
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
-        assertEquals("3.2.2", BuildConfig.VERSION_NAME)
-        assertEquals(54, BuildConfig.VERSION_CODE)
-        val changes = context.getString(R.string.update_322_changes)
-        assertTrue(changes.contains("at Musicの引き継ぎ機能"))
-        assertTrue(changes.contains("RGBカスタムカラーが正しく表示されない事象"))
-        assertTrue(changes.contains("フローティングツールバーが画面左寄りに表示される事象"))
+        // v3.3-beta1: 更新のお知らせは現在の版の内容。
+        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
+        assertEquals(55, BuildConfig.VERSION_CODE)
+        val changes = context.getString(R.string.update_33_changes)
+        assertTrue(changes.contains("全面ジャケット"))
+        assertTrue(changes.contains("ベータ版への切替機能"))
+        assertTrue(changes.contains("at Musicの自動バックアップ"))
         assertFalse("必須指定が付いている", changes.contains("[必須]"))
         assertFalse(changes.contains("[min:"))
         assertEquals(

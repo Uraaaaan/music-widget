@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v3.3-beta1: Material 3「全面ジャケット」（試験的機能）。
+
+     ウィジェット全面にジャケット写真だけを敷く。ボタン・シークバー・アーティスト名は
+     置かない（本人の指定: 2026-12-13）。設定で「曲名を表示」を ON にしたときだけ、
+     下に薄い幕を敷いた1〜2行の曲名を重ねる（既定 OFF）。
+
+     写真そのものは WidgetUpdater.bindFullCover が、選んだ「ジャケットの形」で
+     切り抜いた1枚のビットマップにして widget_art へ渡す（角の外側は透明）。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <ImageView
+        android:id="@+id/widget_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/art_placeholder_m3"
+        android:contentDescription="@null" />
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="12dp"
+        android:visibility="gone"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="#FFFFFFFF"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:shadowColor="#99000000"
+        android:shadowRadius="7"
+        android:shadowDx="0"
+        android:shadowDy="1" />
+
+    <!-- 更新の赤ドットは、全面ジャケットでは出さない（写真だけのデザインのため）。
+         bind 側もこのレイアウトでは触らない。 -->
+</FrameLayout>

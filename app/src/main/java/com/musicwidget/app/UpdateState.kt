@@ -145,7 +145,9 @@ object UpdateState {
         current: String = BuildConfig.VERSION_NAME
     ): UpdateCheckResult {
         val result = try {
-            UpdateChecker.check(current)
+            // v3.3-beta1: 「ラボ > ベータ版にする」が ON なら、プレリリースも
+            // 含めた一覧から探す（OFF は従来どおり安定版のみ）。
+            UpdateChecker.check(current, WidgetPrefs.betaChannel(context))
         } catch (t: Throwable) {
             Log.i(TAG, "check failed: ${t.javaClass.simpleName}")
             UpdateCheckResult.FAILED

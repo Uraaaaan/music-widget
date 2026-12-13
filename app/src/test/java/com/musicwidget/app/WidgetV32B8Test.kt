@@ -421,10 +421,11 @@ class WidgetV32B8Test {
         assertFalse("デザインカードに形の項目が残っている", design.contains("M3ContainerOptions"))
         assertFalse(design.contains("M3ArtOptions"))
         assertFalse(design.contains("M3ButtonOptions"))
-        val shape = src.substringAfter("internal fun M3ShapeCard(")
-        assertTrue(shape.contains("M3ContainerOptions"))
-        assertTrue(shape.contains("M3ArtOptions"))
-        assertTrue(shape.contains("M3ButtonOptions"))
+        val shape = src.substringAfter("internal fun M3ShapeCard(").substringBefore("@Composable\nprivate fun M3SectionLabel")
+        // v3.3-beta1: 形は 5列グリッド（[M3ShapeGrid]）で選ぶ。
+        assertTrue(shape.contains("M3ShapeGrid(selected = look.m3Container"))
+        assertTrue(shape.contains("M3ShapeGrid(selected = look.m3Art"))
+        assertTrue(shape.contains("M3ShapeGrid(selected = look.m3Button"))
     }
 
     @Test

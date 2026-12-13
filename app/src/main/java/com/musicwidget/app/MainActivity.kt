@@ -99,6 +99,23 @@ class MainActivity : ComponentActivity() {
             .onFailure { Log.w("MainActivity", "backup intent failed", it) }
     }
 
+    /**
+     * v3.3-beta1: Android の自動バックアップは「保存済みの music_now.xml」を
+     * 取得する。画面を離れる時点で未保存の集計を残さないよう、ここで書き切る。
+     * 曲送り・一時停止では従来どおり5秒バッチ＋強制保存が走る。
+     */
+    override fun onStop() {
+        super.onStop()
+        runCatching { MusicNowRepository.flushOnStop(this) }
+            .onFailure { Log.w("MainActivity", "music history flush failed", it) }
+    }
+
+    override fun onDestroy() {
+        runCatching { MusicNowRepository.flushOnStop(this) }
+            .onFailure { Log.w("MainActivity", "music history flush failed", it) }
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         // 通知へのアクセスの許可から戻ってきたとき、いまの曲に追いつく。

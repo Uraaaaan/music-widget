@@ -306,7 +306,7 @@ class WidgetV32Test {
 
     @Test
     fun thePrivacyPolicyIsTheNewOne() {
-        assertEquals("最終更新日：2026年12月12日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月13日", context.getString(R.string.privacy_updated))
         assertEquals("プライバシーポリシー", context.getString(R.string.privacy_title))
         assertEquals("扱うデータ・保存先・外部送信", context.getString(R.string.privacy_subtitle))
         val body = context.getString(R.string.privacy_body)
@@ -330,7 +330,11 @@ class WidgetV32Test {
             "Unixエポックミリ秒の期限情報のみ",
             "完全初期化でも削除されません",
             "保存から30日を経過したものは、次回のアプリ起動時に自動で削除されます",
-            "共有画像にアルバムアートは含まれません"
+            "共有画像にアルバムアートは含まれません",
+            // v3.3-beta1: 外部設定データの取得（署名検証・実行コードなし）。
+            "2-4. 外部設定データの取得",
+            "本アプリは外部から実行コードを取得・実行せず、設定データのみを取得します",
+            "外部設定の取得は利用者の操作によって行われ、自動的な定期取得は行いません"
         )) {
             assertTrue("記載が無い: $phrase", body.contains(phrase))
         }
@@ -341,9 +345,9 @@ class WidgetV32Test {
     @Test
     fun theReadmeFollowsTheNewPolicy() {
         val readme = File("../README.md").readText()
-        // v3.2 の版番号と強制アップデートの方針。
-        assertTrue(readme.contains("versionCode = 53"))
-        assertTrue(readme.contains("[必須]") && readme.contains("[min: 3.2]"))
+        // v3.3-beta1 の版番号と、強制アップデートを使わない方針。
+        assertTrue(readme.contains("versionCode = 55"))
+        assertTrue(readme.contains("3.3-beta1"))
         // 30日の自動削除は「次回の起動時」と正確に書く。
         assertTrue(
             readme.contains("保存から30日を経過した後、次回のアプリ起動時に自動削除されます")
@@ -559,7 +563,10 @@ class WidgetV32Test {
     fun theManifestKeepsTheNeededComponentsAndBlocksCleartext() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:usesCleartextTraffic=\"false\""))
-        assertTrue(manifest.contains("android:allowBackup=\"false\""))
+        // v3.3-beta1: 自動バックアップは at Music の履歴だけを対象に有効。
+        assertTrue(manifest.contains("android:allowBackup=\"true\""))
+        assertTrue(manifest.contains("@xml/data_extraction_rules"))
+        assertTrue(manifest.contains("@xml/full_backup_content"))
         // 通知リスナーは BIND_NOTIFICATION_LISTENER_SERVICE の権限付きで公開。
         assertTrue(manifest.contains("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"))
         // クラッシュ画面・操作レシーバー・FileProvider は非公開。
@@ -604,10 +611,10 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(54, BuildConfig.VERSION_CODE)
-        assertEquals("3.2.2", BuildConfig.VERSION_NAME)
+        assertEquals(55, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
         assertEquals(
-            "MusicWidget/3.2.2 (https://github.com/Uraaaaan/music-widget)",
+            "MusicWidget/3.3-beta1 (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()
         )
     }

@@ -34,7 +34,23 @@ object M3Style {
     const val CONTAINER_PILL = "pill"
     const val CONTAINER_SQUARE = "square"
 
+    /**
+     * v3.3-beta1: 枠も [WidgetShapes] のカタログから選べる。旧コンテナ名
+     * （card / pill / square）は [containerShape] が近い形へ読み替える。
+     */
     val CONTAINERS = listOf(CONTAINER_CARD, CONTAINER_PILL, CONTAINER_SQUARE)
+
+    /** 選択中の枠を、図形カタログの ID に読み替える。 */
+    fun containerShape(container: String?): String = when (container) {
+        CONTAINER_CARD -> WidgetShapes.ROUND
+        CONTAINER_PILL -> WidgetShapes.PILL
+        CONTAINER_SQUARE -> WidgetShapes.SQUARE
+        else -> WidgetShapes.normalize(container)
+    }
+
+    /** 旧コンテナ名か（＝既存の drawable をそのまま使えるか）。 */
+    fun isLegacyContainer(container: String?): Boolean =
+        container == CONTAINER_CARD || container == CONTAINER_PILL || container == CONTAINER_SQUARE
 
     // ------------------------------------------------------ album art shape --
     const val ART_CIRCLE = "circle"
@@ -42,7 +58,8 @@ object M3Style {
     const val ART_SQUARE = "square"
     const val ART_SCALLOP = "scallop"
 
-    val ART_SHAPES = listOf(ART_CIRCLE, ART_SQUIRCLE, ART_SQUARE, ART_SCALLOP)
+    /** v3.3-beta1: ジャケットは 35 種類の形から選ぶ。 */
+    val ART_SHAPES = WidgetShapes.IDS
 
     // --------------------------------------------------------- button frame --
     const val BUTTON_CIRCLE = "circle"
@@ -50,7 +67,8 @@ object M3Style {
     const val BUTTON_SQUARE = "square"
     const val BUTTON_SCALLOP = "scallop"
 
-    val BUTTON_SHAPES = listOf(BUTTON_CIRCLE, BUTTON_ROUND, BUTTON_SQUARE, BUTTON_SCALLOP)
+    /** v3.3-beta1: ボタンの形も 35 種類から選ぶ。 */
+    val BUTTON_SHAPES = WidgetShapes.IDS
 
     /** Corner radius of a rounded-square album art, as a fraction of its size. */
     const val ART_SQUIRCLE_RATIO = 0.2f
@@ -73,7 +91,29 @@ object M3Style {
      * ジャケ写 derives every role from [art] and falls back to ダーク when there is
      * no artwork (or the cover is basically grayscale).
      */
-    fun palette(context: Context, mode: String, art: Bitmap? = null): Palette = when (mode) {
+    fun palette(context: Context, mode: String, art: Bitmap? = null): Palette {
+        // v3.3-beta1: 外部設定のカラープリセットを選んでいれば、それを優先する
+        // （OFF・期限切れ・不正なら null が返るので、下の標準の色で描く）。
+        RemoteConfigApplier.colorPreset(context, WidgetPrefs.remoteColorPreset(context))
+            ?.let { return remotePalette(it) }
+        return basePalette(context, mode, art)
+    }
+
+    /** 外部設定のプリセットから作る色。 */
+    private fun remotePalette(preset: RemoteColorPreset): Palette {
+        val surface = preset.backgroundColor ?: preset.gradient?.colors?.firstOrNull() ?: 0xFF202124.toInt()
+        val accent = preset.accentColor ?: mix(surface, 0xFFFFFFFF.toInt(), 0.35f)
+        return Palette(
+            surface = surface,
+            onSurface = preset.textColor ?: TintInk.ink(surface),
+            accent = accent,
+            // 記号はアクセントの明るさで白 / 黒を決める（プリセットに指定が無い場合）。
+            onAccent = TintInk.ink(accent),
+            alt = preset.gradient?.colors?.getOrNull(1) ?: surface
+        )
+    }
+
+    private fun basePalette(context: Context, mode: String, art: Bitmap?): Palette = when (mode) {
         COLOR_DARK -> darkPalette(context)
 
         COLOR_LIGHT -> lightPalette(context)

@@ -31,7 +31,16 @@ object M3Design {
     const val CIRCLE_ART = "circle_art"
     const val VINYL = "vinyl"
 
-    val ALL = listOf(CLASSIC, BLUR1, TWOTONE, CIRCLE, CIRCLE_ART, VINYL)
+    /**
+     * v3.3-beta1: 全面ジャケット（試験的機能）。
+     *
+     * ウィジェット全面にジャケット写真だけを敷く（ボタン・シークバーなし）。
+     * 設定で曲名の表示 ON / OFF を選べる（既定 OFF）。角は「ジャケットの形」で
+     * 選んだ形に切り抜く。
+     */
+    const val FULL_COVER = "full_cover"
+
+    val ALL = listOf(CLASSIC, BLUR1, TWOTONE, CIRCLE, CIRCLE_ART, VINYL, FULL_COVER)
 
     /** v3.1-beta3 まで存在した「ぼかし V2」（削除。読み込み時は V1 へ）。 */
     const val BLUR2_LEGACY = "blur2"
@@ -85,6 +94,14 @@ object M3Design {
     }
 
     /**
+     * v3.3-beta1: 専用の XML レイアウトで描くデザインか（全面ジャケット）。
+     *
+     * キャンバス描画（[isCanvas]）とは別扱いで、レイアウト自体を
+     * `widget_m3_full_cover.xml` に差し替える。
+     */
+    fun isFullCover(design: String): Boolean = normalize(design) == FULL_COVER
+
+    /**
      * v3.1-beta5: スタイルが背景を固定するか（null ならユーザーの「背景色」設定）。
      *
      *  - [BLUR1]   : ジャケ写ぼかし（標準と同じ配置で背景だけ写真）
@@ -116,6 +133,9 @@ object M3Design {
         CIRCLE, CIRCLE_ART, VINYL -> false
         else -> true
     }
+
+    /** v3.3-beta1: 「全面ジャケット」でだけ出す「曲名を表示」の設定。 */
+    fun showsFullCoverTitle(design: String): Boolean = normalize(design) == FULL_COVER
 
     /**
      * 背景色（Material You / アルバム色 / 2色 / ぼかし / 手動 / 透明）が効くか。

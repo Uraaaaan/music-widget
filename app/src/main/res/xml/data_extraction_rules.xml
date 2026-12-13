@@ -1,31 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  v3.2-bate13: 自動バックアップ・端末間転送から、アプリのデータをすべて除外する。
-  `android:allowBackup="false"` と合わせて、歌詞（メモリ保持のみ）・at Music の
-  集計履歴・最後に再生した曲・設定などがクラウドへ送られないようにする。
-  Android 12（API 31）以降はこのファイルが使われる。
+  v3.3-beta1: Android 12（API 31）以降の自動バックアップ・端末間転送のルール。
+
+  許可リスト方式で **at Music の再生履歴（sharedpref/music_now.xml）だけ** を
+  対象にする。`<include>` を書いた領域では、書いたファイルだけが対象になる。
+
+  - cloud-backup: 暗号化できない端末では実行しない（disableIfNoEncryptionCapabilities）。
+  - device-transfer: 端末間転送でも同じ1ファイルだけ。
+  - cross-platform-transfer は書かない（iOS など別プラットフォームへの転送は
+    有効にしない）。
 -->
 <data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-        <exclude domain="device_root" path="." />
-        <exclude domain="device_file" path="." />
-        <exclude domain="device_database" path="." />
-        <exclude domain="device_sharedpref" path="." />
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include
+            domain="sharedpref"
+            path="music_now.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-        <exclude domain="device_root" path="." />
-        <exclude domain="device_file" path="." />
-        <exclude domain="device_database" path="." />
-        <exclude domain="device_sharedpref" path="." />
+        <include
+            domain="sharedpref"
+            path="music_now.xml" />
     </device-transfer>
 </data-extraction-rules>

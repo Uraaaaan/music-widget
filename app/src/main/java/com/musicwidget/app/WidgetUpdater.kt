@@ -281,13 +281,14 @@ object WidgetUpdater {
      * ため、左上のジャケ写の角と左下の曲名が枠からはみ出していた（2026-12-01 の
      * 実機スクショ）。角丸から逆算した値を足して、中身を内側へ寄せる。
      */
-    internal fun m3SquareCornerInsetDp(container: String): Float = when (container) {
-        M3Style.CONTAINER_PILL -> 6f
-        // v3.1-beta11: ラウンデッドは、余白 3dp でも中身が縦中央寄せで角から
-        // 離れるため、追加の余白は要らない（ジャケ写を 100dp まで広げる）。
-        M3Style.CONTAINER_CARD -> 0f
-        else -> 0f
-    }
+    internal fun m3SquareCornerInsetDp(container: String): Float =
+        when (M3Style.containerShape(container)) {
+            WidgetShapes.PILL -> 6f
+            // v3.1-beta11: ラウンデッドは、余白 3dp でも中身が縦中央寄せで角から
+            // 離れるため、追加の余白は要らない（ジャケ写を 100dp まで広げる）。
+            // v3.3-beta1: 新しい形も、丸みの強いものだけ同じ余白を使う。
+            else -> 0f
+        }
 
     /**
      * v3.1-beta10: 2×2 の右に置く「縦一列のボタン」の幅（dp）。
@@ -319,15 +320,16 @@ object WidgetUpdater {
      * ジャケ写は自分の角が丸いぶん 14dp でも収まる。曲名は文字の左端がそのまま
      * 出るので、テキストだけ追加で内側へ寄せる（ジャケ写を小さくしないため）。
      */
-    internal fun m3SquareTextInsetDp(container: String): Float = when (container) {
-        // v3.1-beta8: 余白を 6dp に詰めたので、カプセル(角丸44dp)では曲名の
-        // 左端が角の弧に 3dp はみ出していた。5 → 9dp に広げる。
-        M3Style.CONTAINER_PILL -> 9f
-        // v3.1-beta11: 余白が 3dp になったので、ラウンデッドでも曲名の左端が
-        // 下端の角丸（28dp）に 1.5dp ほど掛かる。文字だけ 3dp 内側へ。
-        M3Style.CONTAINER_CARD -> 3f
-        else -> 0f
-    }
+    internal fun m3SquareTextInsetDp(container: String): Float =
+        when (M3Style.containerShape(container)) {
+            // v3.1-beta8: 余白を 6dp に詰めたので、カプセル(角丸44dp)では曲名の
+            // 左端が角の弧に 3dp はみ出していた。5 → 9dp に広げる。
+            WidgetShapes.PILL -> 9f
+            // v3.1-beta11: 余白が 3dp になったので、ラウンデッドでも曲名の左端が
+            // 下端の角丸（28dp）に 1.5dp ほど掛かる。文字だけ 3dp 内側へ。
+            WidgetShapes.ROUND, WidgetShapes.SQUIRCLE -> 3f
+            else -> 0f
+        }
 
     /** M3 2×2 の再生ボタンの一辺（右の縦一列の真ん中）。
      *  v3.1-beta9: 50 → 36dp（案3）。
@@ -523,7 +525,9 @@ object WidgetUpdater {
         bind(context, views, variant, style, artOverride, cell)
         // v3.2-bate6: フェード用の常駐 ViewFlipper は、ふだん全部 GONE。
         // 新しいレイアウトを inflate するたびに確実に隠す（残り防止）。
-        hideAllFlippers(views)
+        // v3.3-beta1: 全面ジャケットのレイアウトには Flipper が無いので触らない
+        //（存在しない ID への操作は RemoteViews の適用時に失敗する）。
+        if (!(style == Style.M3 && usesFullCoverLayout(context, variant))) hideAllFlippers(views)
         return views
     }
 
@@ -583,9 +587,12 @@ object WidgetUpdater {
             return variant.layout
         }
         val twoRows = variant.heightDp >= 120f
+        val design = M3Design.resolve(WidgetPrefs.m3Design(context), variant.widthDp, twoRows)
+        // v3.3-beta1: 「全面ジャケット」は専用レイアウト（写真1枚＋曲名だけ）。
+        // 1×2 の狭いレイアウトより先に見る（どのサイズでも全面にする）。
+        if (M3Design.isFullCover(design)) return R.layout.widget_m3_full_cover
         // v3.1-beta7: 狭い 1×2 は、操作列が右エリアに収まるよう詰めたレイアウト。
         if (!twoRows && variant.widthDp < 215f) return R.layout.widget_m3_1row_narrow
-        val design = M3Design.resolve(WidgetPrefs.m3Design(context), variant.widthDp, twoRows)
         if (!M3Design.isCanvas(design, !twoRows)) return variant.layout
         // 円形とレコードは「円」が主役なので、スロットの縦横差で楕円に伸びない
         // よう、均等スケール（fitCenter）のレイアウトを使う。
@@ -759,7 +766,7 @@ object WidgetUpdater {
             // カプセルは端が半円なので、丸の内側（高さの 0.70）までにする
             // （v3.1-beta7: 0.64 → 0.70。「ジャケ写が少し左寄りで小さく見える」
             //  との声を受けて、角丸ジャケ写の角が丸の内側に収まる最大まで広げた）。
-            val capLimit = if (container == M3Style.CONTAINER_PILL) 78f * 0.70f else 78f
+            val capLimit = if (M3Style.containerShape(container) == WidgetShapes.PILL) 78f * 0.70f else 78f
             val base = minOf(78f - M3_ROW_PADDING_DP * 2f, capLimit)
             return if (widthDp < 215f) minOf(base, 58f) else base
         }
@@ -2037,6 +2044,13 @@ object WidgetUpdater {
         } else {
             M3Design.CLASSIC
         }
+        // v3.3-beta1: 外部設定のデザインプリセット（JSON）。選んでいるときだけ、
+        // 背景と装飾を1枚のビットマップにする（文字・ボタンは既存の View のまま）。
+        val remotePreset = if (m3) {
+            RemoteConfigApplier.widgetPreset(context, WidgetPrefs.remoteWidgetPreset(context))
+        } else {
+            null
+        }
         val title = NowPlaying.title.ifBlank { context.getString(R.string.widget_idle_title) }
         val artistText = NowPlaying.artist
         val lines = WidgetPrefs.titleLines(context)
@@ -2056,6 +2070,11 @@ object WidgetUpdater {
         val m3Ink = forcedInk
             ?: (surfaceInputs?.let { M3Canvas.inkColor(it) } ?: palette?.onSurface ?: INK_WHITE)
 
+        // v3.3-beta1: 「全面ジャケット」は写真1枚だけの専用レイアウト。
+        if (m3 && M3Design.isFullCover(design)) {
+            bindFullCover(context, views, variant, art, cell, artShape, palette!!)
+            return
+        }
         // v3.1-beta1: ビットマップ描画のスタイルは、共通レイアウトに1枚の
         // キャンバスを貼って終わり（クリックは透明な当たり判定）。
         if (m3 && M3Design.isCanvas(design, !twoRows)) {
@@ -2174,7 +2193,20 @@ object WidgetUpdater {
             }
         } else {
             views.setViewVisibility(R.id.widget_bg_gradient, View.GONE)
-            if (m3) {
+            if (m3 && remotePreset != null) {
+                // v3.3-beta1: 外部デザインの背景（許可された描画命令だけ）。
+                views.setImageViewBitmap(
+                    R.id.widget_bg_image,
+                    RemoteWidgetEngine.render(
+                        preset = remotePreset,
+                        widthDp = surface.first,
+                        heightDp = surface.second,
+                        art = art,
+                        artShape = artShape
+                    )
+                )
+                views.setInt(R.id.widget_bg_image, "setImageAlpha", 255)
+            } else if (m3) {
                 if (m3Bg != M3Background.DYNAMIC && surfaceInputs != null) {
                     // v3.1-beta1: ぼかし / 2色 / 手動カラーは面をビットマップで描く。
                     // v3.2-bate3: 内容が同じなら作り直さない（入力ハッシュでキャッシュ）。
@@ -2187,12 +2219,22 @@ object WidgetUpdater {
                         )
                     )
                     views.setInt(R.id.widget_bg_image, "setImageAlpha", 255)
-                } else {
+                } else if (M3Style.isLegacyContainer(container)) {
                     // A white shape tinted with the surface colour: one drawable per
                     // container shape instead of one per shape and colour.
                     views.setImageViewResource(
                         R.id.widget_bg_image,
                         M3Style.containerDrawable(container, twoRows)
+                    )
+                    views.setInt(R.id.widget_bg_image, "setColorFilter", palette!!.surface)
+                } else {
+                    // v3.3-beta1: 35 種類の「形」の枠。白い形をビットマップで描き、
+                    // drawable と同じく色フィルターで面の色を乗せる。
+                    views.setImageViewBitmap(
+                        R.id.widget_bg_image,
+                        WidgetBackground.containerSurface(
+                            surface.first, surface.second, M3Style.containerShape(container)
+                        )
                     )
                     views.setInt(R.id.widget_bg_image, "setColorFilter", palette!!.surface)
                 }
@@ -2325,6 +2367,15 @@ object WidgetUpdater {
                 R.id.widget_artist,
                 if (showArtist) View.VISIBLE else View.GONE
             )
+            // v3.3-beta1: 外部デザインが「出さない」と言っている要素を隠す。
+            if (remotePreset != null) {
+                if (!remotePreset.components.title) {
+                    views.setViewVisibility(R.id.widget_title, View.GONE)
+                }
+                if (!remotePreset.components.artist) {
+                    views.setViewVisibility(R.id.widget_artist, View.GONE)
+                }
+            }
         } else {
             // v1.5.1: 白文字には読みやすさのための影を、白ガラスの濃い文字には
             // 影を付けない。同じ大きさの TextView を2枚重ねて片方だけ出す
@@ -2434,6 +2485,10 @@ object WidgetUpdater {
             }
         }
 
+        if (m3 && remotePreset != null && !remotePreset.components.albumArt) {
+            views.setViewVisibility(R.id.widget_art, View.GONE)
+        }
+
         val playing = NowPlaying.isPlaying
         val playIcon = if (playing) R.drawable.ic_m3_pause else R.drawable.ic_m3_play
         if (m3 && palette != null) {
@@ -2499,9 +2554,95 @@ object WidgetUpdater {
             else (if (albumMode) INK_WHITE else oneUiInk)
         )
 
+        if (m3 && remotePreset != null) {
+            if (!remotePreset.components.progress) {
+                views.setViewVisibility(R.id.widget_progress, View.GONE)
+            }
+            if (!remotePreset.components.playPause) {
+                views.setViewVisibility(R.id.widget_play, View.GONE)
+            }
+        }
+
         // v3.1.3 移植: 新しい版があるときだけ、右上に赤いドット（直径22dp）。
         // キャンバス系（円形・レコード）は M3Canvas が同じ位置に描く。
         bindUpdateDot(context, views, hasUpdateNow(context))
+    }
+
+    /** v3.3-beta1: このサイズで「全面ジャケット」のレイアウトを使うか。 */
+    internal fun usesFullCoverLayout(context: Context, variant: Variant): Boolean {
+        if (M3Design.resolve(WidgetPrefs.m3Design(context), variant.widthDp, variant.heightDp >= 120f) !=
+            M3Design.FULL_COVER
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /** v3.3-beta1: 全面ジャケットの曲名サイズ（sp）。セルの高さで決める。 */
+    internal fun fullCoverTitleSp(heightDp: Float): Float = when {
+        heightDp >= 200f -> 17f
+        heightDp >= 120f -> 15f
+        else -> 12f
+    }
+
+    /**
+     * v3.3-beta1: 「全面ジャケット」（試験的機能）の組み立て。
+     *
+     * セルいっぱいのジャケット写真1枚だけを置く。ボタン・シークバー・アーティスト名は
+     * 置かない（本人の指定）。曲名は設定が ON のときだけ、下の薄い幕の上に重ねる。
+     *
+     * 写真は [WidgetBackground.fullCover] が「ジャケットの形」で切り抜いた1枚の
+     * ビットマップにする（角の外側は透明）。タップはアプリを開く（既存の
+     * PendingIntent だけで、JSON から任意の Intent は作れない）。
+     */
+    private fun bindFullCover(
+        context: Context,
+        views: RemoteViews,
+        variant: Variant,
+        art: Bitmap?,
+        cell: Pair<Float, Float>?,
+        artShape: String,
+        palette: M3Style.Palette
+    ) {
+        val wDp = cell?.first ?: variant.widthDp
+        val hDp = cell?.second ?: variant.heightDp
+        val showTitle = WidgetPrefs.fullCoverTitle(context)
+        views.setImageViewBitmap(
+            R.id.widget_art,
+            WidgetBackground.fullCover(
+                art = art,
+                widthDp = wDp,
+                heightDp = hDp,
+                shape = artShape,
+                scrim = showTitle,
+                surface = palette.surface
+            )
+        )
+        val title = NowPlaying.title.ifBlank { context.getString(R.string.widget_idle_title) }
+        val artist = NowPlaying.artist
+        // TalkBack: 写真1枚でも「何の曲か」が読めるようにする。
+        views.setContentDescription(
+            R.id.widget_art,
+            if (artist.isBlank()) title else "$title - $artist"
+        )
+        if (showTitle) {
+            views.setViewVisibility(R.id.widget_title, View.VISIBLE)
+            views.setTextViewText(R.id.widget_title, title)
+            views.setTextColor(R.id.widget_title, INK_WHITE)
+            views.setTextViewTextSize(
+                R.id.widget_title,
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                fullCoverTitleSp(hDp)
+            )
+            views.setInt(R.id.widget_title, "setMaxLines", if (hDp >= 120f) 2 else 1)
+        } else {
+            views.setViewVisibility(R.id.widget_title, View.GONE)
+        }
+        openIntent(context)?.let { open ->
+            views.setOnClickPendingIntent(R.id.widget_art, open)
+            views.setOnClickPendingIntent(R.id.widget_root, open)
+            views.setOnClickPendingIntent(R.id.widget_title, open)
+        }
     }
 
     /**

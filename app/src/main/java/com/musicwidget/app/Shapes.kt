@@ -8,9 +8,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Shared geometry. The スカラップ (scallop) shape is Material 3 Expressive's
- * 12-lobe cookie: r(θ) = R * (0.91 + 0.09 * cos(12θ)), sampled densely and
- * drawn as a path so it stays smooth at any size (jacket, FAB, chips, preview).
+ * Shared geometry.
+ *
+ * v3.3-beta1: 形は [WidgetShapes] のカタログ（35 種類）に移した。ここは
+ * これまでの呼び出し（ジャケット・ボタン・枠・プレビュー）をそのまま
+ * 受けるための薄い入口で、スカラップの式は昔のテスト・互換のために残す。
  */
 object Shapes {
 
@@ -38,42 +40,11 @@ object Shapes {
 
     /**
      * Fills one of the widget shapes inside [rect].
-     * circle / squircle / square / round use rounded rectangles of the same
-     * proportions the layouts use, scallop uses the polar path above.
+     *
+     * 形の ID は [WidgetShapes] のカタログ。古い値（`scallop` など）も
+     * [WidgetShapes.normalize] が読み替える。未知の値はスクワークルへ落とす。
      */
     fun drawShape(canvas: Canvas, shape: String, rect: RectF, paint: Paint) {
-        when (shape) {
-            M3Style.ART_SCALLOP, M3Style.BUTTON_SCALLOP -> {
-                val cx = rect.centerX()
-                val cy = rect.centerY()
-                val radius = minOf(rect.width(), rect.height()) / 2f
-                canvas.drawPath(scallopPath(cx, cy, radius), paint)
-            }
-
-            M3Style.ART_CIRCLE, M3Style.BUTTON_CIRCLE -> {
-                canvas.drawCircle(
-                    rect.centerX(),
-                    rect.centerY(),
-                    minOf(rect.width(), rect.height()) / 2f,
-                    paint
-                )
-            }
-
-            M3Style.ART_SQUIRCLE -> {
-                val radius = minOf(rect.width(), rect.height()) * M3Style.ART_SQUIRCLE_RATIO
-                canvas.drawRoundRect(rect, radius, radius, paint)
-            }
-
-            M3Style.ART_SQUARE -> {
-                val radius = minOf(rect.width(), rect.height()) * M3Style.ART_SQUARE_RATIO
-                canvas.drawRoundRect(rect, radius, radius, paint)
-            }
-
-            else -> {
-                // Button 角丸: 16dp on a 48dp frame.
-                val radius = minOf(rect.width(), rect.height()) * 0.335f
-                canvas.drawRoundRect(rect, radius, radius, paint)
-            }
-        }
+        WidgetShapes.draw(canvas, shape, rect, paint)
     }
 }

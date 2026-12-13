@@ -197,10 +197,11 @@ class WidgetV321WipSrc2Test {
             (TintInk.DARK_VEIL_ALPHA * 70 / 100f).toInt(),
             veil.alpha
         )
-        // 上半分はジャケ写そのまま（幕 0）。
+        // 曲名より上はジャケ写そのまま（幕 0）。v3.3-beta1 で 0.34 から。
         assertEquals(0, TintInk.veilAlphaAt(0.30f, veil.alpha))
-        assertEquals(0, TintInk.veilAlphaAt(0.50f, veil.alpha))
-        assertTrue("下半分でも幕がかかっていない", TintInk.veilAlphaAt(0.60f, veil.alpha) > 0)
+        assertEquals(0, TintInk.veilAlphaAt(0.34f, veil.alpha))
+        assertTrue("曲名の位置で幕がかかっていない", TintInk.veilAlphaAt(0.50f, veil.alpha) > 0)
+        assertTrue("下ほど濃くなっていない", TintInk.veilAlphaAt(0.60f, veil.alpha) > 0)
         assertVeilMatchesTheDrawing(veil, art, "明るい画像・黒い幕")
     }
 

@@ -381,6 +381,7 @@ fun SettingsScreen(state: AppState, route: Route) {
         Route.PRIVACY -> stringRes(R.string.privacy_title)
         Route.UPDATES -> stringRes(R.string.updates_title)
         Route.LAB -> stringRes(R.string.lab_title)
+        Route.REMOTE_CONFIG -> stringRes(R.string.remote_title)
         Route.RESET -> stringRes(R.string.reset_title)
         Route.MAIN -> stringRes(R.string.settings_title)
     }
@@ -402,6 +403,7 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.PRIVACY -> PrivacyDetail()
             Route.UPDATES -> UpdatesDetail()
             Route.LAB -> LabDetail(state)
+            Route.REMOTE_CONFIG -> RemoteConfigDetail(state)
             Route.RESET -> ResetDetail(state)
             Route.MAIN -> Unit
         }
@@ -847,6 +849,34 @@ private fun AtMusicDetail(state: AppState) {
         }
     }
 
+    // v3.3-beta1: Android の自動バックアップの説明（独自のスイッチや
+    // 「バックアップ完了」表示は出さない。完了はアプリから確認できないため）。
+    Spacer(Modifier.height(14.dp))
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                stringRes(R.string.at_music_backup_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringRes(R.string.at_music_backup_scope),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringRes(R.string.at_music_backup_off),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
     // v3.2.2: 端末引き継ぎは、at Music の設定の中に置く（独立した設定項目にしない）。
     Spacer(Modifier.height(8.dp))
     SheetItem(
@@ -869,6 +899,7 @@ private fun AtMusicDetail(state: AppState) {
 @Composable
 private fun LabDetail(state: AppState) {
     val enabled = remember(state.revision) { state.interludeDetection() }
+    val beta = remember(state.revision) { state.betaChannel() }
     Text(
         stringRes(R.string.lab_screen_hint),
         style = MaterialTheme.typography.bodyMedium,
@@ -886,8 +917,24 @@ private fun LabDetail(state: AppState) {
                 onCheckedChange = { state.setInterludeDetection(it) },
                 hint = stringRes(R.string.lab_interlude_hint)
             )
+            // v3.3-beta1: ベータ版チャネル（プレリリースも更新のお知らせに含める）。
+            SwitchRow(
+                label = stringRes(R.string.lab_beta_label),
+                checked = beta,
+                onCheckedChange = { state.setBetaChannel(it) },
+                hint = stringRes(R.string.lab_beta_hint)
+            )
         }
     }
+    // v3.3-beta1: 外部設定（署名済み JSON の取得）。
+    Spacer(Modifier.height(8.dp))
+    SheetItem(
+        iconRes = R.drawable.ic_update_download,
+        title = stringRes(R.string.lab_remote_label),
+        subtitle = stringRes(R.string.lab_remote_subtitle),
+        badge = SheetBadge.Updates,
+        index = 2
+    ) { state.open(Route.REMOTE_CONFIG) }
 }
 
 @Composable
