@@ -48,12 +48,23 @@ class MainActivity : ComponentActivity() {
 
         askForNotificationPermissionIfNeeded()
 
+        // v3.2.2: 24時間より古い引き継ぎの一時ファイルを、起動時に裏で掃除する
+        // （共有中のものは AtMusicTransfer 側が消さない）。
+        Thread({
+            runCatching { AtMusicTransfer.cleanupOldFiles(this) }
+        }, "at-music-cleanup").apply { isDaemon = true }.start()
+
         enableEdgeToEdge()
         setContent {
             val state = remember { AppState(this) }
             appState = state
             // 曲の取り直しやウィジェット更新で失敗しても、画面は落とさない。
-            LaunchedEffect(Unit) { runCatching { state.refresh() } }
+            LaunchedEffect(Unit) {
+                runCatching { state.refresh() }
+                // v3.2.2: Quick Share などで受信した .atmusicbackup を開いたとき。
+                // （初回起動と、起動済みの onNewIntent の両方）
+                runCatching { state.acceptBackupIntent(intent) }
+            }
             AppRoot(state)
         }
     }
@@ -83,6 +94,9 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         runCatching { appState?.refresh() }
             .onFailure { Log.w("MainActivity", "refresh failed", it) }
+        // v3.2.2: アプリが開いたまま受信した引き継ぎファイル。
+        runCatching { appState?.acceptBackupIntent(intent) }
+            .onFailure { Log.w("MainActivity", "backup intent failed", it) }
     }
 
     override fun onResume() {

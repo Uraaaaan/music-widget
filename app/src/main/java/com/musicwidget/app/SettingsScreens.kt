@@ -373,6 +373,7 @@ fun SettingsScreen(state: AppState, route: Route) {
     val title = when (route) {
         Route.THEME -> stringRes(R.string.app_theme_label)
         Route.AT_MUSIC -> stringRes(R.string.at_music_label)
+        Route.AT_MUSIC_TRANSFER -> stringRes(R.string.at_music_transfer_title)
         Route.PREPARE -> stringRes(R.string.section_prepare)
         Route.PLAYERS -> stringRes(R.string.players_label)
         Route.USAGE -> stringRes(R.string.steps_title)
@@ -393,6 +394,7 @@ fun SettingsScreen(state: AppState, route: Route) {
         when (route) {
             Route.THEME -> ThemeDetail(state)
             Route.AT_MUSIC -> AtMusicDetail(state)
+            Route.AT_MUSIC_TRANSFER -> AtMusicTransferDetail(state)
             Route.PREPARE -> PrepareDetail(state)
             Route.PLAYERS -> PlayersDetail(state)
             Route.USAGE -> UsageDetail()
@@ -493,15 +495,29 @@ private fun ThemeDetail(state: AppState) {
 internal fun CustomColorPicker(
     initial: Int,
     onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** v3.2.2: プレビュー用。実機の画面は HSV から始まる（既定）。 */
+    initialMode: ColorMode = ColorMode.HSV
 ) {
     // 中では ARGB を1つだけ持ち、HSV / RGB はその見せ方として使う。
     // HSV の色相は「明度 0・彩度 0」でも失われないよう、HSV モードのあいだは
     // hsv 側を正にして、そこから ARGB を作る（毎フレーム RGB から戻すと、
     // 暗い色を選んだときに色相が 0° へ飛ぶ）。
-    var mode by remember { mutableStateOf(ColorMode.HSV) }
+    var mode by remember { mutableStateOf(initialMode) }
     var argb by remember { mutableIntStateOf(initial or (0xFF shl 24)) }
     var hsv by remember { mutableStateOf(ColorMath.argbToHsv(initial)) }
+
+    // v3.2.2: 外から色が変わったとき（保存値を別画面で変えた・完全初期化した等）は、
+    // ピッカーの表示をその色に合わせる。以前は開いた時点の色を握ったままだったため、
+    // 実際に保存されているカスタムカラーと、バー・丸・HEX の表示がずれることがあった。
+    // 自分で動かしているときは initial も同じ値になるので、何もしない。
+    LaunchedEffect(initial) {
+        val next = initial or (0xFF shl 24)
+        if (next != argb) {
+            argb = next
+            hsv = ColorMath.argbToHsv(next)
+        }
+    }
 
     fun emit(next: Int) {
         argb = next or (0xFF shl 24)
@@ -736,24 +752,56 @@ private fun GradientTrack(stops: List<Int>) {
     )
 }
 
+/**
+ * v3.2.2: テーマカラーの見本。
+ *
+ * 「ダイナミック（壁紙連動）」は、選択中のテーマ色（カスタム RGB など）に
+ * 引っ張られないよう、端末の壁紙連動パレット（Android 12+ の system_accent1〜3）
+ * を直接読む。以前は scheme.primary などを使っていたため、カスタムを選ぶと
+ * ダイナミックの丸までカスタム色になり「ダイナミックがカスタムに反映されて
+ * いる」ように見えていた（本人の実機動画 1000021478）。
+ * 「カスタム（RGB）」は、トーン変換後の primary ではなく、保存している実の RGB を出す。
+ */
 @Composable
 private fun ThemeSwatch(kind: String) {
+    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val custom = remember(kind) {
+        val rgb = AppTheme.customRgb(context)
+        Color(0xFF shl 24 or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2])
+    }
     val color = when (kind) {
         AppTheme.COLOR_RED -> Color(0xFFFA2D48)
         AppTheme.COLOR_BLUE -> Color(0xFF0A7CFF)
         AppTheme.COLOR_PURPLE -> Color(0xFF7C4DFF)
         AppTheme.COLOR_GREEN -> Color(0xFF12B76A)
         AppTheme.COLOR_MONO -> Color(0xFF3F444B)
-        AppTheme.COLOR_CUSTOM -> scheme.primary
+        AppTheme.COLOR_CUSTOM -> custom
         else -> scheme.primary
     }
     if (kind == AppTheme.COLOR_DYNAMIC) {
+        val wallpaper = remember {
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    listOf(
+                        context.getColor(android.R.color.system_accent1_200),
+                        context.getColor(android.R.color.system_accent2_200),
+                        context.getColor(android.R.color.system_accent3_200),
+                        context.getColor(android.R.color.system_accent1_200)
+                    )
+                } else {
+                    listOf(0xFFC7BFFF.toInt(), 0xFFB9E6D3.toInt(), 0xFFFFD8E4.toInt(), 0xFFC7BFFF.toInt())
+                }
+            }.getOrElse {
+                // 端末から読めない（Robolectric など）ときも、カスタム色には染めない。
+                listOf(0xFFC7BFFF.toInt(), 0xFFB9E6D3.toInt(), 0xFFFFD8E4.toInt(), 0xFFC7BFFF.toInt())
+            }
+        }
         Box(
             Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(Brush.sweepGradient(listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.primary)))
+                .background(Brush.sweepGradient(wallpaper.map { Color(it) }))
         )
     } else {
         Box(
@@ -798,6 +846,16 @@ private fun AtMusicDetail(state: AppState) {
             )
         }
     }
+
+    // v3.2.2: 端末引き継ぎは、at Music の設定の中に置く（独立した設定項目にしない）。
+    Spacer(Modifier.height(8.dp))
+    SheetItem(
+        iconRes = R.drawable.ic_restart,
+        title = stringRes(R.string.at_music_transfer_row_title),
+        subtitle = stringRes(R.string.at_music_transfer_row_subtitle),
+        badge = SheetBadge.Theme,
+        index = 1
+    ) { state.open(Route.AT_MUSIC_TRANSFER) }
 }
 
 // ---------------------------------------------------------------- ラボ --
@@ -991,8 +1049,10 @@ private fun UsageDetail() {
  * v3.2-bate10: 設定の親項目「その他」。
  *
  * 設定タブ直下にあった「準備」「使い方」「リセット」を、すべてこの中へ移した
- * （本人の「設定直下は4項目にスッキリ、細かいものはその他へ」）。並びは
- * 準備 → 使い方 → リセット → プライバシーポリシー → 更新履歴。
+ * （本人の「設定直下は4項目にスッキリ、細かいものはその他へ」）。
+ *
+ * v3.2.2（本人指定）: 並びを上から **プライバシーポリシー / 使い方 / ラボ /
+ * 更新履歴 / リセット** に変更（未許可のときだけ「準備」が先頭に残る）。
  *
  * リセットは「Music Now をリセット」「クラッシュ診断情報を削除」「完全初期化」を
  * この1画面で、確認ダイアログ付きで扱う（[ResetDetail]）。
@@ -1014,6 +1074,15 @@ private fun MiscDetail(state: AppState) {
         ) { state.open(Route.PREPARE) }
     }
 
+    // v3.2.2: 上から プライバシーポリシー → 使い方 → ラボ → 更新履歴 → リセット。
+    SheetItem(
+        iconRes = R.drawable.ic_shield,
+        title = stringRes(R.string.privacy_title),
+        subtitle = stringRes(R.string.privacy_subtitle),
+        badge = SheetBadge.Privacy,
+        index = index++
+    ) { state.open(Route.PRIVACY) }
+
     SheetItem(
         iconRes = R.drawable.ic_book,
         title = stringRes(R.string.steps_title),
@@ -1032,28 +1101,21 @@ private fun MiscDetail(state: AppState) {
     ) { state.open(Route.LAB) }
 
     SheetItem(
-        iconRes = R.drawable.ic_restart,
-        title = stringRes(R.string.reset_title),
-        subtitle = stringRes(R.string.reset_subtitle),
-        badge = SheetBadge.Reset,
-        index = index++
-    ) { state.open(Route.RESET) }
-
-    SheetItem(
-        iconRes = R.drawable.ic_shield,
-        title = stringRes(R.string.privacy_title),
-        subtitle = stringRes(R.string.privacy_subtitle),
-        badge = SheetBadge.Privacy,
-        index = index++
-    ) { state.open(Route.PRIVACY) }
-
-    SheetItem(
         iconRes = R.drawable.ic_history,
         title = stringRes(R.string.updates_title),
         subtitle = stringRes(R.string.updates_subtitle),
         badge = SheetBadge.Updates,
         index = index++
     ) { state.open(Route.UPDATES) }
+
+    // リセットは取り返せない操作なので、いちばん下に置く（誤タップしにくくする）。
+    SheetItem(
+        iconRes = R.drawable.ic_restart,
+        title = stringRes(R.string.reset_title),
+        subtitle = stringRes(R.string.reset_subtitle),
+        badge = SheetBadge.Reset,
+        index = index++
+    ) { state.open(Route.RESET) }
 }
 
 // -------------------------------------------------- プライバシーポリシー --
@@ -1107,8 +1169,8 @@ private fun UpdatesDetail() {
             Spacer(Modifier.height(10.dp))
             Text(
                 // v3.2: **太字** を安全に太字表示にする。
-                // v3.2.1: いまの版の変更点を出す。
-                BoldText.annotated(stringRes(R.string.update_321_changes)),
+                // v3.2.2: いまの版の変更点を出す。
+                BoldText.annotated(stringRes(R.string.update_322_changes)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight

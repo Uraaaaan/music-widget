@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- v3.2-bate9: Music Now の共有カード（PNG）を、他のアプリへ渡すためだけの口。
-     cacheDir/share の下だけを公開する（ほかのファイルは見えない）。 -->
+     cacheDir/share の下だけを公開する（ほかのファイルは見えない）。
+
+     v3.2.2: at Music の引き継ぎファイル（.atmusicbackup）も共有するので、
+     cacheDir/at_music_transfer を追加する。公開するのはこの2つの
+     専用ディレクトリだけで、アプリの設定や履歴のファイルは公開しない。 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="share" path="share/" />
+    <cache-path name="at_music_transfer" path="at_music_transfer/" />
 </paths>

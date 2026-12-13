@@ -116,6 +116,9 @@ fun AppRoot(state: AppState) {
                 // v3.1.1: 起動ごとに一度だけ「更新しました」を出す（前回の versionCode と比較）。
                 UpdateNoticeDialog()
 
+                // v3.2.2: 受信した at Music の引き継ぎ（パスワード → 確認 → 結果）。
+                BackupTransferDialogs(state)
+
                 // v3.1.3 / v3.1.4 移植: 更新のお知らせと、キャンセルできない強制アップデート。
                 UpdateDialogs(state)
                 ForcedUpdateDialog(state)
@@ -162,26 +165,19 @@ private fun BottomDock(state: AppState) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 22.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 22.dp),
+        contentAlignment = Alignment.Center
     ) {
-        // 左側の領域（丸ボタンのぶんを空ける）でバーを中央寄せにする。
-        // fillMaxWidth はこの入れ物にだけかけ、バー自体は中身の幅のまま
-        // （Surface が横に伸びて見えないよう、Center で包む）。
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth()
-                // v3.2: 丸ボタンを 60dp → 52dp（左のタブバーの「内枠」＝52dp と
-                // 同じ大きさ）にした。バーは「影の余白16 + ボタン52 + すき間12」
-                // ＝ 80dp を空けて、外枠と重ならず、影も外へ出るようにする。
-                .padding(end = 80.dp),
-            contentAlignment = Alignment.Center
+        // v3.2.2（本人の実機スクショ 1000021481）: 以前は「バーは左の領域で中央寄せ、
+        // 丸ボタンは右端」だったため、全体が画面の左に寄って見えていた。
+        // バーと丸ボタンを1つの Row にして、**まとめて画面の中央**に置く。
+        // タブでバーの幅が変わっても、塊の中心は動かない（左右の余白が均等）。
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
             MainTabBar(state)
-        }
-        // v3.2: 土台（円・色・影）はタブが変わっても同じものを置いたまま。
-        // 16dp の余白で 14dp の影が切れないようにする。
-        Box(Modifier.align(Alignment.CenterEnd).padding(16.dp)) {
             DockActionButton(state, sharing = state.tab == MainTab.MUSIC_NOW)
         }
     }

@@ -162,6 +162,15 @@ object WidgetUpdater {
         val mode = WidgetPrefs.effectiveStockGradient(context, legacyDark)
         val strength = WidgetPrefs.stockGradientStrength(context)
         val backdrop = TintInk.veilBackdrop(art)
+        // v3.2.2: 「自動」はジャケットの色から幕を選ぶ。明るいジャケットには
+        // 白い幕（濃い文字）、暗いジャケットには黒い幕（白い文字）を敷く。
+        // UI には選んだ項目（auto）をそのまま返し、描画だけ解決後の色を使う。
+        val resolved = when (mode) {
+            WidgetPrefs.STOCK_GRADIENT_AUTO ->
+                if (TintInk.isLight(backdrop)) WidgetPrefs.STOCK_GRADIENT_WHITE
+                else WidgetPrefs.STOCK_GRADIENT_BLACK
+            else -> mode
+        }
 
         // 強さ 0%（または未設定で 0）: 幕も下半分のぼかしも乗せず、ジャケ写そのまま。
         if (strength <= 0) {
@@ -187,7 +196,7 @@ object WidgetUpdater {
         fun scaled(alpha: Int): Int =
             (alpha * strength / 100f).roundToInt().coerceIn(0, 255)
 
-        val album = mode == WidgetPrefs.STOCK_GRADIENT_ALBUM
+        val album = resolved == WidgetPrefs.STOCK_GRADIENT_ALBUM
         val tint: Int
         val peak: Int
         val choice: TintInk.InkChoice
@@ -214,7 +223,7 @@ object WidgetUpdater {
                 choice = lightChoice
             }
         } else {
-            val rawTint = when (mode) {
+            val rawTint = when (resolved) {
                 WidgetPrefs.STOCK_GRADIENT_WHITE -> 0xFFFFFF
                 WidgetPrefs.STOCK_GRADIENT_CUSTOM ->
                     WidgetPrefs.stockGradientColor(context) and 0xFFFFFF

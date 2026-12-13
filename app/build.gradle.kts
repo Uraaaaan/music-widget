@@ -201,8 +201,8 @@ android {
         //  - One UI 2×2 の下部グラデーションを白 / 黒 / ジャケット / カスタムから選べる。
         //  - 明るい背景の黒文字がにじむ問題を修正（影と幕の透け）。
         // versionCode は v3.2 の 52 の次。
-        versionCode = 53
-        versionName = "3.2.1"
+        versionCode = 54
+        versionName = "3.2.2"
     }
 
     signingConfigs {

@@ -885,6 +885,12 @@ object WidgetPrefs {
     // -------------------------------------- v3.2.1 One UI 2×2 下部グラデ --//
 
     /** 下部グラデーション: 白い幕（明るい背景＋濃い文字）。 */
+    /**
+     * v3.2.2: ジャケットの色に応じて、白または黒の幕を自動で選ぶ。
+     * （暗いジャケット→黒、明るいジャケット→白）
+     */
+    const val STOCK_GRADIENT_AUTO = "auto"
+
     const val STOCK_GRADIENT_WHITE = "white"
 
     /** 下部グラデーション: 黒い幕（暗い背景＋白い文字）。従来の見た目。 */
@@ -896,7 +902,9 @@ object WidgetPrefs {
     /** 下部グラデーション: 利用者が選んだ色。 */
     const val STOCK_GRADIENT_CUSTOM = "custom"
 
+    /** v3.2.2: 画面に出す順（自動 / 白 / 黒 / ジャケット / カスタム）。 */
     val STOCK_GRADIENTS = listOf(
+        STOCK_GRADIENT_AUTO,
         STOCK_GRADIENT_WHITE,
         STOCK_GRADIENT_BLACK,
         STOCK_GRADIENT_ALBUM,

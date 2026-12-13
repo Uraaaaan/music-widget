@@ -299,19 +299,18 @@ class WidgetV32B11Test {
     // ---------------------------------------------------------- 下部のボタン --//
 
     @Test
-    fun theDockButtonIsPinnedToTheRightEdge() {
+    fun theDockIsCentredAsOneGroup() {
+        // v3.2.2（本人の実機スクショ 1000021481）: 以前の「右端固定」だと、
+        // バー＋丸ボタンの塊が画面の左に寄って見えていた。いまは Row ごと中央。
         val root = File("src/main/java/com/musicwidget/app/AppRoot.kt").readText()
         val dock = root.substringAfter("private fun BottomDock(")
             .substringBefore("private fun DockActionButton(")
-        assertTrue("丸ボタンを右端に固定していない", dock.contains("Alignment.CenterEnd"))
-        assertFalse("中央寄せの Row が残っている", dock.contains("Arrangement.Center"))
-        // バーは左の領域の中で中央寄せ。
-        assertTrue("バーの領域が右のボタンぶんを空けていない", dock.contains("padding(end = 80.dp)"))
-        // v3.2-bate12: 影が切れないよう、外側に上下の余白を取り、さらに
-        // 丸ボタンの外側に余白を入れて影を枠の内側に収める。
+        assertTrue("塊を中央寄せにしていない", dock.contains("Alignment.CenterHorizontally"))
+        assertTrue("バーとボタンの間隔が無い", dock.contains("spacedBy(12.dp"))
+        assertFalse("右端固定の余白が残っている", dock.contains("padding(end = 80.dp)"))
+        // 影が切れないよう、外側に上下左右の余白を取る。
         assertTrue("上下的余白が足りない", dock.contains("top = 16.dp, bottom = 22.dp"))
-        // v3.2-bate15: 土台（円・色・影）は1個だけ。外側の余白は 16dp。
-        assertTrue("丸ボタンの周りに影の余白が無い", dock.contains("Box(Modifier.align(Alignment.CenterEnd).padding(16.dp))"))
+        assertTrue("左右の余白が足りない", dock.contains("padding(start = 16.dp, end = 16.dp"))
         assertTrue("タブでボタンごと入れ替えている", !dock.contains("AnimatedContent("))
     }
 

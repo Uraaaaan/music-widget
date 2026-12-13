@@ -209,6 +209,8 @@ internal const val TWO_BY_TWO_INDEX = 3
 @Composable
 internal fun stockGradientLabel(mode: String): String = stringRes(
     when (mode) {
+        // v3.2.2: ジャケットの色に応じて白 / 黒を自動で選ぶ「自動」。
+        WidgetPrefs.STOCK_GRADIENT_AUTO -> R.string.stock_gradient_auto
         WidgetPrefs.STOCK_GRADIENT_WHITE -> R.string.stock_gradient_white
         WidgetPrefs.STOCK_GRADIENT_ALBUM -> R.string.stock_gradient_album
         WidgetPrefs.STOCK_GRADIENT_CUSTOM -> R.string.stock_gradient_custom
@@ -219,9 +221,12 @@ internal fun stockGradientLabel(mode: String): String = stringRes(
 /**
  * v3.2.1: One UI 2×2 の「下部グラデーション」カード。
  *
- * 白 / 黒 / ジャケット / カスタムの4つ。カスタムだけ、テーマのカスタムカラーと
- * 同じピッカー（HSV / RGB）を開いて色を選べる。文字色とボタンの色は、
- * 幕の明るさに合わせて自動で白 / 黒になる（[TintInk]）。
+ * v3.2.2: 上から **自動 / 白 / 黒 / ジャケット / カスタム** の5つ。
+ * 「自動」はジャケットの色に応じて白または黒の幕を選ぶ。カスタムだけ、
+ * テーマのカスタムカラーと同じピッカー（HSV / RGB）を開いて色を選べる。
+ * 文字色とボタンの色は、幕の明るさに合わせて自動で白 / 黒になる（[TintInk]）。
+ *
+ * v3.2.2: カード内の説明文は本人の指定で削除した（項目とスライダーだけを見せる）。
  */
 @Composable
 private fun StockGradientCard(
@@ -237,14 +242,13 @@ private fun StockGradientCard(
         expanded = expanded,
         onToggle = onToggle
     ) {
-        Text(
-            stringRes(R.string.stock_gradient_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
-        )
         SegmentGroup(
             options = listOf(
+                SegmentOption(
+                    WidgetPrefs.STOCK_GRADIENT_AUTO,
+                    stringRes(R.string.stock_gradient_auto),
+                    leading = { AutoGradientSwatch() }
+                ),
                 SegmentOption(
                     WidgetPrefs.STOCK_GRADIENT_WHITE,
                     stringRes(R.string.stock_gradient_white),
@@ -315,6 +319,25 @@ internal fun stockGradientStrengthText(percent: Int): String =
     } else {
         stringRes(R.string.alpha_value_format, percent)
     }
+
+/**
+ * v3.2.2: 「自動」の見本。暗いジャケットなら黒、明るいジャケットなら白の幕を
+ * 選ぶことを、黒と白の半分ずつの丸で示す。
+ */
+@Composable
+private fun AutoGradientSwatch() {
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.92f), Color.White.copy(alpha = 0.92f))
+                )
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+    )
+}
 
 /** 幕の色の小さな見本（上から下へ溶ける丸）。 */
 @Composable

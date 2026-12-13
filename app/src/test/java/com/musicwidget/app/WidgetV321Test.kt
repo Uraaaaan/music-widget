@@ -188,18 +188,19 @@ class WidgetV321Test {
 
     @Test
     fun theRgbBarsShowTheColourThatChannelWouldProduce() {
+        // v3.2.2: 本人の実機動画を受けて、バーは各チャンネルだけの単色
+        // （黒 → 純赤 / 純緑 / 純青）に変えた。ほかの2色は混ぜない。
         val current = ColorMath.argb(0x10, 0x20, 0x30)
-        // 赤: 0 → FF（緑と青はそのまま）。
         assertEquals(
-            listOf(ColorMath.argb(0x00, 0x20, 0x30), ColorMath.argb(0xFF, 0x20, 0x30)),
+            listOf(0xFF000000.toInt(), 0xFFFF0000.toInt()),
             ColorMath.channelStops(ColorMath.CHANNEL_RED, current)
         )
         assertEquals(
-            listOf(ColorMath.argb(0x10, 0x00, 0x30), ColorMath.argb(0x10, 0xFF, 0x30)),
+            listOf(0xFF000000.toInt(), 0xFF00FF00.toInt()),
             ColorMath.channelStops(ColorMath.CHANNEL_GREEN, current)
         )
         assertEquals(
-            listOf(ColorMath.argb(0x10, 0x20, 0x00), ColorMath.argb(0x10, 0x20, 0xFF)),
+            listOf(0xFF000000.toInt(), 0xFF0000FF.toInt()),
             ColorMath.channelStops(ColorMath.CHANNEL_BLUE, current)
         )
     }
@@ -377,8 +378,9 @@ class WidgetV321Test {
         assertTrue("One UI にカードが無い", oneUi.contains("StockGradientCard("))
         assertFalse("Material 3 にも出ている", m3.contains("StockGradientCard("))
         assertTrue("2×2 だけで出していない", oneUi.contains("state.sizeIndex == TWO_BY_TWO_INDEX"))
-        // 4つの選択肢。
+        // v3.2.2: 「自動」を加えた5つの選択肢。
         for (res in listOf(
+            "stock_gradient_auto",
             "stock_gradient_white",
             "stock_gradient_black",
             "stock_gradient_album",
@@ -842,8 +844,11 @@ class WidgetV321Test {
         }
         assertEquals(242, TintInk.veilAlphaAt(1f, 242))
         // 中間（0.75）はまだピークに達していない＝自然なグラデーション。
+        // v3.2.2: 本人の「もっと濃く」でカーブを強めたので、中間（0.75）は
+        // 半分より濃いが、下端（242）にはまだ届かない。
         val mid = TintInk.veilAlphaAt(0.75f, 242)
-        assertTrue("中間がもうベタ塗り（$mid）", mid in 1..(242 / 2))
+        assertTrue("中間が薄すぎる（$mid）", mid > 242 / 2)
+        assertTrue("中間がもうベタ塗り（$mid）", mid < 242)
         // 幕が無ければどこでも 0。
         assertEquals(0, TintInk.veilAlphaAt(0.9f, 0))
     }
@@ -950,7 +955,7 @@ class WidgetV321Test {
                 "・アプリテーマで「カスタム」を選択した際にスライダーの色が正しく表示されないバグ",
             context.getString(R.string.update_321_changes)
         )
-        assertEquals("**v3.2.1へ更新しました**", context.getString(R.string.update_dialog_title))
+        assertEquals("**v3.2.2へ更新しました**", context.getString(R.string.update_dialog_title))
     }
 
     @Test

@@ -87,14 +87,15 @@ class WidgetV32B10Test {
         val src = File("src/main/java/com/musicwidget/app/SettingsScreens.kt").readText()
         val other = src.substringAfter("private fun MiscDetail(")
             .substringBefore("// -------------------------------------------------- プライバシーポリシー --")
+        // v3.2.2（本人指定）: プライバシーポリシー / 使い方 / ラボ / 更新履歴 / リセット。
+        // 未許可のときだけ「準備」が先頭に残る。
         val order = listOf(
             "R.string.section_prepare" to "Route.PREPARE",
-            "R.string.steps_title" to "Route.USAGE",
-            // v3.2.1: 「ラボ」（試験的な機能）は「使い方」の次。
-            "R.string.lab_title" to "Route.LAB",
-            "R.string.reset_title" to "Route.RESET",
             "R.string.privacy_title" to "Route.PRIVACY",
-            "R.string.updates_title" to "Route.UPDATES"
+            "R.string.steps_title" to "Route.USAGE",
+            "R.string.lab_title" to "Route.LAB",
+            "R.string.updates_title" to "Route.UPDATES",
+            "R.string.reset_title" to "Route.RESET"
         )
         var last = -1
         for ((title, route) in order) {
@@ -222,8 +223,8 @@ class WidgetV32B10Test {
 
     @Test
     fun theVersionIsTheCurrentBuild() {
-        assertEquals("3.2.1", BuildConfig.VERSION_NAME)
-        assertEquals(53, BuildConfig.VERSION_CODE)
+        assertEquals("3.2.2", BuildConfig.VERSION_NAME)
+        assertEquals(54, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))

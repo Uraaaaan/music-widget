@@ -306,7 +306,7 @@ class WidgetV32Test {
 
     @Test
     fun thePrivacyPolicyIsTheNewOne() {
-        assertEquals("最終更新日：2026年12月10日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月12日", context.getString(R.string.privacy_updated))
         assertEquals("プライバシーポリシー", context.getString(R.string.privacy_title))
         assertEquals("扱うデータ・保存先・外部送信", context.getString(R.string.privacy_subtitle))
         val body = context.getString(R.string.privacy_body)
@@ -366,8 +366,8 @@ class WidgetV32Test {
     fun theUpdateDialogHasTheNewBoldTitleAndChangeList() {
         // タイトルは **v3.2へ更新しました**（太字はスパンにする）。
         val title = context.getString(R.string.update_dialog_title)
-        assertEquals("**v3.2.1へ更新しました**", title)
-        assertEquals("v3.2.1へ更新しました", BoldText.annotated(title).text)
+        assertEquals("**v3.2.2へ更新しました**", title)
+        assertEquals("v3.2.2へ更新しました", BoldText.annotated(title).text)
         assertTrue(BoldText.annotated(title).spanStyles.isNotEmpty())
         // 本文（v3.1.4 からの説明）は出さない。
         assertEquals("", context.getString(R.string.update_dialog_body))
@@ -445,10 +445,9 @@ class WidgetV32Test {
         // 左のタブバーの内枠（MainTabItem の 52dp）と同じ。
         assertEquals(52f, DOCK_ACTION_SIZE.value)
         assertTrue(src.contains(".size(DOCK_ACTION_SIZE)"))
-        // バーは「影16 + ボタン52 + すき間12」を空ける（重ならない）。
-        assertTrue(src.contains(".padding(end = 80.dp)"))
-        // 影が切れないよう、外側に 16dp の余白・クリップなし。
-        assertTrue(src.contains("Box(Modifier.align(Alignment.CenterEnd).padding(16.dp))"))
+        // v3.2.2: バーとボタンは 12dp あけて、塊ごと中央に置く。
+        assertTrue(src.contains("spacedBy(12.dp, Alignment.CenterHorizontally)"))
+        assertTrue(src.contains("padding(start = 16.dp, end = 16.dp"))
         assertTrue(src.contains("shadowElevation = 14.dp"))
         assertFalse("丸ボタンをクリップしている", src.contains(".size(DOCK_ACTION_SIZE)\n            .clip("))
         // アイコンも内枠に合わせて小さくする（60dp の 43% のままにしない）。
@@ -605,10 +604,10 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(53, BuildConfig.VERSION_CODE)
-        assertEquals("3.2.1", BuildConfig.VERSION_NAME)
+        assertEquals(54, BuildConfig.VERSION_CODE)
+        assertEquals("3.2.2", BuildConfig.VERSION_NAME)
         assertEquals(
-            "MusicWidget/3.2.1 (https://github.com/Uraaaaan/music-widget)",
+            "MusicWidget/3.2.2 (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()
         )
     }

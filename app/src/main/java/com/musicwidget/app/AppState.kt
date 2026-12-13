@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import java.io.File
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,7 +41,10 @@ enum class Route(val depth: Int) {
     UPDATES(2),
 
     /** v3.2.1: 「その他 > ラボ」（試験的な機能。間奏の自動検知）。 */
-    LAB(2)
+    LAB(2),
+
+    /** v3.2.2: 「at Music > 引き継ぎ」（別の端末へ再生履歴を移す）。 */
+    AT_MUSIC_TRANSFER(2)
 }
 
 /**
@@ -773,6 +777,195 @@ class AppState(val activity: MainActivity) {
         } catch (t: Throwable) {
             // 作り直せない場面（テストなど）でも、状態はもう初期化済み。
         }
+    }
+
+    // ------------------------------------------- v3.2.2 at Music の引き継ぎ --//
+
+    /**
+     * 受信したバックアップの画面状態。
+     *
+     * パスワードはこの中に持たない（入力欄のローカル変数のみ。保存もしない）。
+     */
+    sealed class BackupDialog {
+        /** 一時ファイルを読み終え、パスワードの入力を待っている。 */
+        data class Password(val file: File, val error: String? = null) : BackupDialog()
+
+        /** 復号・検証が終わり、置き換えの確認を待っている。 */
+        data class Confirm(val file: File, val payload: AtMusicBackup.Payload) : BackupDialog()
+
+        /** 読み込み・復号・保存の最中。 */
+        data class Working(val message: String) : BackupDialog()
+
+        /** 結果の案内（成功・失敗）。 */
+        data class Message(val text: String) : BackupDialog()
+    }
+
+    var backupDialog by mutableStateOf<BackupDialog?>(null)
+        private set
+
+    /** 引き継ぎ画面の「別の端末へ共有」を実行中か（二重押しを防ぐ）。 */
+    var transferSharing by mutableStateOf(false)
+        private set
+
+    private var lastBackupToken: String? = null
+    private var lastBackupAt = 0L
+
+    /**
+     * v3.2.2: 起動時（[MainActivity.onCreate]）と、アプリが開いたまま受信したとき
+     * （[MainActivity.onNewIntent]）の両方から呼ぶ。
+     *
+     * MIME だけでは判断せず、拡張子か MIME が合うものだけを、20MiB 上限で
+     * cacheDir へコピーする。同じ Intent を二重に処理しない（トークン＋5秒）。
+     * コピーは IO スレッド。終わったらパスワード入力のダイアログを出す。
+     */
+    fun acceptBackupIntent(intent: Intent) {
+        if (!AtMusicTransfer.looksLikeBackupIntent(intent)) return
+        val uri = AtMusicTransfer.uriFromIntent(intent) ?: return
+        val now = System.currentTimeMillis()
+        val token = "${intent.action}|$uri"
+        if (token == lastBackupToken && now - lastBackupAt < 5_000L) return
+        lastBackupToken = token
+        lastBackupAt = now
+        // この Intent を「処理済み」にする（Activity の作り直しで再処理しない）。
+        try {
+            intent.data = null
+            intent.removeExtra(Intent.EXTRA_STREAM)
+            intent.clipData = null
+        } catch (t: Throwable) {
+            // 消せなくても、上のトークンで二重処理は防げる。
+        }
+        val app = activity.applicationContext
+        backupDialog = BackupDialog.Working(
+            activity.getString(R.string.at_music_transfer_reading)
+        )
+        Thread({
+            try {
+                val file = AtMusicTransfer.copyIncoming(app, uri)
+                onUi { backupDialog = BackupDialog.Password(file) }
+            } catch (t: Throwable) {
+                onUi {
+                    backupDialog = BackupDialog.Message(
+                        activity.getString(R.string.at_music_transfer_invalid)
+                    )
+                }
+            }
+        }, "at-music-receive").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 受信したバックアップのパスワードで復号し、JSON 全体を検証する。
+     * パスワード違い・破損は、現在の履歴を一切変えずにエラーを出す。
+     */
+    fun submitBackupPassword(password: String) {
+        val current = backupDialog as? BackupDialog.Password ?: return
+        if (!AtMusicBackup.isValidPassword(password)) {
+            backupDialog = current.copy(
+                error = activity.getString(R.string.at_music_transfer_password_length)
+            )
+            return
+        }
+        backupDialog = BackupDialog.Working(
+            activity.getString(R.string.at_music_transfer_reading)
+        )
+        Thread({
+            try {
+                val payload = AtMusicTransfer.decryptAndParse(current.file, password)
+                onUi { backupDialog = BackupDialog.Confirm(current.file, payload) }
+            } catch (t: Throwable) {
+                // パスワード・平文はログにも状態にも残さない。
+                onUi {
+                    backupDialog = BackupDialog.Password(
+                        current.file,
+                        activity.getString(R.string.at_music_transfer_receive_error)
+                    )
+                }
+            }
+        }, "at-music-decrypt").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 確認ダイアログで「置き換える」を押したとき。検証済みの履歴で置き換える。
+     * 保存に失敗したら、既存の履歴はそのまま（成功扱いにしない）。
+     */
+    fun confirmBackupImport() {
+        val current = backupDialog as? BackupDialog.Confirm ?: return
+        backupDialog = BackupDialog.Working(
+            activity.getString(R.string.at_music_transfer_reading)
+        )
+        val app = activity.applicationContext
+        Thread({
+            val ok = try {
+                MusicNowRepository.importForTransfer(
+                    app,
+                    current.payload.monthsJson,
+                    current.payload.lastActiveMonth
+                )
+            } catch (t: Throwable) {
+                false
+            }
+            AtMusicTransfer.discard(current.file)
+            onUi {
+                if (ok) {
+                    musicNowPeriod = MusicNowRepository.currentPeriod()
+                    revision++
+                    backupDialog = BackupDialog.Message(
+                        activity.getString(R.string.at_music_transfer_done)
+                    )
+                } else {
+                    backupDialog = BackupDialog.Message(
+                        activity.getString(R.string.at_music_transfer_import_failed)
+                    )
+                }
+            }
+        }, "at-music-import").apply { isDaemon = true }.start()
+    }
+
+    /** ダイアログを閉じる（受信中の一時ファイルは消す。現在の履歴には触らない）。 */
+    fun dismissBackupDialog() {
+        when (val current = backupDialog) {
+            is BackupDialog.Password -> AtMusicTransfer.discard(current.file)
+            is BackupDialog.Confirm -> AtMusicTransfer.discard(current.file)
+            else -> Unit
+        }
+        backupDialog = null
+    }
+
+    /**
+     * v3.2.2: 設定 > at Music > 引き継ぎ の「別の端末へ共有」。
+     *
+     * 600,000 回の KDF を IO スレッドで行い、できた暗号化ファイルを
+     * Android 標準の共有画面（ACTION_SEND + createChooser）に渡す。
+     * 失敗したら共有画面を開かない（平文は渡さない）。
+     */
+    fun shareAtMusicHistory(password: String) {
+        if (transferSharing) return
+        if (!AtMusicBackup.isValidPassword(password)) return
+        transferSharing = true
+        val app = activity.applicationContext
+        Thread({
+            val chooser = try {
+                val file = AtMusicTransfer.createEncryptedBackup(app, password)
+                AtMusicTransfer.shareIntent(app, file)
+            } catch (t: Throwable) {
+                null
+            }
+            onUi {
+                transferSharing = false
+                if (chooser == null) {
+                    toast(activity.getString(R.string.at_music_transfer_share_failed))
+                } else {
+                    try {
+                        activity.startActivity(chooser)
+                    } catch (t: Throwable) {
+                        toast(activity.getString(R.string.at_music_transfer_share_failed))
+                    }
+                }
+            }
+        }, "at-music-share").apply { isDaemon = true }.start()
+    }
+
+    private fun onUi(block: () -> Unit) {
+        updateCheckHandler.post(block)
     }
 
     /**

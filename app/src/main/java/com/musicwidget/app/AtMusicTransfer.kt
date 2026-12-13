@@ -1,0 +1,308 @@
+package com.musicwidget.app
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.Collections
+
+/**
+ * v3.2.2: at Music の履歴を、Android 標準の共有画面だけで別端末へ渡す。
+ *
+ *  - 送信: 暗号化ファイルを `cacheDir/at_music_transfer/` に作り、[FileProvider]
+ *    経由の `content://` URI を `ACTION_SEND` + `createChooser` に載せる。
+ *    ユーザーに保存先を選ばせない（ACTION_CREATE_DOCUMENT は使わない）。
+ *  - 受信: `ACTION_VIEW` / `ACTION_SEND` の `intent.data`・`EXTRA_STREAM`・
+ *    `clipData` から URI を受け、20MiB を上限に cacheDir へコピーする。
+ *    MIME だけを信用せず、Magic・版・反復回数・サイズを必ず確かめる。
+ *  - 一時ファイルは共有直後には消さない（共有先が読む前に消えるため）。
+ *    作成から24時間を過ぎたものだけ、起動時などに消す。
+ *  - 独自サーバーへは送らない。Quick Share のパッケージや内部 Activity も
+ *    指定しない（OS の共有画面に任せる）。
+ */
+object AtMusicTransfer {
+
+    /** cacheDir の下の専用ディレクトリ（FileProvider が公開するのはここだけ）。 */
+    const val DIR_NAME = "at_music_transfer"
+
+    /** 古い一時ファイルを消すまでの時間。 */
+    const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+
+    /** いま共有中・読み込み中のファイル（削除しない）。 */
+    private val inUse: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+    fun directory(context: Context): File =
+        File(context.cacheDir, DIR_NAME).apply { mkdirs() }
+
+    // ------------------------------------------------------------------ 送信 --
+
+    /**
+     * 暗号化したバックアップを作る（**IO スレッドで呼ぶ**。KDF は 600,000 回）。
+     *
+     * 中身は at Music の履歴（months / last_active_month）だけ。作ったファイルは
+     * 24時間は消さない。
+     */
+    fun createEncryptedBackup(
+        context: Context,
+        password: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): File {
+        if (!AtMusicBackup.isValidPassword(password)) {
+            throw IllegalArgumentException("password length")
+        }
+        val snapshot = MusicNowRepository.exportForTransfer(context)
+        val json = AtMusicBackup.buildJson(
+            monthsJson = snapshot.monthsJson,
+            lastActiveMonth = snapshot.lastActiveMonth,
+            exportedAt = nowMs
+        )
+        val plain = json.toByteArray(Charsets.UTF_8)
+        val encrypted = try {
+            AtMusicBackupCrypto.encrypt(plain, password)
+        } finally {
+            // 平文はメモリから消す（ファイルにもログにも残さない）。
+            plain.fill(0)
+        }
+        // v3.2.2: 同じ日に2回共有したとき、まだ共有中のファイルを上書きしない
+        // （共有先が読み終える前に中身が変わると壊れる）。使用中なら時刻を足す。
+        val dir = directory(context)
+        val base = File(dir, AtMusicBackup.backupFileName(nowMs))
+        val file = if (base.exists() && inUse.contains(base.name)) {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                .format(java.util.Date(nowMs))
+            File(dir, "at-music-backup-$stamp.${AtMusicBackup.EXTENSION}")
+        } else {
+            base
+        }
+        inUse.add(file.name)
+        try {
+            FileOutputStream(file).use { out ->
+                out.write(encrypted)
+                out.flush()
+            }
+        } catch (t: Throwable) {
+            file.delete()
+            inUse.remove(file.name)
+            throw t
+        } finally {
+            encrypted.fill(0)
+        }
+        return file
+    }
+
+    /**
+     * 共有画面（`ACTION_SEND` + `createChooser`）を作る。
+     *
+     * MIME は専用の `application/vnd.com.musicwidget.atmusic-backup`。
+     * `EXTRA_STREAM` と `ClipData` に同じ URI を入れ、読み取り許可を付ける。
+     * ワイルドカードの MIME は使わない。
+     */
+    fun shareIntent(context: Context, file: File): Intent {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = AtMusicBackup.MIME
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, "at Music backup", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(
+            send,
+            context.getString(R.string.at_music_transfer_share_title)
+        ).apply {
+            // 共有シートから戻っても、こちらの画面はそのまま。
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    /** 共有を開始したファイルを「使用中」として登録する。 */
+    fun markInUse(file: File) {
+        inUse.add(file.name)
+    }
+
+    /** 共有先が読み終えた（または失敗した）ときに使用中から外す。 */
+    fun release(file: File) {
+        inUse.remove(file.name)
+    }
+
+    /**
+     * 24時間より古い一時ファイルを消す。
+     *
+     * 共有中のファイル（[inUse]）は、たとえ古くても消さない。起動時などに
+     * 裏のスレッドから呼ぶ（失敗しても起動は続ける）。
+     */
+    fun cleanupOldFiles(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val dir = directory(context)
+        val files = dir.listFiles() ?: return
+        for (file in files) {
+            if (!file.isFile) continue
+            if (inUse.contains(file.name)) continue
+            val age = nowMs - file.lastModified()
+            if (age > MAX_AGE_MS) {
+                try {
+                    file.delete()
+                } catch (t: Throwable) {
+                    // 消せなくても動作には影響しない。
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 受信 --
+
+    /**
+     * Intent から受け取る URI を取り出す。
+     *
+     * 経路は `intent.data` → `EXTRA_STREAM` → `clipData` の順。最初に見つかった
+     * `content:` / `file:` の URI を返す（同じファイルの二重処理は呼び出し側で防ぐ）。
+     */
+    fun uriFromIntent(intent: Intent?): Uri? {
+        if (intent == null) return null
+        val candidates = ArrayList<Uri>(3)
+        intent.data?.let { candidates += it }
+        @Suppress("DEPRECATION")
+        (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let { candidates += it }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { candidates += it }
+            }
+        }
+        return candidates.firstOrNull { it.scheme == "content" || it.scheme == "file" }
+    }
+
+    /**
+     * そもそも引き継ぎファイルを受け取る Intent か。
+     *
+     * MIME だけでは判断しない（MIME は送信元が自由に名乗れる）。拡張子か
+     * MIME のどちらかが合っていれば受け付け、そのあと Magic で確かめる。
+     */
+    fun looksLikeBackupIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val action = intent.action
+        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND) return false
+        val uri = uriFromIntent(intent) ?: return false
+        val type = intent.type
+        val mimeOk = type == AtMusicBackup.MIME || type == AtMusicBackup.FALLBACK_MIME
+        return mimeOk || hasBackupExtension(uri)
+    }
+
+    fun hasBackupExtension(uri: Uri): Boolean {
+        val path = uri.lastPathSegment ?: uri.path ?: return false
+        return path.lowercase().endsWith(".${AtMusicBackup.EXTENSION}")
+    }
+
+    /**
+     * 受信した URI を cacheDir へコピーする（**IO スレッド**）。
+     *
+     * 20MiB を超えた時点で中止する。読み込み中に例外が出たら、途中のファイルを
+     * 返さない（部分データを正常扱いしない）。コピー後は元の URI に依存しない。
+     */
+    fun copyIncoming(
+        context: Context,
+        uri: Uri,
+        nowMs: Long = System.currentTimeMillis()
+    ): File {
+        val dir = directory(context)
+        val target = File(dir, "incoming-$nowMs.${AtMusicBackup.EXTENSION}")
+        inUse.add(target.name)
+        var input: InputStream? = null
+        try {
+            input = context.contentResolver.openInputStream(uri)
+                ?: throw AtMusicBackupCrypto.InvalidBackupFileException("open")
+            FileOutputStream(target).use { out ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > AtMusicBackup.MAX_BYTES) {
+                        throw AtMusicBackupCrypto.InvalidBackupFileException("large")
+                    }
+                    out.write(buffer, 0, read)
+                }
+            }
+            validateFileHeader(target)
+            return target
+        } catch (t: Throwable) {
+            try {
+                target.delete()
+            } catch (ignored: Throwable) {
+                // ignore
+            }
+            inUse.remove(target.name)
+            throw t
+        } finally {
+            try {
+                input?.close()
+            } catch (t: Throwable) {
+                // ignore
+            }
+        }
+    }
+
+    /** ファイルの先頭 [AtMusicBackupCrypto.HEADER_BYTES] バイトを読んで検証する。 */
+    fun validateFileHeader(file: File) {
+        if (file.length() < AtMusicBackupCrypto.MIN_FILE_BYTES) {
+            throw AtMusicBackupCrypto.InvalidBackupFileException("short")
+        }
+        if (file.length() > AtMusicBackup.MAX_BYTES) {
+            throw AtMusicBackupCrypto.InvalidBackupFileException("large")
+        }
+        val header = ByteArray(AtMusicBackupCrypto.HEADER_BYTES)
+        file.inputStream().use { input ->
+            var offset = 0
+            while (offset < header.size) {
+                val read = input.read(header, offset, header.size - offset)
+                if (read < 0) break
+                offset += read
+            }
+            if (offset < header.size) {
+                throw AtMusicBackupCrypto.InvalidBackupFileException("short")
+            }
+        }
+        AtMusicBackupCrypto.validateHeaderFields(header)
+    }
+
+    /** 受信したファイルを復号して、JSON を検証する（**IO スレッド**）。 */
+    fun decryptAndParse(file: File, password: String): AtMusicBackup.Payload {
+        if (file.length() > AtMusicBackup.MAX_BYTES) {
+            throw AtMusicBackupCrypto.InvalidBackupFileException("large")
+        }
+        val encrypted = file.readBytes()
+        val plain = try {
+            AtMusicBackupCrypto.decrypt(encrypted, password)
+        } finally {
+            encrypted.fill(0)
+        }
+        val json = try {
+            String(plain, Charsets.UTF_8)
+        } finally {
+            plain.fill(0)
+        }
+        return AtMusicBackup.parse(json)
+    }
+
+    /** 受信した一時ファイルを消す（キャンセル・失敗時）。 */
+    fun discard(file: File?) {
+        if (file == null) return
+        try {
+            file.delete()
+        } catch (t: Throwable) {
+            // ignore
+        }
+        inUse.remove(file.name)
+    }
+
+    /** テスト用: 使用中の一覧を空にする。 */
+    internal fun clearInUseForTest() {
+        inUse.clear()
+    }
+}

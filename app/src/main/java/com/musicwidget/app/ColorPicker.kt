@@ -120,26 +120,19 @@ object ColorMath {
     /**
      * RGB スライダーのバーの色。
      *
-     * 「ほかの2色はいまの値のまま、そのチャンネルだけ 0 → 255」の両端を返す。
-     * バーの背景にこのグラデーションを敷くと、動かしたときに実際に出る色が
-     * そのままバーに見える。
+     * v3.2.2（本人の実機動画）: 以前は「ほかの2色をいまの値に固定して、その
+     * チャンネルだけ 0→255」にしていたため、赤のバーが水色→マゼンタ、緑が
+     * ピンク→黄色のように **ほかの色が混ざってカラフル** に見えていた。
+     * いまはチャンネルごとの単色グラデーションにする:
+     *  赤 = 黒 → 純赤 / 緑 = 黒 → 純緑 / 青 = 黒 → 純青。
+     * これで「どこを動かすと何が変わるか」がバーの色だけで分かる。
+     * [argb] は互換のために受け取るが、バーの色には使わない。
      */
-    fun channelStops(channel: Int, argb: Int): List<Int> {
-        val opaque = argb or (0xFF shl 24)
-        return when (channel) {
-            CHANNEL_RED -> listOf(
-                opaque and 0xFF00FFFF.toInt(),
-                (opaque and 0xFF00FFFF.toInt()) or 0x00FF0000
-            )
-            CHANNEL_GREEN -> listOf(
-                opaque and 0xFFFF00FF.toInt(),
-                (opaque and 0xFFFF00FF.toInt()) or 0x0000FF00
-            )
-            else -> listOf(
-                opaque and 0xFFFFFF00.toInt(),
-                (opaque and 0xFFFFFF00.toInt()) or 0x000000FF
-            )
-        }
+    @Suppress("UNUSED_PARAMETER")
+    fun channelStops(channel: Int, argb: Int): List<Int> = when (channel) {
+        CHANNEL_RED -> listOf(0xFF000000.toInt(), 0xFFFF0000.toInt())
+        CHANNEL_GREEN -> listOf(0xFF000000.toInt(), 0xFF00FF00.toInt())
+        else -> listOf(0xFF000000.toInt(), 0xFF0000FF.toInt())
     }
 }
 
@@ -224,7 +217,7 @@ object TintInk {
      * 1 より大きいと上のほうが薄く、下へ行くほど濃くなる。5割から始まる幕が
      * 自然なランプに見える値（1.0 = 直線、2.0 = 下だけ急）。
      */
-    private const val VEIL_EASE = 1.35f
+    private const val VEIL_EASE = 0.72f
 
     /**
      * 幕のグラデーションの止め値の位置（`fadeStart` を 0、セルの下端を 1 とした値）。

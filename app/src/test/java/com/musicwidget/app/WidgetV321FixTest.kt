@@ -223,8 +223,9 @@ class WidgetV321FixTest {
         val state = source("AppState.kt")
         assertTrue(state.contains("fun setStockGradientStrength(percent: Int)"))
         assertTrue(state.contains("WidgetPrefs.setStockGradientStrength(activity, percent)"))
-        // 選択肢は従来どおり4つ（「なし」の項目は増やさない）。
-        assertEquals(4, WidgetPrefs.STOCK_GRADIENTS.size)
+        // v3.2.2: 「自動」を先頭に足して5つ（「なし」の項目は増やさない）。
+        assertEquals(5, WidgetPrefs.STOCK_GRADIENTS.size)
+        assertEquals(WidgetPrefs.STOCK_GRADIENT_AUTO, WidgetPrefs.STOCK_GRADIENTS.first())
         assertFalse(WidgetPrefs.STOCK_GRADIENTS.contains("none"))
     }
 

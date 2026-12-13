@@ -145,8 +145,9 @@ class WidgetV32B12Test {
             .substringBefore("private fun DockActionButton(")
         assertTrue("上の余白が無い（バーの影が切れる）", dock.contains("top = 16.dp"))
         assertTrue("下の余白が無い（丸ボタンの影が切れる）", dock.contains("bottom = 22.dp"))
-        // v3.2-bate15: 丸ボタンは 16dp の余白の中にあり、14dp の影が収まる。
-        assertTrue("影のぶんの余白が無い", dock.contains("padding(16.dp)"))
+        // v3.2.2: バーとボタンをまとめて中央に置くので、外側の左右 16dp が
+        // 14dp の影の余白になる。
+        assertTrue("左右の影の余白が無い", dock.contains("padding(start = 16.dp, end = 16.dp"))
     }
 
     // ------------------------------------------------- 4. タブのアイコン --//

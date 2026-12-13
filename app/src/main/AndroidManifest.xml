@@ -40,10 +40,50 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- v3.2.2: at Music の引き継ぎファイル（受信側）。
+                 Quick Share などで受信した .atmusicbackup をタップすると
+                 このアプリが開く。MIME だけでなく、開いたあと Magic・形式・
+                 サイズも必ず確かめる（AtMusicTransfer）。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/vnd.com.musicwidget.atmusic-backup" />
+            </intent-filter>
+            <!-- Quick Share などは MIME が application/octet-stream で、
+                 受信 URI のパスに拡張子が残らないことがある。MIME だけで
+                 受け付けたあと、Magic で本物かを必ず確かめる。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:host="*"
+                      android:pathPattern=".*\.atmusicbackup" />
+                <data android:scheme="file" android:host="*"
+                      android:pathPattern=".*\.atmusicbackup" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.com.musicwidget.atmusic-backup" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
 
@@ -85,8 +125,9 @@
             android:name=".MediaActionReceiver"
             android:exported="false" />
 
-        <!-- v3.2-bate9: Music Now の共有カード（PNG）を共有シートへ渡すための
-             FileProvider。cacheDir/share の下だけを、読み取り専用で公開する。 -->
+        <!-- v3.2-bate9: Music Now の共有カード（PNG）と、v3.2.2 の引き継ぎ
+             （.atmusicbackup）を共有シートへ渡すための FileProvider。
+             公開するのは cacheDir/share と cacheDir/at_music_transfer の下だけ。 -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

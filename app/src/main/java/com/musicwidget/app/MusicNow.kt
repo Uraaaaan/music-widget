@@ -846,12 +846,20 @@ object MusicNowRepository {
 
     /** 壊れた JSON は空として扱う（クラッシュさせない）。 */
     private fun readMonths(context: Context): LinkedHashMap<String, MonthData> {
-        val out = LinkedHashMap<String, MonthData>()
         val raw = try {
             prefs(context).getString(KEY_MONTHS, null)
         } catch (t: Throwable) {
             null
-        } ?: return out
+        } ?: return LinkedHashMap()
+        return parseMonths(raw)
+    }
+
+    /**
+     * v3.2.2: `music_now` の `months` の JSON を読む（[readMonths] の中身）。
+     * 引き継ぎのインポートでも、保存する前と後に同じ読み方をする。
+     */
+    private fun parseMonths(raw: String): LinkedHashMap<String, MonthData> {
+        val out = LinkedHashMap<String, MonthData>()
         try {
             val root = JSONObject(raw)
             val months = root.optJSONObject("months") ?: return out
@@ -916,45 +924,7 @@ object MusicNowRepository {
         nowMs: Long = System.currentTimeMillis()
     ) {
         try {
-            val root = JSONObject()
-            root.put("v", FORMAT_VERSION)
-            val obj = JSONObject()
-            for ((key, data) in months) {
-                val month = JSONObject()
-                month.put("seconds", data.seconds)
-                month.put("plays", data.plays)
-                month.put("last", data.lastActiveAt)
-                val songs = JSONArray()
-                for (song in data.songs.values) {
-                    songs.put(
-                        JSONObject()
-                            .put("title", song.title)
-                            .put("artist", song.artist)
-                            .put("plays", song.plays)
-                            .put("seconds", song.seconds)
-                            .put("pending", song.pending)
-                            .put("carryMs", song.carryMs)
-                    )
-                }
-                month.put("songs", songs)
-                val artists = JSONArray()
-                for ((name, artist) in data.artists) {
-                    artists.put(
-                        JSONObject()
-                            .put("name", name)
-                            .put("plays", artist.plays)
-                            .put("seconds", artist.seconds)
-                    )
-                }
-                month.put("artists", artists)
-                // v3.2-bate8: 日ごとの秒数（グラフ用）。
-                val days = JSONObject()
-                for ((day, value) in data.days) days.put(day, value)
-                month.put("days", days)
-                obj.put(key, month)
-            }
-            root.put("months", obj)
-            val json = root.toString()
+            val json = serializeMonths(months)
             prefs(context).edit().putString(KEY_MONTHS, json).apply()
             // v3.2.1: 書いた内容を、キャッシュの「保存済み」として覚える。
             cachedMonths = months
@@ -964,6 +934,138 @@ object MusicNowRepository {
         } catch (t: Throwable) {
             Log.i(TAG, "could not save: ${t.javaClass.simpleName}")
         }
+    }
+
+    /**
+     * v3.2.2: メモリ上の集計を、`music_now` に保存するのと同じ JSON にする。
+     * 引き継ぎ（エクスポート）でも同じ1か所を使い、保存形式を分けない。
+     */
+    private fun serializeMonths(months: LinkedHashMap<String, MonthData>): String {
+        val root = JSONObject()
+        root.put("v", FORMAT_VERSION)
+        val obj = JSONObject()
+        for ((key, data) in months) {
+            val month = JSONObject()
+            month.put("seconds", data.seconds)
+            month.put("plays", data.plays)
+            month.put("last", data.lastActiveAt)
+            val songs = JSONArray()
+            for (song in data.songs.values) {
+                songs.put(
+                    JSONObject()
+                        .put("title", song.title)
+                        .put("artist", song.artist)
+                        .put("plays", song.plays)
+                        .put("seconds", song.seconds)
+                        .put("pending", song.pending)
+                        .put("carryMs", song.carryMs)
+                )
+            }
+            month.put("songs", songs)
+            val artists = JSONArray()
+            for ((name, artist) in data.artists) {
+                artists.put(
+                    JSONObject()
+                        .put("name", name)
+                        .put("plays", artist.plays)
+                        .put("seconds", artist.seconds)
+                )
+            }
+            month.put("artists", artists)
+            // v3.2-bate8: 日ごとの秒数（グラフ用）。
+            val days = JSONObject()
+            for ((day, value) in data.days) days.put(day, value)
+            month.put("days", days)
+            obj.put(key, month)
+        }
+        root.put("months", obj)
+        return root.toString()
+    }
+
+    // ------------------------------------------------ v3.2.2 端末引き継ぎ --//
+
+    /** 引き継ぎで渡す履歴（`months` の JSON と、最後に集計した月）。 */
+    data class TransferSnapshot(val monthsJson: String, val lastActiveMonth: String?)
+
+    /**
+     * 引き継ぎ用に、いまの履歴をまるごと取り出す。
+     *
+     * 既存の [lock] の中で、5秒ごとの保存を待たずに未保存の集計を必ず
+     * [persist]（flush）してから、`months` と `last_active_month` を返す。
+     * 履歴が無くても、空の正しい JSON（`{"v":1,"months":{}}`）を返す。
+     * 途中で集計が走っても、[lock] の中で読むので不整合は起きない。
+     */
+    fun exportForTransfer(context: Context): TransferSnapshot = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        persist(context, now, force = true)
+        rememberActiveMonth(context, now)
+        val months = storedMonths(context)
+        val last = try {
+            prefs(context).getString(KEY_LAST_ACTIVE_MONTH, null)
+        } catch (t: Throwable) {
+            null
+        } ?: lastActiveMonth
+        TransferSnapshot(serializeMonths(months), last)
+    }
+
+    /**
+     * 引き継いだ履歴で、現在の履歴を **置き換える**（マージしない）。
+     *
+     * 呼び出し側は先に [AtMusicBackup.parse] で JSON 全体を検証しておくこと。
+     * ここでも読み直しに失敗したら false を返し、**既存の履歴は消さない**。
+     * `clear()` してから入れるのではなく、`music_now` の1ファイルに対する
+     * 置換として `commit()` し、結果を確認する。`widget_prefs`・`app_theme`・
+     * `lyrics_cooldown` などには触らない。
+     */
+    fun importForTransfer(
+        context: Context,
+        monthsJson: String,
+        lastActiveMonth: String?
+    ): Boolean = synchronized(lock) {
+        val parsed = try {
+            // v3.2.2: 呼び出し側の検証を前提にしつつ、ここでも全体を検証する。
+            // 不正な JSON をそのまま保存して「空の履歴で置き換える」事故を防ぐ。
+            AtMusicBackup.validateMonthsJson(monthsJson)
+            parseMonths(monthsJson)
+        } catch (t: Throwable) {
+            return false
+        }
+        // 空の履歴（months={}）も、正しい JSON として受け入れる。
+        val editor = prefs(context).edit().putString(KEY_MONTHS, monthsJson)
+        if (lastActiveMonth == null) {
+            editor.remove(KEY_LAST_ACTIVE_MONTH)
+        } else {
+            editor.putString(KEY_LAST_ACTIVE_MONTH, lastActiveMonth)
+        }
+        val saved = try {
+            editor.commit()
+        } catch (t: Throwable) {
+            false
+        }
+        if (!saved) {
+            // 保存に失敗したら、メモリ上の状態も変えない（既存の履歴を守る）。
+            return false
+        }
+        cachedMonths = parsed
+        cachedRaw = monthsJson
+        dirty = false
+        lastPersistAt = System.currentTimeMillis()
+        lastSaveAt.set(SystemClock.elapsedRealtime())
+        this.lastActiveMonth = lastActiveMonth
+        // いま数えているセッションも初期化する（古い曲の秒数を持ち越さない）。
+        sessionKey = null
+        sessionTitle = ""
+        sessionArtist = ""
+        sessionDurationMs = 0L
+        sessionSeconds = 0L
+        sessionCounted = false
+        sessionPlaying = false
+        lastPositionMs = -1L
+        lastSpeed = 1f
+        lastTickAt = 0L
+        pendingMs = 0L
+        carryMsBySong.clear()
+        true
     }
 
     // v3.2-bate14: at Music はジャケ写（サムネイル）を保存しない。
