@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -245,7 +246,14 @@ internal fun BackupTransferDialogs(state: AppState) {
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_receive_password_title)) },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // v3.3-beta3: キーボードが出ても、パスワード欄・確認欄と
+                    // 確定／キャンセルが隠れないように IME の余白を足す
+                    // （スクロールはそのまま）。
+                    Column(
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                    ) {
                         Text(
                             stringRes(R.string.at_music_transfer_receive_password_body),
                             style = MaterialTheme.typography.bodyMedium

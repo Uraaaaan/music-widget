@@ -491,6 +491,13 @@ class AppState(val activity: MainActivity) {
         scheduleWidgetUpdate()
     }
 
+    /** v3.3-beta3: 全面ジャケットの曲名の位置（left / center / right）。 */
+    fun setFullCoverTitleAlign(value: String) {
+        WidgetPrefs.setFullCoverTitleAlign(activity, value)
+        push()
+        scheduleWidgetUpdate()
+    }
+
     /** 外部設定の変更を画面へ知らせるための版番号。 */
     var remoteVersion by mutableIntStateOf(0)
         private set
@@ -1248,6 +1255,8 @@ class Look private constructor(
     val lyricOffset: Int,
     /** v3.3-beta1: 全面ジャケットで曲名を出すか。 */
     val fullCoverTitle: Boolean,
+    /** v3.3-beta3: 全面ジャケットの曲名の位置（left / center / right）。 */
+    val fullCoverTitleAlign: String,
     /** v3.3-beta1: 外部設定のカラープリセット（空 = 標準）。 */
     val remoteColorPreset: String
 ) {
@@ -1282,6 +1291,7 @@ class Look private constructor(
             lyrics = WidgetPrefs.showLyrics(context),
             lyricOffset = WidgetPrefs.lyricOffsetTenths(context),
             fullCoverTitle = WidgetPrefs.fullCoverTitle(context),
+            fullCoverTitleAlign = WidgetPrefs.fullCoverTitleAlign(context),
             remoteColorPreset = WidgetPrefs.remoteColorPreset(context)
         )
     }

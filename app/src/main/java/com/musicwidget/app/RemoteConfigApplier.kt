@@ -87,6 +87,20 @@ object RemoteConfigApplier {
         return config(context)?.widgetPresets?.firstOrNull { it.id == id }
     }
 
+    /**
+     * v3.3-beta3: 外部のデザインプリセットが効くデザインか。
+     *
+     * 標準・ジャケットぼかし・2色背景は同じ XML レイアウトで背景だけを
+     * 差し替えるので適用できる。円形・円形（丸ジャケ）・レコード・全面ジャケットは
+     * 描画（キャンバス／専用レイアウト）が別で、背景 1 枚に置き換えられないため
+     * 対象外にする（UI にも「適用されません」と出す）。
+     */
+    fun widgetPresetSupported(design: String): Boolean =
+        when (M3Design.normalize(design)) {
+            M3Design.CLASSIC, M3Design.BLUR1, M3Design.TWOTONE -> true
+            else -> false
+        }
+
     fun widgetPresets(context: Context): List<RemoteWidgetPreset> =
         config(context)?.widgetPresets ?: emptyList()
 

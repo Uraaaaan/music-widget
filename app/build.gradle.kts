@@ -208,8 +208,8 @@ android {
         // 「下部グラデーション」の統合・テーマカラーを濃くする・間奏検知の標準化・
         // 全面ジャケットの形の当てはめ修正・外部設定のJSONテスト（Ocean Glass）・
         // at Music保存/自動バックアップ(API26/27)・外部設定の安全性の修正。
-        versionCode = 56
-        versionName = "3.3-beta2"
+        versionCode = 57
+        versionName = "3.3-beta3"
     }
 
     signingConfigs {

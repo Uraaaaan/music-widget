@@ -175,10 +175,48 @@ object WidgetShapes {
     fun unitPath(id: String): Path {
         val key = normalize(id)
         cachedPaths[key]?.let { return it }
-        val path = build(key)
+        val path = maximize(build(key))
         if (cachedPaths.size > 80) cachedPaths.clear()
         cachedPaths[key] = path
         return path
+    }
+
+    /**
+     * v3.3-beta3: 形の外接矩形を 0..1 いっぱいまで広げる。
+     *
+     * 星・多角形・花びら・矢印などは、頂点の座標が 0.04〜0.96 の内側に
+     * 寄っていて、ウィジェットの枠に対して一回り小さく見えていた
+     * （2026-12-13 の実機スクショ 1000021536。ギザギザ・星の枩が枠の内側に
+     *  余白を残していた）。ここで **縦横同じ倍率** で拡大し、中心を 0.5 に
+     * そろえる（形の比率は変えない）。もともと 0..1 の形は何も変わらない。
+     */
+    private fun maximize(source: Path): Path {
+        val bounds = RectF()
+        source.computeBounds(bounds, true)
+        val bw = bounds.width()
+        val bh = bounds.height()
+        if (bw <= 0.0001f || bh <= 0.0001f) return source
+        // すでに 0..1 いっぱいの形は、丸め誤差で動かさない。
+        if (bounds.left <= 0.01f && bounds.top <= 0.01f &&
+            bounds.right >= 0.99f && bounds.bottom >= 0.99f
+        ) {
+            return source
+        }
+        // 縦横それぞれの外接矩形が 0..1 いっぱいになるよう広げる（比率の
+        // わずかな差は吸収する。星は下の余白 11%、矢印は左の余白 12% が消える）。
+        val scaleX = 1f / bw
+        val scaleY = 1f / bh
+        val matrix = Matrix().apply {
+            setScale(scaleX, scaleY)
+            postTranslate(
+                0.5f - bounds.centerX() * scaleX,
+                0.5f - bounds.centerY() * scaleY
+            )
+        }
+        return Path().apply {
+            set(source)
+            transform(matrix)
+        }
     }
 
     /** 実寸の矩形に合わせた形（新しい Path を返す）。 */
@@ -458,14 +496,108 @@ object WidgetShapes {
         val full = RectF(0f, 0f, width, height)
         val normalized = normalize(shape)
         val bleed = isFullBleed(normalized)
+        // v3.3-beta3: 横長・縦長のセルでは、円・星などの等比の形も
+        // 「短辺のキャップ＋真ん中を伸ばした枠」（スタジアム）で **セル全体** を
+        // 埋める。以前は中央の正方形に収めていたため、4×1 の全面ジャケットで
+        // 写真が中央だけになり、左右に単色の帯が出ていた。
         val rect = if (bleed) full else centeredSquare(full)
-        val path = if (bleed) fullBleedPath(normalized, rect) else path(normalized, rect)
+        val path = if (bleed) fullBleedPath(normalized, rect) else framePath(normalized, full)
+        val filled = bleed || !isSquareish(full)
         return CoverFrame(
             path = path,
-            rect = rect,
-            square = !bleed,
-            titleBand = titleBand(path, normalized, rect, width, height, bleed)
+            rect = if (filled) full else rect,
+            square = !filled,
+            titleBand = titleBand(
+                path,
+                if (bleed || !isSquareish(full)) PILL else normalized,
+                if (filled) full else rect,
+                width,
+                height,
+                bleed || !isSquareish(full)
+            )
         )
+    }
+
+    /** セルの縦横比がほぼ正方形か（0.88〜1.12）。 */
+    private fun isSquareish(rect: RectF): Boolean {
+        val w = rect.width().coerceAtLeast(1f)
+        val h = rect.height().coerceAtLeast(1f)
+        val ratio = w / h
+        return ratio in 0.88f..1.12f
+    }
+
+    /**
+     * v3.3-beta3: ウィジェットの「枠」の形（実寸）。
+     *
+     *  - 長方形系（スクワークル・ピル・スクエア等）は、短辺基準の角丸で
+     *    セルいっぱい（横長でも角の丸みが伸びない）。
+     *  - 円・星・多角形などの等比の形は、正方形に近いセルではその形のまま。
+     *  - 横長・縦長のセルでは「スタジアム」にする（短辺のキャップを左右／
+     *    上下に置き、真ん中を伸ばす）。形を引き伸ばして楕円にしないための
+     *    もので、円はカプセル、星は星の端を持つ横長の枠になる。
+     *
+     * 背景（[WidgetBackground.containerSurface]）、ジャケットぼかしなどの面
+     * （[M3Canvas.surfaceBitmap]）、全面ジャケット（[coverFrame]）は、
+     * すべてこの1か所を使う（輪郭をそろえるため）。
+     */
+    fun framePath(shape: String, rect: RectF): Path {
+        val normalized = normalize(shape)
+        if (isFullBleed(normalized)) return fullBleedPath(normalized, rect)
+        if (isSquareish(rect)) return path(normalized, centeredSquare(rect))
+        return stadiumPath(normalized, rect)
+    }
+
+    /** 短辺のキャップ＋真ん中を伸ばした形（横長・縦長のセル用）。 */
+    private fun stadiumPath(id: String, rect: RectF): Path {
+        val horizontal = rect.width() >= rect.height()
+        val side = minOf(rect.width(), rect.height()).coerceAtLeast(1f)
+        val half = side / 2f
+        fun clipped(path: Path, clip: RectF): Path = path.apply {
+            op(Path().apply { addRect(clip, Path.Direction.CW) }, Path.Op.INTERSECT)
+        }
+        val out: Path
+        if (horizontal) {
+            val left = clipped(
+                path(id, RectF(rect.left, rect.top, rect.left + side, rect.bottom)),
+                RectF(rect.left, rect.top, rect.left + half, rect.bottom)
+            )
+            val right = clipped(
+                path(id, RectF(rect.right - side, rect.top, rect.right, rect.bottom)),
+                RectF(rect.right - half, rect.top, rect.right, rect.bottom)
+            )
+            val middle = Path().apply {
+                addRect(
+                    RectF(rect.left + half, rect.top, rect.right - half, rect.bottom),
+                    Path.Direction.CW
+                )
+            }
+            out = Path().apply {
+                set(left)
+                op(middle, Path.Op.UNION)
+                op(right, Path.Op.UNION)
+            }
+        } else {
+            val top = clipped(
+                path(id, RectF(rect.left, rect.top, rect.right, rect.top + side)),
+                RectF(rect.left, rect.top, rect.right, rect.top + half)
+            )
+            val bottom = clipped(
+                path(id, RectF(rect.left, rect.bottom - side, rect.right, rect.bottom)),
+                RectF(rect.left, rect.bottom - half, rect.right, rect.bottom)
+            )
+            val middle = Path().apply {
+                addRect(
+                    RectF(rect.left, rect.top + half, rect.right, rect.bottom - half),
+                    Path.Direction.CW
+                )
+            }
+            out = Path().apply {
+                set(top)
+                op(middle, Path.Op.UNION)
+                op(bottom, Path.Op.UNION)
+            }
+        }
+        return out
     }
 
     /**
@@ -577,6 +709,9 @@ object WidgetShapes {
         val normalized = normalize(shape)
         if (isFullBleed(normalized)) return 0f to 0f
         val full = RectF(0f, 0f, widthPx, heightPx)
+        // v3.3-beta3: 横長・縦長はスタジアムでセルいっぱいまで広がるので、
+        // 中身を内側へ寄せる必要はない（曲名・歌詞を中央寄せにするだけ）。
+        if (!isSquareish(full)) return 0f to 0f
         val square = centeredSquare(full)
         val path = path(normalized, square)
         // 形の内側に完全に入る最大の中央矩形を2分探索で探す。

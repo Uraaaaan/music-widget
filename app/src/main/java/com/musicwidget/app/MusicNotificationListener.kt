@@ -283,6 +283,9 @@ class MusicNotificationListener : NotificationListenerService() {
 
     private var receiverRegistered = false
 
+    /** v3.3-beta3: MediaSession のリスナーを登録済みか（二重解除の防止）。 */
+    private var sessionListenerRegistered = false
+
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "service created")
@@ -311,6 +314,11 @@ class MusicNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         Log.i(TAG, "service destroyed")
         destroyed = true
+        // v3.3-beta3: onListenerDisconnected() と同じ片付けを、サービスの終了時にも
+        // 必ず行う（MediaSession のリスナー・MediaController のコールバックが
+        // 残ったままにならないように）。何度呼んでも例外にならない。
+        releaseSessionListener()
+        detach()
         NowPlaying.onArtExpired = null
         stopProgressTicker("destroyed")
         if (receiverRegistered) {
@@ -322,6 +330,21 @@ class MusicNotificationListener : NotificationListenerService() {
             receiverRegistered = false
         }
         super.onDestroy()
+    }
+
+    /**
+     * v3.3-beta3: MediaSession のリスナーを外す（二重呼び出し安全）。
+     * onListenerDisconnected() と onDestroy() の両方が呼ばれても問題ない。
+     */
+    private fun releaseSessionListener() {
+        if (!sessionListenerRegistered) return
+        sessionListenerRegistered = false
+        val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        try {
+            manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
+        } catch (e: Exception) {
+            // すでに外れている・接続が切れている場合は無視する。
+        }
     }
 
     private val callback = object : MediaController.Callback() {
@@ -381,25 +404,23 @@ class MusicNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
-        try {
-            manager?.addOnActiveSessionsChangedListener(
-                sessionsChanged,
-                ComponentName(this, MusicNotificationListener::class.java),
-                mainHandler
-            )
-        } catch (e: Exception) {
-            // Access revoked between connect and registration.
+        if (!sessionListenerRegistered) {
+            try {
+                manager?.addOnActiveSessionsChangedListener(
+                    sessionsChanged,
+                    ComponentName(this, MusicNotificationListener::class.java),
+                    mainHandler
+                )
+                sessionListenerRegistered = true
+            } catch (e: Exception) {
+                // Access revoked between connect and registration.
+            }
         }
         bindController()
     }
 
     override fun onListenerDisconnected() {
-        val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
-        try {
-            manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
-        } catch (e: Exception) {
-            // Ignore: listener already gone.
-        }
+        releaseSessionListener()
         detach()
         NowPlaying.clear()
         pushUpdate()

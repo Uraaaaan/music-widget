@@ -224,8 +224,8 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
-        assertEquals(56, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta3", BuildConfig.VERSION_NAME)
+        assertEquals(57, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))

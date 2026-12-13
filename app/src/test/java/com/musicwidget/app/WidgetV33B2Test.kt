@@ -469,16 +469,20 @@ class WidgetV33B2Test {
     fun theSamePresetIdWithANewColourIsRedrawn() {
         val a = RemoteWidgetEngine.render(preset("p", Color.rgb(10, 20, 30)), 170f, 170f, null, configVersion = 1)
         val b = RemoteWidgetEngine.render(preset("p", Color.rgb(200, 30, 30)), 170f, 170f, null, configVersion = 1)
-        assertEquals(Color.rgb(10, 20, 30), a.getPixel(10, 10))
-        assertEquals("同じ ID の色変更が反映されていない", Color.rgb(200, 30, 30), b.getPixel(10, 10))
+        // v3.3-beta3: 背景は枠の形（既定スクワークル）で切り抜かれるので、
+        // 角ではなく中央で色を見る。
+        val cx = a.width / 2
+        val cy = a.height / 2
+        assertEquals(Color.rgb(10, 20, 30), a.getPixel(cx, cy))
+        assertEquals("同じ ID の色変更が反映されていない", Color.rgb(200, 30, 30), b.getPixel(cx, cy))
     }
 
     @Test
     fun aNewConfigVersionDoesNotReuseTheOldBitmap() {
         val a = RemoteWidgetEngine.render(preset("p", Color.rgb(10, 20, 30)), 170f, 170f, null, configVersion = 1)
         val b = RemoteWidgetEngine.render(preset("p", Color.rgb(10, 20, 30)), 170f, 170f, null, configVersion = 9)
-        assertEquals(Color.rgb(10, 20, 30), a.getPixel(5, 5))
-        assertEquals(Color.rgb(10, 20, 30), b.getPixel(5, 5))
+        assertEquals(Color.rgb(10, 20, 30), a.getPixel(a.width / 2, a.height / 2))
+        assertEquals(Color.rgb(10, 20, 30), b.getPixel(b.width / 2, b.height / 2))
         // 内容が同じでも版が違えば別のキー（キャッシュを共有しない）。
         assertFalse(a === b)
     }
@@ -500,14 +504,16 @@ class WidgetV33B2Test {
 
     @Test
     fun aWideFullCoverDoesNotStretchAnEqualRatioShape() {
-        // v3.3-beta2: 4×1（340×78dp）の円は、中央の 78dp の正方形に収まる。
+        // v3.3-beta3: 4×1（340×78dp）の円は、短辺のキャップ＋真ん中を伸ばした
+        // 「カプセル」でセル全体を埋める（中央だけの写真＋左右の帯にしない）。
         val bitmap = WidgetBackground.fullCover(null, 340f, 78f, WidgetShapes.CIRCLE, scrim = false)
         val farLeft = bitmap.getPixel(2, bitmap.height / 2)
         val center = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
-        assertEquals("横長で楕円に引き伸ばされている", 0, Color.alpha(farLeft))
+        assertEquals("横長の端が透明（写真が中央だけ）になっている", 255, Color.alpha(farLeft))
         assertEquals("中央が塗られていない", 255, Color.alpha(center))
-        // 高さ方向も円の外は透明（上下の角）。
-        assertEquals(0, Color.alpha(bitmap.getPixel(bitmap.width / 2, 1)))
+        // 角は落ちている（カプセルの丸み）が、上端の中央はまっすぐ塗られる。
+        assertEquals(0, Color.alpha(bitmap.getPixel(1, 1)))
+        assertEquals(255, Color.alpha(bitmap.getPixel(bitmap.width / 2, 1)))
     }
 
     @Test

@@ -58,8 +58,8 @@ class WidgetV32B6Test {
 
     @Test
     fun theVersionIsTheCurrentBuild() {
-        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
-        assertEquals(56, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta3", BuildConfig.VERSION_NAME)
+        assertEquals(57, BuildConfig.VERSION_CODE)
         assertTrue(
             context.getString(R.string.update_32_changes).contains("at Music")
         )

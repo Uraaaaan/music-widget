@@ -790,6 +790,21 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                         WidgetUpdater.fullCoverTitleSp(i.spec.heightDp)
                     )
                     titleView.maxLines = if (i.spec.heightDp >= 120f) 2 else 1
+                    // v3.3-beta3: 本番と同じ「形の内側に収まる余白」と、
+                    // 設定した位置（左下 / 中央 / 右下）を入れる。
+                    val inset = WidgetBackground.fullCoverTitleInsetDp(
+                        i.spec.widthDp, i.spec.heightDp, i.artShape
+                    )
+                    val density = resources.displayMetrics.density
+                    titleView.setPadding(
+                        (inset.left * density).toInt(),
+                        0,
+                        (inset.right * density).toInt(),
+                        (inset.bottom * density).toInt()
+                    )
+                    titleView.gravity = WidgetUpdater.fullCoverTitleGravity(
+                        WidgetPrefs.fullCoverTitleAlign(context)
+                    )
                 }
             }
             view.findViewById<View>(R.id.widget_root)?.isClickable = false

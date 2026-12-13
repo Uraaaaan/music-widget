@@ -28,7 +28,10 @@ object SessionAccess {
     fun activeController(context: Context): MediaController? {
         val sessions = activeSessions(context) ?: return null
         val enabled = WidgetPrefs.enabledPlayers(context)
-        val supported = NowPlaying.SUPPORTED_PACKAGES
+        // v3.3-beta3: 外部設定で追加したアプリも選択対象にする。並びは
+        // [NowPlaying.supportedPackages] の順（既存の 9 アプリが先）なので、
+        // 既存アプリの優先順位は変わらない。
+        val supported = NowPlaying.supportedPackages(context)
             .filter { enabled.contains(it) }
             .flatMap { pkg -> sessions.filter { it.packageName == pkg } }
         if (supported.isEmpty()) return null

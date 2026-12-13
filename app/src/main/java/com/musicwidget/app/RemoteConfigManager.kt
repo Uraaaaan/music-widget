@@ -179,6 +179,12 @@ object RemoteConfigManager {
                 return null
             }
         }
+        // v3.3-beta3: 取得後に期限が切れた設定は使わない（検証時だけではなく、
+        // 読み出すたびに確かめる）。期限切れなら APK 側の標準設定へ戻す。
+        if (config.expiresAt in 1..System.currentTimeMillis()) {
+            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.EXPIRED)
+            return null
+        }
         cached = config
         cachedStamp = stamp
         return config

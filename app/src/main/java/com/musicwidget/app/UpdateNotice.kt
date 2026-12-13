@@ -96,10 +96,10 @@ fun UpdateNoticeDialog() {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // v3.2: update_dialog_body は空（表示しない）。変更点だけを出す。
                 // v3.3-beta2: この版の変更点を出す（beta2 以降は専用の文面）。
-                val notesRes = if (BuildConfig.VERSION_NAME.contains("beta2")) {
-                    R.string.update_33b2_changes
-                } else {
-                    R.string.update_33_changes
+                val notesRes = when {
+                    BuildConfig.VERSION_NAME.contains("beta3") -> R.string.update_33b3_changes
+                    BuildConfig.VERSION_NAME.contains("beta2") -> R.string.update_33b2_changes
+                    else -> R.string.update_33_changes
                 }
                 Text(
                     BoldText.annotated(stringRes(notesRes)),

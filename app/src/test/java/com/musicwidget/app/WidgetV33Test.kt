@@ -498,7 +498,14 @@ class WidgetV33Test {
         assertTrue(bitmap.width <= RemoteWidgetEngine.MAX_PX)
         assertTrue(bitmap.height <= RemoteWidgetEngine.MAX_PX)
         // 背景のグラデーションが描かれている（左上と右下で色が違う）。
-        assertTrue(bitmap.getPixel(0, 0) != bitmap.getPixel(bitmap.width - 1, bitmap.height - 1))
+        // v3.3-beta3: 角は枠の形で切り抜かれて透明なので、中央の左右で比べる。
+        // （プリセットのグラデーションは縦方向: 上と下で色が違う）
+        val cx = bitmap.width / 2
+        assertTrue(
+            // プリセットの rounded_rect（5%〜95%）の外側で見る。
+            bitmap.getPixel(cx, (bitmap.height * 0.03f).toInt()) !=
+                bitmap.getPixel(cx, (bitmap.height * 0.97f).toInt())
+        )
         // 2回目はキャッシュから同じ絵。
         assertTrue(bitmap === RemoteWidgetEngine.render(preset, 340f, 78f, art = null))
     }

@@ -308,11 +308,19 @@ object WidgetBackground {
         sourcePx: Int = BLUR_SOURCE_PX,
         radius: Int = BLUR_RADIUS,
         /** v3.2-bate6: One UI のシェイプ（角ごとの半径）。 */
-        shape: String = OneUiShape.STANDARD
+        shape: String = OneUiShape.STANDARD,
+        /**
+         * v3.3-beta3: ここで形に切り抜くか。false なら全面を塗るだけにして、
+         * 呼び出し側（[M3Canvas.surfaceBitmap]）が選んだ枠の形で切り抜く。
+         * M3 の「ジャケットぼかし」で、背景（カプセル）と枠（44dp の角丸）が
+         * 食い違って四隅に半透明の隙間が出ていた不具合の修正
+         * （2026-12-13 の実機スクショ 1000021526）。
+         */
+        masked: Boolean = true
     ): Bitmap {
         val sat = saturation.coerceIn(0f, SATURATION_MAX)
         val normalizedShape = OneUiShape.normalize(shape)
-        val key = "a|${fingerprint(art)}|$widthDp|$heightDp|$radiusDp|$scrim|$fadeBottom|$sat|$sourcePx|$radius|$normalizedShape"
+        val key = "a|${fingerprint(art)}|$widthDp|$heightDp|$radiusDp|$scrim|$fadeBottom|$sat|$sourcePx|$radius|$normalizedShape|$masked"
         cacheGet(key)?.let { return it }
 
         val width = BLUR_WIDTH_PX
@@ -333,7 +341,7 @@ object WidgetBackground {
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val shape = OneUiShape.path(w, h, radii)
-        canvas.clipPath(shape)
+        if (masked) canvas.clipPath(shape)
 
         val scale = maxOf(w, h) / sourcePx.toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -1006,10 +1014,14 @@ object WidgetBackground {
         cacheGet(key)?.let { return it }
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        // v3.3-beta2: 枠はセルの実寸いっぱいに形を当てはめる（従来どおり）。
-        // 中央の正方形に収めるのは「全面ジャケット」（coverFrame）だけ。
+        // v3.3-beta3: 背景の枠は、ジャケットぼかしなどの面（M3Canvas）と
+        // 同じ [WidgetShapes.framePath] で描く。横長のセルで円を引き伸ばして
+        // 楕円にしない（2026-12-13 の実機スクショ 1000021534）。
         canvas.drawPath(
-            WidgetShapes.path(normalized, RectF(0f, 0f, width.toFloat(), height.toFloat())),
+            WidgetShapes.framePath(
+                normalized,
+                RectF(0f, 0f, width.toFloat(), height.toFloat())
+            ),
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
         )
         cachePut(key, output)

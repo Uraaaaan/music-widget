@@ -37,6 +37,10 @@ object RemoteWidgetEngine {
     private fun bytesOf(bitmap: Bitmap): Long =
         (bitmap.rowBytes.toLong() * bitmap.height).coerceAtLeast(1L)
 
+    /** v3.3-beta3: 読み取りも書き込みと同じロックで守る（LinkedHashMap は読むと順序が変わる）。 */
+    @Synchronized
+    private fun get(key: String): Bitmap? = cache[key]
+
     @Synchronized
     private fun put(key: String, bitmap: Bitmap) {
         cache.remove(key)?.let { cacheBytes -= bytesOf(it) }
@@ -55,6 +59,7 @@ object RemoteWidgetEngine {
      *
      * @param art ジャケ写（`components.albumArt` が true のときだけ描く）
      * @param artShape ジャケ写を切り抜く形（[WidgetShapes]）
+     * @param containerShape ウィジェットの枠の形（背景と装飾をこの形で切り抜く）
      */
     fun render(
         preset: RemoteWidgetPreset,
@@ -62,6 +67,7 @@ object RemoteWidgetEngine {
         heightDp: Float,
         art: Bitmap?,
         artShape: String = WidgetShapes.SQUIRCLE,
+        containerShape: String = WidgetShapes.SQUIRCLE,
         scale: Float = 3f,
         /**
          * v3.3-beta2: 外部設定の `configVersion`。プリセット内容のハッシュと
@@ -75,13 +81,21 @@ object RemoteWidgetEngine {
         val height = (heightDp * perDp).toInt().coerceIn(60, MAX_PX)
         val key = "${preset.id}|${presetSignature(preset)}|v$configVersion|$width|$height|" +
             "${art?.let { System.identityHashCode(it) } ?: 0}|" +
-            "${WidgetShapes.normalize(artShape)}"
-        cache[key]?.let { return it }
+            "${WidgetShapes.normalize(artShape)}|${WidgetShapes.normalize(containerShape)}"
+        get(key)?.let { return it }
 
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
+
+        // v3.3-beta3: 外部デザインでも、選んでいるウィジェットの形で背景を
+        // 切り抜く（星・円・角丸の外側に矩形の背景が残らないように）。
+        // 形の外は透明なので、透過部分から背景色が漏れない。
+        canvas.save()
+        canvas.clipPath(
+            WidgetShapes.framePath(containerShape, RectF(0f, 0f, w, h))
+        )
 
         // 1. 背景（単色 or 線形グラデーション）。
         drawBackground(canvas, w, h, preset)
@@ -106,6 +120,7 @@ object RemoteWidgetEngine {
             drawElement(canvas, element, w, h)
         }
 
+        canvas.restore()
         put(key, output)
         return output
     }

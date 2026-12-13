@@ -447,9 +447,11 @@ object M3Canvas {
                 )
             }
         } else {
-            // v3.3-beta2: 形の枠は、枠（containerSurface）と同じ当てはめ
-            // （セルの実寸へ引き伸ばした形）にする。背景と枠の輪郭をそろえるため。
-            WidgetShapes.path(
+            // v3.3-beta3: 形の枠は、枠（containerSurface）と同じ当てはめにする。
+            // [WidgetShapes.framePath] は、横長・縦長のセルで等比の形を
+            // スタジアム（短辺のキャップ＋伸ばした真ん中）にするので、
+            // 円が楕円に引き伸ばされない。背景と枠の輪郭も 1dp もずれない。
+            WidgetShapes.framePath(
                 M3Style.containerShape(i.container),
                 RectF(0f, 0f, wPx.toFloat(), hPx.toFloat())
             )
@@ -1031,12 +1033,16 @@ object M3Canvas {
             BG_BLUR -> {
                 val art = i.art
                 if (art != null) {
-                    val radius = if (i.container == M3Style.CONTAINER_PILL) null else containerRadiusDp(i)
+                    // v3.3-beta3: ぼかしは形で切り抜かず、全面に描く。切り抜きは
+                    // 呼び出し側（[surfaceBitmap]）が選んだ枠 [WidgetShapes.framePath]
+                    // で行う。以前はここで「カプセル」に切り抜いていたため、
+                    // 枠が 44dp の角丸のときに四隅が半透明になっていた。
                     val blurred = WidgetBackground.albumBlur(
-                        i.widthDp, i.heightDp, radius, art,
+                        i.widthDp, i.heightDp, null, art,
                         scrim = 0x12000000, saturation = i.saturation,
                         sourcePx = WidgetBackground.M3_BLUR_SOURCE_PX,
-                        radius = WidgetBackground.M3_BLUR_RADIUS
+                        radius = WidgetBackground.M3_BLUR_RADIUS,
+                        masked = false
                     )
                     c.drawBitmap(blurred, null, RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
                     // 淡いジャケ写（白・パステル）だと白い曲名が沈むので、

@@ -49,8 +49,34 @@ object NowPlaying {
         BOKACOLLE_PACKAGE
     )
 
+    /** v3.3-beta3: 端末の固定リストだけを見る判定（後方互換）。 */
     fun isSupported(packageName: String?): Boolean =
         packageName != null && SUPPORTED_PACKAGES.contains(packageName)
+
+    /**
+     * v3.3-beta3: いま対応している音楽アプリの一覧。
+     *
+     * 既存の 9 アプリ（この順番が優先順位）の後ろに、外部設定で追加された
+     * 対応アプリを足す。外部設定が無効・期限切れ・不正なら [SUPPORTED_PACKAGES]
+     * だけになる（[RemoteConfigApplier.extraSupportedPackages] が面倒を見る）。
+     *
+     * MediaSession の選択（[SessionAccess]）、有効判定（[WidgetPrefs]）、
+     * 最後に使ったアプリの検証（[WidgetPrefs.setLastMusicPackage]）は、
+     * すべてこの 1 か所を通す（判定の一元化）。
+     */
+    fun supportedPackages(context: Context): List<String> {
+        val extras = try {
+            RemoteConfigApplier.extraSupportedPackages(context)
+                .filterNot { SUPPORTED_PACKAGES.contains(it) }
+        } catch (t: Throwable) {
+            emptyList()
+        }
+        return if (extras.isEmpty()) SUPPORTED_PACKAGES else SUPPORTED_PACKAGES + extras
+    }
+
+    /** v3.3-beta3: 外部設定の追加アプリも含めた対応判定。 */
+    fun isSupported(context: Context, packageName: String?): Boolean =
+        packageName != null && supportedPackages(context).contains(packageName)
 
     /** v2.0-beta3: 対応アプリのうち、ユーザーがオンにしているものか。 */
     fun isEnabled(context: Context, packageName: String?): Boolean =

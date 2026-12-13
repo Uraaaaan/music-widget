@@ -446,7 +446,68 @@ object AppTheme {
     // ------------------------------------------------------------- helpers --
 
     /** White or near-black, whichever reads better on [color]. */
-    private fun inkFor(color: Int): Int = if (luminance(color) > 0.34f) 0xFF12141A.toInt() else Color.WHITE
+    internal fun inkFor(color: Int): Int =
+        if (luminance(color) > 0.34f) 0xFF12141A.toInt() else Color.WHITE
+
+    // ---------------------------------------- v3.3-beta3: M3 の色の役割 --//
+
+    /**
+     * v3.3-beta3: カスタムテーマでも secondary が標準テーマのままでいたため、
+     * 一部のコンポーネントだけ色が合わなかった。primary の色相を活かして
+     * 控えめな secondary（彩度を落とし、明度を寄せた色）を作る。
+     */
+    fun secondaryOf(scheme: Scheme, dark: Boolean): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(scheme.primary, hsv)
+        val sat = (hsv[1] * 0.45f).coerceIn(0f, 0.45f)
+        val value = if (dark) (hsv[2] * 0.92f).coerceIn(0.62f, 0.92f)
+        else (hsv[2] * 0.78f).coerceIn(0.30f, 0.50f)
+        return hsl(hsv[0], sat, value)
+    }
+
+    /**
+     * v3.3-beta3: tertiary は primary から色相を 60° ずらした第三の色。
+     * ダイナミックのときは使わない（標準の dynamic を維持する）。
+     */
+    fun tertiaryOf(scheme: Scheme, dark: Boolean): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(scheme.primary, hsv)
+        val sat = (hsv[1] * 0.60f).coerceIn(0f, 0.60f)
+        val value = if (dark) 0.80f else 0.42f
+        return hsl(hsv[0] + 60f, sat, value)
+    }
+
+    /**
+     * v3.3-beta3: surfaceContainerLowest〜Highest の階層。
+     *
+     * これまでは Lowest〜Container がすべて同じ値で、カスタムテーマのときに
+     * カードの段差が見えなかった。surface を基準に、ダークは上へ、ライトは
+     * 下へ少しずつ明度をずらして 5 段を作る（文字色とのコントラストは
+     * onSurface のまま維持できる幅に収める）。
+     */
+    fun surfaceLevels(scheme: Scheme, dark: Boolean): IntArray {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(scheme.surface, hsv)
+        val h = hsv[0]
+        val s = hsv[1]
+        return if (dark) {
+            intArrayOf(
+                hsl(h, s, 0.055f),
+                hsl(h, s, 0.085f),
+                hsl(h, s, 0.115f),
+                hsl(h, s, 0.165f),
+                hsl(h, s, 0.215f)
+            )
+        } else {
+            intArrayOf(
+                hsl(h, s, 1.0f),
+                hsl(h, s, 0.985f),
+                hsl(h, s, 0.965f),
+                hsl(h, s, 0.935f),
+                hsl(h, s, 0.905f)
+            )
+        }
+    }
 
     fun luminance(color: Int): Float {
         fun channel(c: Int): Float {
@@ -463,6 +524,13 @@ object AppTheme {
         (color and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
 
     /** HSL → ARGB。M3 のトーンを明度で近似するための小さな変換。 */
+    /** v3.3-beta3: 色の色相（0..360）。ComposeTheme の tertiaryContainer 用。 */
+    fun hueOf(color: Int): Float {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        return hsv[0]
+    }
+
     fun hsl(hue: Float, saturation: Float, lightness: Float): Int {
         val h = ((hue % 360f) + 360f) % 360f
         val s = saturation.coerceIn(0f, 1f)

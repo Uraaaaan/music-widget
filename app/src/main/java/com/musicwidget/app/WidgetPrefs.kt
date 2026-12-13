@@ -34,6 +34,14 @@ object WidgetPrefs {
     private const val KEY_M3_BUTTON_SHAPE = "m3_button_shape"
     private const val KEY_LAST_MUSIC_APP = "last_music_package"
     private const val KEY_ENABLED_PLAYERS = "enabled_players"
+
+    /**
+     * v3.3-beta3: 外部設定で追加された対応アプリのうち、ユーザーが OFF にしたもの。
+     * 既存の 9 アプリと同じ [KEY_ENABLED_PLAYERS]（ON の一覧）に入れると、
+     * 新しいアプリが増えたときに「一覧に無い＝OFF」となってしまうため、
+     * 追加アプリは **既定 ON・OFF だけ覚える** 方式にする。
+     */
+    private const val KEY_DISABLED_PLAYERS = "disabled_players"
     private const val KEY_TITLE_LINES = "title_lines"
     private const val KEY_SHOW_ARTIST = "show_artist"
 
@@ -89,6 +97,17 @@ object WidgetPrefs {
 
     /** v3.3-beta1: 「全面ジャケット」で曲名を出すか（既定 OFF）。 */
     private const val KEY_FULL_COVER_TITLE = "full_cover_title"
+
+    /** v3.3-beta3: 全面ジャケットの曲名の位置（left / center / right。既定 center）。 */
+    private const val KEY_FULL_COVER_TITLE_ALIGN = "full_cover_title_align"
+
+    const val FULL_COVER_TITLE_LEFT = "left"
+    const val FULL_COVER_TITLE_CENTER = "center"
+    const val FULL_COVER_TITLE_RIGHT = "right"
+
+    val FULL_COVER_TITLE_ALIGNS = listOf(
+        FULL_COVER_TITLE_LEFT, FULL_COVER_TITLE_CENTER, FULL_COVER_TITLE_RIGHT
+    )
 
     /**
      * v3.3-beta1: 「ラボ > ベータ版にする」（既定 OFF）。
@@ -462,6 +481,24 @@ object WidgetPrefs {
         prefs(context).edit().putBoolean(KEY_FULL_COVER_TITLE, show).apply()
     }
 
+    /**
+     * v3.3-beta3: 全面ジャケットの曲名を左下 / 中央 / 右下のどこに置くか。
+     * 未知の値（古い設定・壊れた値）は「中央」に読み替える。
+     */
+    fun fullCoverTitleAlign(context: Context): String {
+        val value = prefs(context).getString(KEY_FULL_COVER_TITLE_ALIGN, null)
+        return if (value != null && FULL_COVER_TITLE_ALIGNS.contains(value)) {
+            value
+        } else {
+            FULL_COVER_TITLE_CENTER
+        }
+    }
+
+    fun setFullCoverTitleAlign(context: Context, value: String) {
+        val safe = if (FULL_COVER_TITLE_ALIGNS.contains(value)) value else FULL_COVER_TITLE_CENTER
+        prefs(context).edit().putString(KEY_FULL_COVER_TITLE_ALIGN, safe).apply()
+    }
+
     // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
 
     /** 外部設定（GitHub の署名済み JSON）を使うか。既定 OFF。 */
@@ -671,12 +708,17 @@ object WidgetPrefs {
     fun enabledPlayers(context: Context): List<String> {
         // v3.3-beta1: 外部設定で追加された対応アプリ（media_session 等で読めるもの）。
         // JSON で enabled=true のものは、端末の設定一覧に出していなくても有効にする。
-        val extras = RemoteConfigApplier.extraSupportedPackages(context)
-            .filterNot { NowPlaying.SUPPORTED_PACKAGES.contains(it) }
-        val all = NowPlaying.SUPPORTED_PACKAGES + extras
+        // v3.3-beta3: 「対応アプリ」の一覧は [NowPlaying.supportedPackages] に
+        // 一元化した（MediaSession の選択と同じ順番・同じ期限切れ判定を使う）。
+        val all = NowPlaying.supportedPackages(context)
+        val extras = all.filterNot { NowPlaying.SUPPORTED_PACKAGES.contains(it) }
         val stored = prefs(context).getStringSet(KEY_ENABLED_PLAYERS, null)
-            ?: return all
-        return all.filter { stored.contains(it) || extras.contains(it) }
+        val disabled = prefs(context).getStringSet(KEY_DISABLED_PLAYERS, emptySet()) ?: emptySet()
+        val baseOn = if (stored == null) all.filterNot { extras.contains(it) }
+        else all.filter { stored.contains(it) && !extras.contains(it) }
+        return (baseOn + extras)
+            .filterNot { disabled.contains(it) }
+            .sortedBy { all.indexOf(it) }
     }
 
     fun isPlayerEnabled(context: Context, packageName: String?): Boolean {
@@ -685,10 +727,19 @@ object WidgetPrefs {
     }
 
     fun setPlayerEnabled(context: Context, packageName: String, enabled: Boolean) {
-        if (!NowPlaying.SUPPORTED_PACKAGES.contains(packageName)) return
-        val next = enabledPlayers(context).toMutableSet()
-        if (enabled) next.add(packageName) else next.remove(packageName)
-        prefs(context).edit().putStringSet(KEY_ENABLED_PLAYERS, next).apply()
+        // v3.3-beta3: 外部設定で追加された対応アプリも、ON / OFF を保存できる。
+        if (!NowPlaying.isSupported(context, packageName)) return
+        if (NowPlaying.SUPPORTED_PACKAGES.contains(packageName)) {
+            val next = enabledPlayers(context).toMutableSet()
+            if (enabled) next.add(packageName) else next.remove(packageName)
+            prefs(context).edit().putStringSet(KEY_ENABLED_PLAYERS, next).apply()
+        } else {
+            // 追加アプリは「OFF の一覧」だけを覚える（既定 ON）。
+            val disabled = (prefs(context).getStringSet(KEY_DISABLED_PLAYERS, emptySet())
+                ?: emptySet()).toMutableSet()
+            if (enabled) disabled.remove(packageName) else disabled.add(packageName)
+            prefs(context).edit().putStringSet(KEY_DISABLED_PLAYERS, disabled).apply()
+        }
     }
 
     /**
@@ -708,9 +759,7 @@ object WidgetPrefs {
 
     fun setLastMusicPackage(context: Context, packageName: String?) {
         if (packageName == null) return
-        val supported = NowPlaying.isSupported(packageName) ||
-            RemoteConfigApplier.extraSupportedPackages(context).contains(packageName)
-        if (!supported) return
+        if (!NowPlaying.isSupported(context, packageName)) return
         prefs(context).edit().putString(KEY_LAST_MUSIC_APP, packageName).apply()
     }
 
@@ -747,6 +796,7 @@ object WidgetPrefs {
             .putInt(KEY_LYRIC_OFFSET, 0)
             // v3.3-beta1: 全面ジャケットの曲名表示・ベータ版チャネル・外部設定。
             .putBoolean(KEY_FULL_COVER_TITLE, false)
+            .putString(KEY_FULL_COVER_TITLE_ALIGN, FULL_COVER_TITLE_CENTER)
             .putBoolean(KEY_BETA_CHANNEL, false)
             .putBoolean(KEY_REMOTE_ENABLED, false)
             .putInt(KEY_REMOTE_VERSION, 0)
@@ -768,6 +818,7 @@ object WidgetPrefs {
             // v3.2-bate5: フェードは既定の 0.5 秒。
             .putInt(KEY_FADE_MS, FADE_DEFAULT_MS)
             .remove(KEY_ENABLED_PLAYERS)
+            .remove(KEY_DISABLED_PLAYERS)
             // v3.3-beta2: 「歌詞の指定」も全部消す（widget_prefs）。
             .remove("lyrics_pins")
             .apply()

@@ -138,27 +138,47 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
             } else {
                 lightColorScheme()
             }
-            if (materialDynamic || core == null) base else base.copy(
-                primary = Color(core.primary),
-                onPrimary = Color(core.onPrimary),
-                primaryContainer = Color(core.primaryContainer),
-                onPrimaryContainer = Color(core.onPrimaryContainer),
-                secondaryContainer = Color(core.secondaryContainer),
-                onSecondaryContainer = Color(core.onSecondaryContainer),
-                background = Color(core.surface),
-                onBackground = Color(core.onSurface),
-                surface = Color(core.surface),
-                onSurface = Color(core.onSurface),
-                surfaceVariant = Color(core.surfaceVariant),
-                onSurfaceVariant = Color(core.onSurfaceVariant),
-                surfaceContainerLowest = Color(core.surfaceContainer),
-                surfaceContainerLow = Color(core.surfaceContainer),
-                surfaceContainer = Color(core.surfaceContainer),
-                surfaceContainerHigh = Color(core.surfaceContainerHigh),
-                surfaceContainerHighest = Color(core.surfaceContainerHigh),
-                outline = Color(core.outline),
-                outlineVariant = Color(core.outlineVariant)
-            )
+            if (materialDynamic || core == null) base else {
+                // v3.3-beta3: secondary / tertiary / on 系と、Surface の5段の
+                // 階層をテーマ色から組む（標準テーマの色が一部だけ残って、
+                // カスタムテーマでコンポーネントの色が合わない問題の修正）。
+                val secondary = AppTheme.secondaryOf(core, dark)
+                val tertiary = AppTheme.tertiaryOf(core, dark)
+                val levels = AppTheme.surfaceLevels(core, dark)
+                base.copy(
+                    primary = Color(core.primary),
+                    onPrimary = Color(core.onPrimary),
+                    primaryContainer = Color(core.primaryContainer),
+                    onPrimaryContainer = Color(core.onPrimaryContainer),
+                    secondary = Color(secondary),
+                    onSecondary = Color(AppTheme.inkFor(secondary)),
+                    secondaryContainer = Color(core.secondaryContainer),
+                    onSecondaryContainer = Color(core.onSecondaryContainer),
+                    tertiary = Color(tertiary),
+                    onTertiary = Color(AppTheme.inkFor(tertiary)),
+                    tertiaryContainer = Color(
+                        AppTheme.hsl(
+                            AppTheme.hueOf(tertiary),
+                            0.30f,
+                            if (dark) 0.30f else 0.90f
+                        )
+                    ),
+                    onTertiaryContainer = Color(AppTheme.inkFor(core.secondaryContainer)),
+                    background = Color(core.surface),
+                    onBackground = Color(core.onSurface),
+                    surface = Color(core.surface),
+                    onSurface = Color(core.onSurface),
+                    surfaceVariant = Color(core.surfaceVariant),
+                    onSurfaceVariant = Color(core.onSurfaceVariant),
+                    surfaceContainerLowest = Color(levels[0]),
+                    surfaceContainerLow = Color(levels[1]),
+                    surfaceContainer = Color(levels[2]),
+                    surfaceContainerHigh = Color(levels[3]),
+                    surfaceContainerHighest = Color(levels[4]),
+                    outline = Color(core.outline),
+                    outlineVariant = Color(core.outlineVariant)
+                )
+            }
         }.getOrElse {
             if (dark) darkColorScheme() else lightColorScheme()
         }

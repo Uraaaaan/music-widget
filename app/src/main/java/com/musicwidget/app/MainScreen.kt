@@ -1114,6 +1114,29 @@ internal fun M3DesignCard(
                 onCheckedChange = { state.setFullCoverTitle(it) },
                 hint = stringRes(R.string.full_cover_title_hint)
             )
+            // v3.3-beta3: 曲名の位置（左下 / 中央 / 右下）。曲名を出すときだけ。
+            if (look.fullCoverTitle) {
+                Spacer(Modifier.height(8.dp))
+                M3SectionLabel(stringRes(R.string.full_cover_title_align_label))
+                SegmentGroup(
+                    options = listOf(
+                        SegmentOption(
+                            WidgetPrefs.FULL_COVER_TITLE_LEFT,
+                            stringRes(R.string.full_cover_title_align_left)
+                        ),
+                        SegmentOption(
+                            WidgetPrefs.FULL_COVER_TITLE_CENTER,
+                            stringRes(R.string.full_cover_title_align_center)
+                        ),
+                        SegmentOption(
+                            WidgetPrefs.FULL_COVER_TITLE_RIGHT,
+                            stringRes(R.string.full_cover_title_align_right)
+                        )
+                    ),
+                    selected = look.fullCoverTitleAlign,
+                    onSelect = { state.setFullCoverTitleAlign(it) }
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         M3SectionLabel(stringRes(R.string.m3_color_label))

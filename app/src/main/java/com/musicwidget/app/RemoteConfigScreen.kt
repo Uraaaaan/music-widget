@@ -149,6 +149,19 @@ internal fun RemoteConfigDetail(state: AppState) {
             selected = WidgetPrefs.remoteWidgetPreset(state.activity),
             onSelect = { state.setRemoteWidgetPreset(it) }
         )
+        // v3.3-beta3: 円形・円形（丸ジャケ）・レコード・全面ジャケットは
+        // 描画の仕組みが別で、外部のデザインプリセットは適用されない。
+        // 選べるのに変わらない、という状態を作らないよう、ここではっきり書く。
+        val design = WidgetPrefs.m3Design(state.activity)
+        if (!RemoteConfigApplier.widgetPresetSupported(design)) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringRes(R.string.remote_design_not_supported),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+        }
     }
 
     if (tips.isNotEmpty()) {

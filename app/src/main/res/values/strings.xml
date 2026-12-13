@@ -515,6 +515,11 @@
     <string name="design_full_cover_hint">試験的機能。ジャケット写真だけを全面に敷きます。</string>
     <string name="full_cover_title_label">曲名を表示</string>
     <string name="full_cover_title_hint">ジャケットの下に、読みやすい曲名を重ねます（初期値はOFF）。</string>
+    <!-- v3.3-beta3: 全面ジャケットの曲名の位置 -->
+    <string name="full_cover_title_align_label">曲名の位置</string>
+    <string name="full_cover_title_align_left">左下</string>
+    <string name="full_cover_title_align_center">中央</string>
+    <string name="full_cover_title_align_right">右下</string>
     <string name="lab_beta_label">ベータ版に切り替え</string>
     <string name="lab_beta_hint">ONにすると、プレリリース版も更新のお知らせに含めます。OFFでは次の安定版まで待ちます。</string>
     <string name="lab_remote_label">外部設定</string>
@@ -558,6 +563,8 @@
     <string name="remote_off_hint">OFFのときは外部の設定を使わず、アプリ内の標準設定で動きます。ラボ機能のON/OFFはこの設定と別です。</string>
     <string name="remote_cached_note">前回取得した設定を利用しています（有効期限内）。</string>
     <string name="remote_available_designs">デザインプリセット</string>
+    <!-- v3.3-beta3: 外部プリセットが効かないデザインのときの注意 -->
+    <string name="remote_design_not_supported">いまのデザイン（円形・レコード・全面ジャケットなど）には、外部のデザインプリセットは適用されません。標準・ジャケットぼかし・2色グラデーションで使えます。</string>
     <string name="remote_available_colors">カラープリセット</string>
     <string name="remote_none_available">配信されているプリセットはありません。</string>
     <string name="remote_use_builtin">標準（使わない）</string>
@@ -569,6 +576,8 @@
     <string name="update_33_changes" formatted="false">●**デザインを追加しました（試験的機能）**\n・「全面ジャケット」を追加\n・より多くのMaterial 3デザインに対応\n\n●**機能を調整しました**\n・ベータ版への切替機能を導入しました\n・at Musicの自動バックアップに対応しました\n・一部機能のアップデートをAPKのDL不要で行えるようになりました\n・OneUIウィジェットのデザインを調整しました</string>
     <!-- v3.3-beta2: この版の変更点（起動時の更新ダイアログとリリース本文で共通）。 -->
     <string name="update_33b2_changes" formatted="false">●**デザインを整理しました**\n・Material 3の「形」を25種類に整理（使わない10種類を削除）\n・One UIの「デザイン」と「下部グラデーション」を1つにまとめました\n・全面ジャケットが横長・縦長でも歪まず、曲名が枠の内側に収まります\n・「ジャケットぼかし」のときもMaterial 3の形が反映されます\n\n●**機能を追加・標準化しました**\n・アプリテーマに「テーマカラーを濃くする」を追加\n・歌詞の間奏検知を標準機能にしました（ラボのスイッチは廃止）\n・ラボの「ベータ版に切り替え」を外部設定と同じカードにしました\n・外部設定のテスト用デザイン「Ocean Glass」を追加しました\n・ラボに「歌詞の指定」を追加しました（曲ごとにLRCLIBの歌詞を固定できます）\n\n●**不具合を修正しました**\n・日本人アーティストの英語楽曲（曲名が英語）で、歌詞が表示されない問題を修正しました\n\n●**内部の安全性を高めました**\n・at Musicの保存失敗を検知して、次の保存で書き直すようにしました\n・自動バックアップはAndroid 8.0・8.1では行いません（暗号化の条件を満たせないため）\n・外部設定のJSONと署名を1組で保存し、数値の検証を厳しくしました</string>
+    <!-- v3.3-beta3: この版の変更点（起動時の更新ダイアログとリリース本文で共通）。 -->
+    <string name="update_33b3_changes" formatted="false">●**ウィジェットの表示を直しました**\n・Material 3の形を変えたとき、曲名・アーティスト名・歌詞の位置がそろわない問題を修正\n・1×2 / 1×3 / 1×4 の円・星などの枠が、横長の楕円に引き伸ばされる問題を修正（横長は短辺の丸みで描きます）\n・全面ジャケットを4×1などの横長で選んだとき、写真が中央だけになり左右に帯が出る問題を修正\n・「ピル」など枠の四隅に半透明の背景が残る問題を修正\n・星・多角形・花びらの枠を、ウィジェットの枠いっぱいまで大きくしました\n\n●**機能を追加しました**\n・全面ジャケットの曲名の位置を「左下 / 中央 / 右下」から選べるようにしました\n・キーボードが出たときに入力欄が隠れないようにしました\n・狭い画面では「形」を4列にして、ボタンを押しやすくしました\n\n●**外部設定・システム処理を直しました**\n・外部設定で追加した音楽アプリも、ウィジェットの操作対象に選べるようにしました\n・外部デザインでも、選んでいる枠の形で正しく切り抜くようにしました\n・外部デザインの「歌詞を出さない」設定が、定期更新でも守られるようにしました\n・通知リスナーの終了時に、再生監視の後片付けを確実に行うようにしました</string>
     <string name="at_music_backup_hint">at Musicの再生履歴は、Androidの自動バックアップ機能の対象です。実行・復元はAndroidの設定および端末の状態に従います。バックアップのタイミングや完了は保証されません。</string>
     <string name="at_music_backup_scope">バックアップ対象は再生履歴のみです。ウィジェットのデザインやアプリの設定などは含まれません。</string>
     <string name="at_music_backup_off">Androidの設定で自動バックアップがOFFの場合はバックアップされません。復元はAndroidの復元機能（端末のセットアップ時など）で行われます。</string>
