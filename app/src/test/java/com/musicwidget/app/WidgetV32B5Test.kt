@@ -58,7 +58,7 @@ class WidgetV32B5Test {
         assertTrue("プライバシーの更新が書かれていない", body.contains("プライバシー"))
         assertTrue(
             "前の版からの説明が bate14 になっていない",
-            context.getString(R.string.update_dialog_title).contains("v3.2")
+            context.getString(R.string.update_dialog_title).contains("v3.3-beta1")
         )
         assertTrue(
             "更新履歴の見出しが bate15 になっていない",

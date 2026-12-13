@@ -64,7 +64,7 @@ class WidgetV32B6Test {
             context.getString(R.string.update_32_changes).contains("at Music")
         )
         assertTrue(
-            context.getString(R.string.update_dialog_title).contains("v3.2")
+            context.getString(R.string.update_dialog_title).contains("v3.3-beta1")
         )
     }
 

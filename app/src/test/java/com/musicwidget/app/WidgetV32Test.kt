@@ -370,8 +370,8 @@ class WidgetV32Test {
     fun theUpdateDialogHasTheNewBoldTitleAndChangeList() {
         // タイトルは **v3.2へ更新しました**（太字はスパンにする）。
         val title = context.getString(R.string.update_dialog_title)
-        assertEquals("**v3.2.2へ更新しました**", title)
-        assertEquals("v3.2.2へ更新しました", BoldText.annotated(title).text)
+        assertEquals("**v3.3-beta1へ更新しました**", title)
+        assertEquals("v3.3-beta1へ更新しました", BoldText.annotated(title).text)
         assertTrue(BoldText.annotated(title).spanStyles.isNotEmpty())
         // 本文（v3.1.4 からの説明）は出さない。
         assertEquals("", context.getString(R.string.update_dialog_body))

@@ -232,7 +232,7 @@ class WidgetV32B10Test {
         assertTrue(body.contains("新機能"))
         assertTrue(body.contains("プライバシー"))
         assertTrue(context.getString(R.string.updates_subtitle).contains("3.2"))
-        assertTrue(context.getString(R.string.update_dialog_title).contains("v3.2"))
+        assertTrue(context.getString(R.string.update_dialog_title).contains("v3.3-beta1"))
     }
 
     /** サイズ別 map の歌詞更新用に、options を組み立てる（他テストと同じ形）。 */

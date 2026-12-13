@@ -961,7 +961,7 @@ class WidgetV321Test {
                 "・アプリテーマで「カスタム」を選択した際にスライダーの色が正しく表示されないバグ",
             context.getString(R.string.update_321_changes)
         )
-        assertEquals("**v3.2.2へ更新しました**", context.getString(R.string.update_dialog_title))
+        assertEquals("**v3.3-beta1へ更新しました**", context.getString(R.string.update_dialog_title))
     }
 
     @Test

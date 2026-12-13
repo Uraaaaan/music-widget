@@ -306,7 +306,7 @@ class AtMusicBackupPrivacyTest {
         assertFalse("必須指定が付いている", changes.contains("[必須]"))
         assertFalse(changes.contains("[min:"))
         assertEquals(
-            "**v3.2.2へ更新しました**",
+            "**v3.3-beta1へ更新しました**",
             context.getString(R.string.update_dialog_title)
         )
     }
