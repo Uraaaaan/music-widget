@@ -1,47 +1,10 @@
 {
   "schemaVersion": 1,
-  "configVersion": 2,
-  "generatedAt": "2026-12-13T04:00:00Z",
+  "configVersion": 3,
+  "generatedAt": "2026-12-13T07:37:50Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
-  "colorPresets": [
-    {
-      "id": "midnight_blue",
-      "name": "Midnight Blue",
-      "backgroundColor": "#101827",
-      "textColor": "#FFFFFF",
-      "accentColor": "#6B9EFF",
-      "gradient": {
-        "type": "linear",
-        "colors": ["#101827", "#253B61"],
-        "angle": 90
-      }
-    },
-    {
-      "id": "sunset_amber",
-      "name": "Sunset Amber",
-      "backgroundColor": "#2A1A12",
-      "textColor": "#FFF4E6",
-      "accentColor": "#FFB35C",
-      "gradient": {
-        "type": "linear",
-        "colors": ["#2A1A12", "#7A3E1D"],
-        "angle": 90
-      }
-    },
-    {
-      "id": "ocean_glass",
-      "name": "Ocean Glass",
-      "backgroundColor": "#0B2B33",
-      "textColor": "#EAFBFF",
-      "accentColor": "#3FD0E0",
-      "gradient": {
-        "type": "linear",
-        "colors": ["#0B2B33", "#0F6E7A", "#7FE3EC"],
-        "angle": 120
-      }
-    }
-  ],
+  "colorPresets": [],
   "labSettings": {
     "interlude_intro_ms": 2000,
     "interlude_gap_ms": 8000,
@@ -64,14 +27,6 @@
       "order": 2,
       "target": "design",
       "condition": "always"
-    },
-    {
-      "id": "ocean_glass",
-      "title": "Ocean Glass を追加しました",
-      "body": "テーマ色（デザイン > テーマ色）に、海のような青緑のプリセットが増えました。この表示は外部設定のテスト用です。",
-      "order": 3,
-      "target": "remote",
-      "condition": "remote_enabled"
     }
   ],
   "lyricsTiming": {
@@ -116,107 +71,5 @@
       ]
     }
   ],
-  "widgetPresets": [
-    {
-      "id": "minimal_dark",
-      "name": "Minimal Dark",
-      "renderer": "canvas_v1",
-      "background": {
-        "type": "linear",
-        "colors": ["#151515", "#343434"],
-        "angle": 90
-      },
-      "elements": [
-        {
-          "type": "rounded_rect",
-          "x": 0.05,
-          "y": 0.05,
-          "width": 0.90,
-          "height": 0.90,
-          "radius": 0.06,
-          "color": "#303030",
-          "alpha": 255
-        },
-        {
-          "type": "ring",
-          "x": 0.06,
-          "y": 0.06,
-          "width": 0.88,
-          "height": 0.88,
-          "radius": 0.5,
-          "color": "#55FFFFFF",
-          "strokeWidth": 0.006
-        }
-      ],
-      "components": {
-        "title": true,
-        "artist": true,
-        "lyrics": false,
-        "albumArt": true,
-        "progress": true,
-        "playPause": true
-      }
-    },
-    {
-      "id": "ocean_glass",
-      "name": "Ocean Glass",
-      "renderer": "canvas_v1",
-      "background": {
-        "type": "linear",
-        "colors": ["#052A33", "#0E6472", "#6EDCE8"],
-        "angle": 135
-      },
-      "backgroundColor": "#0B2B33",
-      "elements": [
-        {
-          "type": "rounded_rect",
-          "x": 0.04,
-          "y": 0.04,
-          "width": 0.92,
-          "height": 0.92,
-          "radius": 0.10,
-          "color": "#2600F0FF",
-          "alpha": 255
-        },
-        {
-          "type": "circle",
-          "x": 0.55,
-          "y": 0.0,
-          "width": 0.50,
-          "height": 0.50,
-          "color": "#33FFFFFF",
-          "alpha": 255
-        },
-        {
-          "type": "line",
-          "x": 0.08,
-          "y": 0.86,
-          "width": 0.84,
-          "height": 0.0,
-          "color": "#66B8F5FF",
-          "strokeWidth": 0.004,
-          "alpha": 255
-        },
-        {
-          "type": "ring",
-          "x": 0.06,
-          "y": 0.06,
-          "width": 0.88,
-          "height": 0.88,
-          "radius": 0.5,
-          "color": "#40EAFBFF",
-          "strokeWidth": 0.005,
-          "alpha": 255
-        }
-      ],
-      "components": {
-        "title": true,
-        "artist": true,
-        "lyrics": false,
-        "albumArt": true,
-        "progress": true,
-        "playPause": true
-      }
-    }
-  ]
+  "widgetPresets": []
 }
