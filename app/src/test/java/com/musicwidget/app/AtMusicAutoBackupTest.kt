@@ -96,8 +96,10 @@ class AtMusicAutoBackupTest {
     }
 
     @Test
-    fun android11RulesRequireClientSideEncryption() {
-        val root = parse("src/main/res/xml/full_backup_content.xml")
+    fun android9To11RulesRequireClientSideEncryption() {
+        // v3.3-beta2: clientSideEncryption は API 28 以降でしか使えないため、
+        // 許可リストは res/xml-v28/ 側に置く（API 28〜30 が読む）。
+        val root = parse("src/main/res/xml-v28/full_backup_content.xml")
         val includes = children(root, "include")
         assertEquals(1, includes.size)
         assertEquals("sharedpref", includes[0].getAttribute("domain"))
@@ -107,10 +109,24 @@ class AtMusicAutoBackupTest {
     }
 
     @Test
+    fun android8RulesExcludeEverything() {
+        // API 26・27 用（res/xml/full_backup_content.xml）は暗号化条件を満たせない
+        // ので、バックアップ対象を空にする（許可リストを書かない）。
+        val root = parse("src/main/res/xml/full_backup_content.xml")
+        assertTrue("API 26/27 に許可がある", children(root, "include").isEmpty())
+        val excludes = children(root, "exclude")
+        assertTrue("全除外になっていない", excludes.size >= 4)
+        assertEquals(
+            true,
+            excludes.map { it.getAttribute("path") }.all { it == "." }
+        )
+    }
+
+    @Test
     fun onlyTheHistoryFileIsIncludedAnywhere() {
         for (path in listOf(
             "src/main/res/xml/data_extraction_rules.xml",
-            "src/main/res/xml/full_backup_content.xml"
+            "src/main/res/xml-v28/full_backup_content.xml"
         )) {
             val text = File(path).readText()
             for (line in text.lines().filter { it.contains("path=") }) {

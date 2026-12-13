@@ -233,10 +233,18 @@ class ComplianceV32B13Test {
         assertTrue(extraction.contains("<include\n            domain=\"sharedpref\"\n            path=\"music_now.xml\" />"))
         assertFalse("除外ではなく許可リストで限定する", extraction.contains("<exclude"))
 
+        // v3.3-beta2: requireFlags（clientSideEncryption）は API 28 以降でしか
+        // 使えない。API 26・27 用の full_backup_content.xml は全除外、
+        // API 28〜30 用の xml-v28/full_backup_content.xml が許可リストになる。
         val legacy = File("src/main/res/xml/full_backup_content.xml").readText()
         assertTrue(legacy.contains("<full-backup-content>"))
-        assertTrue(legacy.contains("path=\"music_now.xml\""))
-        assertTrue(legacy.contains("requireFlags=\"clientSideEncryption\""))
+        assertTrue("API 26/27 用に許可（include）が残っている", !legacy.contains("<include"))
+        assertTrue("API 26/27 用が全除外になっていない", legacy.contains("<exclude"))
+
+        val api28 = File("src/main/res/xml-v28/full_backup_content.xml").readText()
+        assertTrue(api28.contains("<full-backup-content>"))
+        assertTrue(api28.contains("path=\"music_now.xml\""))
+        assertTrue(api28.contains("requireFlags=\"clientSideEncryption\""))
     }
 
     // ------------------------------------------------------ ポリシー等 --//

@@ -297,8 +297,8 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta1: 更新のお知らせは現在の版の内容。
-        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
-        assertEquals(55, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
+        assertEquals(56, BuildConfig.VERSION_CODE)
         val changes = context.getString(R.string.update_33_changes)
         assertTrue(changes.contains("全面ジャケット"))
         assertTrue(changes.contains("ベータ版への切替機能"))
@@ -306,8 +306,8 @@ class AtMusicBackupPrivacyTest {
         assertFalse("必須指定が付いている", changes.contains("[必須]"))
         assertFalse(changes.contains("[min:"))
         assertEquals(
-            "**v3.3-beta1へ更新しました**",
-            context.getString(R.string.update_dialog_title)
+            "**v" + BuildConfig.VERSION_NAME + "へ更新しました**",
+            context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME)
         )
     }
 }

@@ -28,7 +28,10 @@ import java.io.FileOutputStream
 /**
  * v3.3-beta1: 変更した画面の実寸プレビュー。
  *
- * `-Dwidget.render.out=/workspace/previews/v3.3-beta1` で PNG を書き出す。
+ * v3.3-beta2: 全面ジャケットの横長・縦長（歪みの確認）と、M3「ジャケットぼかし」＋星形枠、
+ * テーマの「濃くする」、ラボの新しいカードを追加。
+ *
+ * `-Dwidget.render.out=/workspace/previews/v3.3-beta2` で PNG を書き出す。
  * Robolectric で描いたもので、**実機の見た目ではない**（実機確認は未実施）。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +40,7 @@ import java.io.FileOutputStream
 class WidgetV33RenderTest {
 
     private val dir = File(
-        System.getProperty("widget.render.out") ?: "/workspace/previews/v3.3-beta1"
+        System.getProperty("widget.render.out") ?: "/workspace/previews/v3.3-beta2"
     ).apply { mkdirs() }
 
     private val title = "間に合わない"
@@ -81,6 +84,79 @@ class WidgetV33RenderTest {
         render("fullcover-2x2-heart.png", WidgetUpdater.Style.M3, 3)
     }
 
+    /**
+     * v3.3-beta2: 全面ジャケットを、横長（4×1 / 3×1）・正方形（2×2）・縦長（2×3）で。
+     * 形は「長方形系（スクワークル・ピル）」と「等比（円・星）」の両方。
+     */
+    @Test
+    fun fullCoverKeepsItsShapeInEveryCellSize() {
+        val context = RuntimeEnvironment.getApplication()
+        WidgetPrefs.reset(context)
+        play(title, artist, brightArt())
+        WidgetPrefs.setM3Design(context, M3Design.FULL_COVER)
+        WidgetPrefs.setFullCoverTitle(context, true)
+        val shapes = listOf(
+            WidgetShapes.SQUIRCLE, WidgetShapes.PILL, WidgetShapes.CIRCLE, WidgetShapes.STAR5
+        )
+        for (shape in shapes) {
+            WidgetPrefs.setM3ArtShape(context, shape)
+            // 1×2 / 1×3（4×1 相当）/ 2×2 / 2×3（縦長）。
+            render("fc-$shape-1x2.png", WidgetUpdater.Style.M3, 0)
+            render("fc-$shape-3x1.png", WidgetUpdater.Style.M3, 1)
+            render("fc-$shape-4x1.png", WidgetUpdater.Style.M3, 2)
+            render("fc-$shape-2x2.png", WidgetUpdater.Style.M3, 3)
+            render("fc-$shape-2x3.png", WidgetUpdater.Style.M3, 4)
+        }
+    }
+
+    /**
+     * v3.3-beta2: 「ジャケットぼかし」（背景=ジャケット）でも、M3 の形・色が効くこと。
+     * 星形の枠・ジャケット・ボタンで 2×2 を描く。
+     */
+    @Test
+    fun m3BlurBackgroundKeepsTheShapeAndTheMaterialColours() {
+        val context = RuntimeEnvironment.getApplication()
+        WidgetPrefs.reset(context)
+        play(title, artist, brightArt())
+        WidgetPrefs.setM3Design(context, M3Design.CLASSIC)
+        WidgetPrefs.setM3Color(context, M3Style.COLOR_ALBUM)
+        WidgetPrefs.setM3Container(context, WidgetShapes.STAR5)
+        WidgetPrefs.setM3ArtShape(context, WidgetShapes.STAR5)
+        WidgetPrefs.setM3ButtonShape(context, WidgetShapes.STAR5)
+        WidgetPrefs.setM3BgSource(context, M3Background.ALBUM)
+        render("m3-blur-star-2x2.png", WidgetUpdater.Style.M3, 3)
+        WidgetPrefs.setM3Container(context, WidgetShapes.CIRCLE)
+        WidgetPrefs.setM3ArtShape(context, WidgetShapes.CIRCLE)
+        WidgetPrefs.setM3ButtonShape(context, WidgetShapes.CIRCLE)
+        render("m3-blur-circle-2x2.png", WidgetUpdater.Style.M3, 3)
+        // 標準の枠（card）は従来どおりの角丸。
+        WidgetPrefs.setM3Container(context, M3Style.CONTAINER_CARD)
+        render("m3-blur-card-2x2.png", WidgetUpdater.Style.M3, 3)
+
+        // 「ジャケットぼかし」デザイン（BLUR1）＋星形の枠。
+        WidgetPrefs.setM3Design(context, M3Design.BLUR1)
+        WidgetPrefs.setM3Container(context, WidgetShapes.STAR5)
+        WidgetPrefs.setM3ArtShape(context, WidgetShapes.STAR5)
+        WidgetPrefs.setM3ButtonShape(context, WidgetShapes.STAR5)
+        render("m3-design-blur1-star-2x2.png", WidgetUpdater.Style.M3, 3)
+        render("m3-design-blur1-star-1x4.png", WidgetUpdater.Style.M3, 2)
+    }
+
+    /** v3.3-beta2: アプリテーマの「テーマカラーを濃くする」の見え方。 */
+    @Test
+    fun theDeepThemeColoursAreDarker() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        WidgetPrefs.reset(activity)
+        AppTheme.setColor(activity, AppTheme.COLOR_BLUE)
+        AppTheme.setDeep(activity, false)
+        val state = AppState(activity)
+        renderSettings(activity, state, Route.THEME, "theme-normal.png", 1.4f)
+        AppTheme.setDeep(activity, true)
+        val deep = AppState(activity)
+        renderSettings(activity, deep, Route.THEME, "theme-deep.png", 1.4f)
+        activity.finish()
+    }
+
     // ---------------------------------------------------------------- 形 --//
 
     @Test
@@ -91,8 +167,8 @@ class WidgetV33RenderTest {
         WidgetPrefs.setM3Color(context, M3Style.COLOR_ALBUM)
         WidgetPrefs.setM3Design(context, M3Design.CLASSIC)
         val shapes = listOf(
-            WidgetShapes.HEART, WidgetShapes.STAR5, WidgetShapes.FLOWER,
-            WidgetShapes.SCALLOP, WidgetShapes.PIXEL, WidgetShapes.HEXAGON
+            WidgetShapes.HEART, WidgetShapes.STAR5, WidgetShapes.STAR8,
+            WidgetShapes.SCALLOP16, WidgetShapes.PIXEL, WidgetShapes.HEXAGON
         )
         for (shape in shapes) {
             WidgetPrefs.setM3ArtShape(context, shape)
@@ -105,9 +181,9 @@ class WidgetV33RenderTest {
         render("shape-star5-button-2x2.png", WidgetUpdater.Style.M3, 3)
     }
 
-    /** 35 種類を一覧にする（設定画面のグリッドと同じ見た目を1枚で確認）。 */
+    /** 25 種類を一覧にする（設定画面のグリッドと同じ見た目を1枚で確認）。 */
     @Test
-    fun allThirtyFiveShapesInOneSheet() {
+    fun allTwentyFiveShapesInOneSheet() {
         val size = 200
         val cols = 5
         val rows = (WidgetShapes.IDS.size + cols - 1) / cols
@@ -137,7 +213,7 @@ class WidgetV33RenderTest {
             canvas.drawPath(WidgetShapes.path(id, rect), fill)
             canvas.drawPath(WidgetShapes.path(id, rect), stroke)
         }
-        write(bitmap, "shape-catalog-35.png")
+        write(bitmap, "shape-catalog-25.png")
     }
 
     // -------------------------------------------------------------- 画面 --//
@@ -153,6 +229,24 @@ class WidgetV33RenderTest {
         state.chooseStyle(WidgetUpdater.Style.M3)
         state.expandedCards = setOf("m3shape")
         renderScreen(activity, state, "design-shape-grid.png", 2.4f)
+        activity.finish()
+    }
+
+    /**
+     * v3.3-beta2: One UI の「デザイン」カードに統合した「下部グラデーション」。
+     * 2×2 でデザインカードを開いた状態を描く（重複カードが無いことの確認）。
+     */
+    @Test
+    fun theOneUiDesignCardContainsTheBottomGradient() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        WidgetPrefs.reset(activity)
+        play(title, artist, brightArt())
+        val state = AppState(activity)
+        state.selectTab(MainTab.DESIGN)
+        state.chooseStyle(WidgetUpdater.Style.ONE_UI)
+        state.setSize(TWO_BY_TWO_INDEX)
+        state.expandedCards = setOf("design")
+        renderScreen(activity, state, "design-oneui-2x2.png", 2.2f)
         activity.finish()
     }
 
@@ -176,6 +270,21 @@ class WidgetV33RenderTest {
         WidgetPrefs.reset(activity)
         val state = AppState(activity)
         renderSettings(activity, state, Route.LAB, "settings-lab.png", 1.1f)
+        activity.finish()
+    }
+
+    /**
+     * v3.3-beta2: ラボの「歌詞の指定」画面（登録1件あり）。
+     * 入力欄・一覧・削除ボタンが並ぶことと、Compose で落ちないことを確かめる。
+     */
+    @Test
+    fun theLyricsPinScreenShowsTheFormAndTheList() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        WidgetPrefs.reset(activity)
+        LyricsPin.add(activity, "AKUMA！", "https://lrclib.net/tracks/15248182")
+        val state = AppState(activity)
+        renderSettings(activity, state, Route.LYRICS_PIN, "settings-lyrics-pin.png", 1.3f)
+        LyricsPin.remove(activity, "AKUMA！")
         activity.finish()
     }
 

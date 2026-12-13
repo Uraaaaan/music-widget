@@ -115,12 +115,13 @@ class WidgetV321Test {
     }
 
     @Test
-    fun theLabSwitchStartsOffAndTheResetTurnsItOffAgain() {
-        assertFalse("初期値が OFF でない", WidgetPrefs.interludeDetection(context))
-        WidgetPrefs.setInterludeDetection(context, true)
-        assertTrue(WidgetPrefs.interludeDetection(context))
+    fun interludeDetectionIsAStandardFeatureNow() {
+        // v3.3-beta2: 間奏検知は標準機能（常時有効）。保存値があっても OFF にしない。
+        assertTrue("標準で有効になっていない", WidgetPrefs.interludeDetection(context))
+        WidgetPrefs.setInterludeDetection(context, false)
+        assertTrue("OFF にできてしまう", WidgetPrefs.interludeDetection(context))
         WidgetPrefs.reset(context)
-        assertFalse("リセットで OFF に戻っていない", WidgetPrefs.interludeDetection(context))
+        assertTrue("リセット後に無効になっている", WidgetPrefs.interludeDetection(context))
     }
 
     @Test
@@ -136,16 +137,19 @@ class WidgetV321Test {
     }
 
     @Test
-    fun theLabScreenIsUnderMiscAndUsesASwitch() {
+    fun theLabScreenIsUnderMiscAndHasTheBetaCard() {
         val settings = source("SettingsScreens.kt")
         val misc = settings.substringAfter("private fun MiscDetail(")
             .substringBefore("private fun PrivacyDetail(")
         assertTrue("その他にラボが無い", misc.contains("Route.LAB"))
         val lab = settings.substringAfter("private fun LabDetail(")
             .substringBefore("private fun PrepareDetail(")
-        assertTrue("スイッチが無い", lab.contains("SwitchRow("))
-        assertTrue("ラベルの文言が無い", lab.contains("R.string.lab_interlude_label"))
-        assertTrue("設定を保存していない", lab.contains("state.setInterludeDetection"))
+        // v3.3-beta2: 間奏のスイッチは標準化で廃止し、ベータ版は独立カード。
+        assertFalse("間奏のスイッチが残っている", lab.contains("lab_interlude_label"))
+        assertFalse("間奏の設定を保存している", lab.contains("state.setInterludeDetection"))
+        assertTrue("ベータ版のカードが無い", lab.contains("ToggleSheetItem("))
+        assertTrue("ベータ版の設定を保存していない", lab.contains("state.setBetaChannel"))
+        assertTrue("外部設定の行が無い", lab.contains("Route.REMOTE_CONFIG"))
         // 設定 > その他 > ラボ の行き先が用意されている。
         assertTrue(source("AppState.kt").contains("LAB(2)"))
     }
@@ -369,15 +373,13 @@ class WidgetV321Test {
     @Test
     fun theGradientCardIsOnlyOnTheStockTwoByTwo() {
         val main = source("MainScreen.kt")
-        val start = main.indexOf("if (style == WidgetUpdater.Style.ONE_UI) {")
-        val elseAt = main.indexOf("} else {", start)
-        val end = main.indexOf("Spacer(Modifier.height(8.dp))", elseAt)
-        assertTrue("One UI の分岐が見つからない", start >= 0 && elseAt > start)
-        val oneUi = main.substring(start, elseAt)
-        val m3 = main.substring(elseAt, end)
-        assertTrue("One UI にカードが無い", oneUi.contains("StockGradientCard("))
-        assertFalse("Material 3 にも出ている", m3.contains("StockGradientCard("))
-        assertTrue("2×2 だけで出していない", oneUi.contains("state.sizeIndex == TWO_BY_TWO_INDEX"))
+        // v3.3-beta2: 独立したカードをやめ、One UI のデザインカード内のセクションにした。
+        val designCard = main.substringAfter("private fun OneUiDesignCard(")
+            .substringBefore("/**\n * v3.2-bate9: One UI の「ガラス・ぼかし」カード")
+        assertTrue("One UI のデザインカードにグラデの設定が無い", designCard.contains("StockGradientControls("))
+        assertTrue("2×2 だけで出していない", designCard.contains("state.sizeIndex == TWO_BY_TWO_INDEX"))
+        // 独立したカードは残っていない（Material 3 側にも無い）。
+        assertFalse("旧カードが残っている", main.contains("StockGradientCard("))
         // v3.2.2: 「自動」を加えた5つの選択肢。
         for (res in listOf(
             "stock_gradient_auto",
@@ -961,7 +963,10 @@ class WidgetV321Test {
                 "・アプリテーマで「カスタム」を選択した際にスライダーの色が正しく表示されないバグ",
             context.getString(R.string.update_321_changes)
         )
-        assertEquals("**v3.3-beta1へ更新しました**", context.getString(R.string.update_dialog_title))
+        assertEquals(
+            "**v" + BuildConfig.VERSION_NAME + "へ更新しました**",
+            context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME)
+        )
     }
 
     @Test

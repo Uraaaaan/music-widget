@@ -131,17 +131,9 @@ private fun DesignTab(state: AppState) {
                     OneUiDesignCard(state, look, expanded = "design" in expanded) {
                         toggle("design")
                     }
-                    // v3.2.1: 下部グラデーションの色は、One UI の 2×2 のときだけ出す
-                    //（全面ジャケ写＋下の幕があるサイズは 2×2 だけ。ほかのサイズや
-                    //  Material 3 では項目を増やさない）。
-                    if (state.sizeIndex == TWO_BY_TWO_INDEX) {
-                        StockGradientCard(
-                            state,
-                            expanded = "stockgrad" in expanded
-                        ) {
-                            toggle("stockgrad")
-                        }
-                    }
+                    // v3.3-beta2: 旧「下部グラデーション」カードはデザインカードに統合した
+                    // （背景と幕で同じ「ジャケット」が2か所に出て、どちらが効くのか
+                    //  分かりにくかったため。本人の指摘 2026-12-13）。
                     OneUiGlassCard(state, look, expanded = "glass" in expanded) {
                         toggle("glass")
                     }
@@ -219,7 +211,7 @@ internal fun stockGradientLabel(mode: String): String = stringRes(
 )
 
 /**
- * v3.2.1: One UI 2×2 の「下部グラデーション」カード。
+ * v3.2.1: One UI 2×2 の「下部グラデーション」の設定。
  *
  * v3.2.2: 上から **自動 / 白 / 黒 / ジャケット / カスタム** の5つ。
  * 「自動」はジャケットの色に応じて白または黒の幕を選ぶ。カスタムだけ、
@@ -227,84 +219,74 @@ internal fun stockGradientLabel(mode: String): String = stringRes(
  * 文字色とボタンの色は、幕の明るさに合わせて自動で白 / 黒になる（[TintInk]）。
  *
  * v3.2.2: カード内の説明文は本人の指定で削除した（項目とスライダーだけを見せる）。
+ * v3.3-beta2: v3.2.1 から独立していたカードをやめ、One UI の「デザイン」
+ * カードの中に同じ項目としてまとめた（「ジャケット」が2か所に出ていたため）。
  */
 @Composable
-private fun StockGradientCard(
-    state: AppState,
-    expanded: Boolean,
-    onToggle: () -> Unit
-) {
+private fun StockGradientControls(state: AppState, mode: String) {
     val context = LocalContext.current
-    val mode = remember(state.revision) { state.stockGradient() }
-    ExpandableCard(
-        title = stringRes(R.string.stock_gradient_title),
-        summary = stockGradientLabel(mode),
-        expanded = expanded,
-        onToggle = onToggle
-    ) {
-        SegmentGroup(
-            options = listOf(
-                SegmentOption(
-                    WidgetPrefs.STOCK_GRADIENT_AUTO,
-                    stringRes(R.string.stock_gradient_auto),
-                    leading = { AutoGradientSwatch() }
-                ),
-                SegmentOption(
-                    WidgetPrefs.STOCK_GRADIENT_WHITE,
-                    stringRes(R.string.stock_gradient_white),
-                    leading = { GradientSwatch(0xFFFFFFFF.toInt()) }
-                ),
-                SegmentOption(
-                    WidgetPrefs.STOCK_GRADIENT_BLACK,
-                    stringRes(R.string.stock_gradient_black),
-                    leading = { GradientSwatch(0xFF000000.toInt()) }
-                ),
-                SegmentOption(
-                    WidgetPrefs.STOCK_GRADIENT_ALBUM,
-                    stringRes(R.string.stock_gradient_album),
-                    leading = { AlbumGradientSwatch() }
-                ),
-                SegmentOption(
-                    WidgetPrefs.STOCK_GRADIENT_CUSTOM,
-                    stringRes(R.string.stock_gradient_custom),
-                    leading = { GradientSwatch(state.stockGradientColor()) }
-                )
+    SegmentGroup(
+        options = listOf(
+            SegmentOption(
+                WidgetPrefs.STOCK_GRADIENT_AUTO,
+                stringRes(R.string.stock_gradient_auto),
+                leading = { AutoGradientSwatch() }
             ),
-            selected = mode,
-            onSelect = { state.setStockGradient(it) }
-        )
-        // v3.2.1: 幕の強さ（0〜100%）。0% は完全にグラデーションなし。
+            SegmentOption(
+                WidgetPrefs.STOCK_GRADIENT_WHITE,
+                stringRes(R.string.stock_gradient_white),
+                leading = { GradientSwatch(0xFFFFFFFF.toInt()) }
+            ),
+            SegmentOption(
+                WidgetPrefs.STOCK_GRADIENT_BLACK,
+                stringRes(R.string.stock_gradient_black),
+                leading = { GradientSwatch(0xFF000000.toInt()) }
+            ),
+            SegmentOption(
+                WidgetPrefs.STOCK_GRADIENT_ALBUM,
+                stringRes(R.string.stock_gradient_album),
+                leading = { AlbumGradientSwatch() }
+            ),
+            SegmentOption(
+                WidgetPrefs.STOCK_GRADIENT_CUSTOM,
+                stringRes(R.string.stock_gradient_custom),
+                leading = { GradientSwatch(state.stockGradientColor()) }
+            )
+        ),
+        selected = mode,
+        onSelect = { state.setStockGradient(it) }
+    )
+    // v3.2.1: 幕の強さ（0〜100%）。0% は完全にグラデーションなし。
+    Spacer(Modifier.height(10.dp))
+    val strength = remember(state.revision) { state.stockGradientStrength() }
+    LabeledSlider(
+        label = stringRes(R.string.stock_gradient_strength_label),
+        value = strength,
+        valueText = stockGradientStrengthText(strength),
+        onChange = { state.setStockGradientStrength(it) },
+        onChangeFinished = { state.setStockGradientStrength(it) },
+        range = WidgetPrefs.STOCK_GRADIENT_STRENGTH_RANGE
+    )
+    Text(
+        stringRes(R.string.stock_gradient_strength_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+    )
+    if (mode == WidgetPrefs.STOCK_GRADIENT_CUSTOM) {
         Spacer(Modifier.height(10.dp))
-        val strength = remember(state.revision) { state.stockGradientStrength() }
-        LabeledSlider(
-            label = stringRes(R.string.stock_gradient_strength_label),
-            value = strength,
-            valueText = stockGradientStrengthText(strength),
-            onChange = { state.setStockGradientStrength(it) },
-            onChangeFinished = { state.setStockGradientStrength(it) },
-            range = WidgetPrefs.STOCK_GRADIENT_STRENGTH_RANGE
-        )
-        Text(
-            stringRes(R.string.stock_gradient_strength_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp, top = 2.dp)
-        )
-        if (mode == WidgetPrefs.STOCK_GRADIENT_CUSTOM) {
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer
-            ) {
-                CustomColorPicker(
-                    // 色を選び直すたびに作り直されないよう、開いた時点の色だけを渡す。
-                    initial = remember { WidgetPrefs.stockGradientColor(context) },
-                    onChange = { argb -> state.setStockGradientColor(argb) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                )
-            }
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            CustomColorPicker(
+                // 色を選び直すたびに作り直されないよう、開いた時点の色だけを渡す。
+                initial = remember { WidgetPrefs.stockGradientColor(context) },
+                onChange = { argb -> state.setStockGradientColor(argb) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+            )
         }
     }
 }
@@ -961,6 +943,25 @@ private fun OneUiDesignCard(
             selected = look.glassTone,
             onSelect = { state.setOneUiTone(it) }
         )
+        // v3.3-beta2: 2×2 の「下部グラデーション」は、独立したカードをやめて
+        // ここにまとめた（「デザイン」と項目が重なって見えていたため）。
+        if (state.sizeIndex == TWO_BY_TWO_INDEX) {
+            val gradientMode = remember(state.revision) { state.stockGradient() }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringRes(R.string.stock_gradient_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
+            )
+            Text(
+                stringRes(R.string.stock_gradient_in_design_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, bottom = 6.dp)
+            )
+            StockGradientControls(state, gradientMode)
+        }
     }
 }
 

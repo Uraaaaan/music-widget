@@ -415,6 +415,15 @@ object M3Canvas {
     }
 
     /**
+     * v3.3-beta2: 外部設定を更新したとき・OFF にしたときに、面のビットマップを
+     * 捨てる（古い色・背景が残らないように）。
+     */
+    fun clearSurfaceCache() {
+        synchronized(surfaceCache) { surfaceCache.clear() }
+        synchronized(cache) { cache.clear() }
+    }
+
+    /**
      * 背景（面）だけの1枚。標準レイアウトで背景色ソース（ぼかし / 2色 / 手動）を
      * 選んだときに widget_bg_image へ貼る。
      */
@@ -423,11 +432,30 @@ object M3Canvas {
         val hPx = (i.heightDp * scale).roundToInt().coerceAtLeast(8)
         val output = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val radius = containerRadiusDp(i) * scale
+        // v3.3-beta2: 面も「いま選んでいる M3 の枠の形」で切り抜く。
+        //
+        // 以前はここが常に 28dp の角丸矩形で、形（スクワークル・円・星…）を
+        // 選んでも「ジャケットぼかし」などの背景では枠の形が効かず、暗い角丸の
+        // カードに見えていた。旧コンテナ（card / pill / square）だけは、
+        // drawable と同じ角丸を維持する。
+        val shapePath = if (M3Style.isLegacyContainer(i.container)) {
+            val radius = containerRadiusDp(i) * scale
+            Path().apply {
+                addRoundRect(
+                    RectF(0f, 0f, wPx.toFloat(), hPx.toFloat()),
+                    radius, radius, Path.Direction.CW
+                )
+            }
+        } else {
+            // v3.3-beta2: 形の枠は、枠（containerSurface）と同じ当てはめ
+            // （セルの実寸へ引き伸ばした形）にする。背景と枠の輪郭をそろえるため。
+            WidgetShapes.path(
+                M3Style.containerShape(i.container),
+                RectF(0f, 0f, wPx.toFloat(), hPx.toFloat())
+            )
+        }
         canvas.save()
-        canvas.clipPath(Path().apply {
-            addRoundRect(RectF(0f, 0f, wPx.toFloat(), hPx.toFloat()), radius, radius, Path.Direction.CW)
-        })
+        canvas.clipPath(shapePath)
         drawBackdrop(canvas, context, i, scale, wPx.toFloat(), hPx.toFloat())
         canvas.restore()
         return output
@@ -441,7 +469,6 @@ object M3Canvas {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>): Boolean =
             size > 6
     }
-
     fun renderCached(context: Context, i: Inputs, scale: Float): Bitmap {
         val key = cacheKey(i, scale)
         synchronized(cache) { cache[key]?.let { return it } }

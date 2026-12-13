@@ -11,13 +11,24 @@ import java.security.PublicKey
  *
  * 流れ: 取得（[RemoteConfigRepository]）→ 署名検証
  * （[RemoteConfigSignatureVerifier]）→ JSON 検証（[RemoteConfigValidator]）
- * → 巻き戻し確認 → 一時ファイルへ保存して置換。
+ * → 巻き戻し確認 → 新しい世代ディレクトリへ保存 → `current` を差し替え。
  *
  * 失敗したときは **前回の正常な設定を壊さない**。外部設定が OFF のときは
  * ファイルを参照しない（APK 内の標準設定で動く）。
  *
- * 保存先はアプリ専用領域（`filesDir/remote_config/`）だけ。自動バックアップは
- * マニフェストで無効（`allowBackup=false`）にしてある。
+ * v3.3-beta2: JSON と署名を **1つの世代ディレクトリにまとめて** 保存する。
+ *
+ *  - `filesDir/remote_config/gen-<世代>/config.json` と `config.sig` を対で書く。
+ *  - 両方を書き終えて、読み直して署名を検証できたときだけ、`current` の
+ *    中身（世代名）を差し替える。JSON と署名を別々のファイルとして順に
+ *    置き換える方式は使わない（片方だけ新しくなる状態を作らない）。
+ *  - 途中で失敗・強制終了しても、`current` は前の世代を指したままなので、
+ *    壊れた組を「正常な設定」として読み込まない。次回起動時は `current` が
+ *    壊れていれば、新しい世代から順に検証し直して復旧する。
+ *  - 保存が成功するまで古い世代は消さない。
+ *
+ * 保存先はアプリ専用領域（`filesDir/remote_config/`）だけ。Android の自動
+ * バックアップの対象にもしない（バックアップ XML は `music_now.xml` だけ）。
  */
 object RemoteConfigManager {
 
@@ -25,7 +36,71 @@ object RemoteConfigManager {
     private const val DIR = "remote_config"
     private const val FILE_CONFIG = "config.json"
     private const val FILE_SIG = "config.sig"
-    private const val FILE_TEMP = "config.json.tmp"
+    private const val FILE_CURRENT = "current"
+    private const val FILE_CURRENT_TEMP = "current.tmp"
+    private const val GEN_PREFIX = "gen-"
+
+    /** 残す世代の上限（現在＋予備2つ）。 */
+    private const val MAX_GENERATIONS = 3
+
+    /**
+     * ファイル操作の差し替え口（**テスト専用**。通常は [RealFileOps]）。
+     *
+     * 保存途中の失敗（一時ファイルの書き込み失敗・置換失敗・例外）を
+     * 注入して、「旧設定が残るか」を確かめるために使う。
+     */
+    internal interface FileOps {
+        fun mkdirs(dir: File): Boolean
+        fun write(file: File, bytes: ByteArray): Boolean
+        fun read(file: File): ByteArray?
+        fun rename(from: File, to: File): Boolean
+        fun delete(file: File): Boolean
+        fun list(dir: File): List<File>
+        fun exists(file: File): Boolean
+    }
+
+    internal object RealFileOps : FileOps {
+        override fun mkdirs(dir: File): Boolean = dir.isDirectory || dir.mkdirs()
+        override fun write(file: File, bytes: ByteArray): Boolean = try {
+            file.writeBytes(bytes)
+            true
+        } catch (t: Throwable) {
+            false
+        }
+
+        override fun read(file: File): ByteArray? = try {
+            if (file.isFile) file.readBytes() else null
+        } catch (t: Throwable) {
+            null
+        }
+
+        override fun rename(from: File, to: File): Boolean = try {
+            from.renameTo(to)
+        } catch (t: Throwable) {
+            false
+        }
+
+        override fun delete(file: File): Boolean = try {
+            if (!file.exists()) true else file.delete()
+        } catch (t: Throwable) {
+            false
+        }
+
+        override fun list(dir: File): List<File> = try {
+            dir.listFiles()?.toList() ?: emptyList()
+        } catch (t: Throwable) {
+            emptyList()
+        }
+
+        override fun exists(file: File): Boolean = try {
+            file.exists()
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    @Volatile
+    internal var fileOps: FileOps = RealFileOps
 
     /** 読み込んだ設定のキャッシュ（ファイルが変わったら読み直す）。 */
     @Volatile
@@ -52,6 +127,8 @@ object RemoteConfigManager {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.DISABLED)
             cached = null
             cachedStamp = ""
+            RemoteWidgetEngine.clearCache()
+            M3Canvas.clearSurfaceCache()
         }
     }
 
@@ -78,33 +155,20 @@ object RemoteConfigManager {
      */
     fun active(context: Context): RemoteConfig? {
         if (!isEnabled(context)) return null
-        val file = configFile(context)
-        val sig = signatureFile(context)
-        if (!file.exists() || !sig.exists()) return null
-        val stamp = "${file.length()}:${file.lastModified()}"
+        val pair = readStoredPair(context) ?: return null
+        val stamp = pair.stamp
         cached?.let { if (stamp == cachedStamp) return it }
-        val raw = try {
-            file.readBytes()
-        } catch (t: Throwable) {
-            Log.i(TAG, "cached config unreadable")
-            return null
-        }
-        if (raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
+        if (pair.raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.TOO_LARGE)
             return null
         }
-        val signature = try {
-            sig.readText().trim()
-        } catch (t: Throwable) {
-            return null
-        }
         val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
-        if (!RemoteConfigSignatureVerifier.verify(raw, signature, keys).ok) {
+        if (!RemoteConfigSignatureVerifier.verify(pair.raw, pair.signature, keys).ok) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.SIGNATURE_FAILED)
             return null
         }
         val text = try {
-            String(raw, Charsets.UTF_8)
+            String(pair.raw, Charsets.UTF_8)
         } catch (t: Throwable) {
             return null
         }
@@ -183,15 +247,18 @@ object RemoteConfigManager {
         WidgetPrefs.setRemoteConfigFetchedAt(context, now)
         WidgetPrefs.setRemoteConfigDigest(context, digest)
         WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.OK)
-        cached = config
-        cachedStamp = "${configFile(context).length()}:${configFile(context).lastModified()}"
+        cached = null
+        cachedStamp = ""
+        // v3.3-beta2: 新しい設定が効いた瞬間に、古い背景 Bitmap・面を捨てる。
+        RemoteWidgetEngine.clearCache()
+        M3Canvas.clearSurfaceCache()
         return UpdateOutcome(RemoteConfigStatus.OK, state(context))
     }
 
     /** 完全初期化（設定のリセット）で呼ぶ。保存した設定と状態を消す。 */
     fun clear(context: Context) {
         try {
-            directory(context).deleteRecursively()
+            fileOps.delete(directory(context))
         } catch (t: Throwable) {
             Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
         }
@@ -203,6 +270,8 @@ object RemoteConfigManager {
         WidgetPrefs.setRemoteWidgetPreset(context, "")
         cached = null
         cachedStamp = ""
+        RemoteWidgetEngine.clearCache()
+        M3Canvas.clearSurfaceCache()
     }
 
     // ------------------------------------------------------------ 保存 --//
@@ -213,38 +282,158 @@ object RemoteConfigManager {
 
     private fun signatureFile(context: Context) = File(directory(context), FILE_SIG)
 
+    private fun currentFile(context: Context) = File(directory(context), FILE_CURRENT)
+
+    /** `gen-` で始まる世代ディレクトリ（新しい順）。 */
+    private fun generations(context: Context): List<File> =
+        fileOps.list(directory(context))
+            .filter { it.isDirectory && it.name.startsWith(GEN_PREFIX) }
+            .sortedByDescending { it.name }
+
+    /** 保存済みの1組（JSON と署名）。 */
+    private class StoredPair(
+        val raw: ByteArray,
+        val signature: String,
+        val stamp: String,
+        val generation: String
+    )
+
     /**
-     * 一時ファイルへ書いてから置換する。
+     * 保存済みの組を読む。壊れていれば、新しい世代から順に検証し直して復旧する。
      *
-     * 途中で失敗しても、前回の正常な設定（config.json / config.sig）は残す。
+     * - `current` が指す世代が読める・署名が通る → それを使う。
+     * - だめなら、ほかの世代を新しい順に試し、通ったものを `current` に戻す。
+     * - `current` が無い（v3.3-beta1 の保存形式）なら、ルートの
+     *   `config.json` / `config.sig` をそのまま読む（次の保存で世代へ移行）。
+     */
+    private fun readStoredPair(context: Context): StoredPair? {
+        val dir = directory(context)
+        val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
+        val current = readGeneration(context, currentName(context))
+        if (current != null && verifies(current, keys)) return current
+
+        // current が壊れている: 新しい世代から順に試す。
+        for (gen in generations(context)) {
+            val candidate = readGeneration(context, gen.name) ?: continue
+            if (!verifies(candidate, keys)) continue
+            // 復旧: 検証できた世代を current にする（次の起動でも同じ設定）。
+            writeCurrent(context, gen.name)
+            return candidate
+        }
+
+        // v3.3-beta1 の保存形式（ルート直下）からの読み込み。
+        val legacyRaw = fileOps.read(File(dir, FILE_CONFIG))
+        val legacySig = fileOps.read(File(dir, FILE_SIG))?.toString(Charsets.UTF_8)?.trim()
+        if (legacyRaw != null && !legacySig.isNullOrBlank()) {
+            val legacy = StoredPair(
+                raw = legacyRaw,
+                signature = legacySig,
+                stamp = "legacy:${legacyRaw.size}:${sha256(legacyRaw)}",
+                generation = "legacy"
+            )
+            if (verifies(legacy, keys)) return legacy
+        }
+        return null
+    }
+
+    private fun currentName(context: Context): String? {
+        val bytes = fileOps.read(currentFile(context)) ?: return null
+        val name = try {
+            String(bytes, Charsets.UTF_8).trim()
+        } catch (t: Throwable) {
+            return null
+        }
+        // 世代名は gen-<数字>-<数字> だけを受け付ける（パス移動を防ぐ）。
+        return if (GEN_PATTERN.matches(name)) name else null
+    }
+
+    private fun readGeneration(context: Context, name: String?): StoredPair? {
+        if (name == null) return null
+        val gen = File(directory(context), name)
+        val raw = fileOps.read(File(gen, FILE_CONFIG)) ?: return null
+        val sig = fileOps.read(File(gen, FILE_SIG))?.toString(Charsets.UTF_8)?.trim() ?: return null
+        if (sig.isBlank()) return null
+        return StoredPair(
+            raw = raw,
+            signature = sig,
+            stamp = "gen:$name:${raw.size}:${sha256(raw)}",
+            generation = name
+        )
+    }
+
+    private fun verifies(pair: StoredPair, keys: List<PublicKey>): Boolean =
+        RemoteConfigSignatureVerifier.verify(pair.raw, pair.signature, keys).ok
+
+    /**
+     * 新しい世代ディレクトリに JSON と署名を対で書き、検証できたら `current` を差し替える。
+     *
+     * どの段階で失敗しても、`current` は前の世代を指したままなので
+     * 前回の正常な設定がそのまま使える。成功するまで古い世代は消さない。
      */
     internal fun saveAtomically(context: Context, raw: ByteArray, signature: String): Boolean {
         val dir = directory(context)
-        if (!dir.exists() && !dir.mkdirs()) return false
-        val temp = File(dir, FILE_TEMP)
-        return try {
-            temp.writeBytes(raw)
-            val target = configFile(context)
-            val backup = File(dir, "config.json.bak")
-            if (target.exists() && !target.renameTo(backup)) {
-                temp.delete()
-                return false
-            }
-            if (!temp.renameTo(target)) {
-                // 置換に失敗したら元へ戻す（設定を失わない）。
-                if (backup.exists()) backup.renameTo(target)
-                temp.delete()
-                return false
-            }
-            signatureFile(context).writeText(signature.trim() + "\n")
-            backup.delete()
-            true
-        } catch (t: Throwable) {
-            Log.i(TAG, "save failed: ${t.javaClass.simpleName}")
-            temp.delete()
-            false
+        if (!fileOps.mkdirs(dir)) return false
+        val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
+        val name = GEN_PREFIX + System.currentTimeMillis() + "-" + (generationSeq++ % 1000)
+        val gen = File(dir, name)
+        if (!fileOps.mkdirs(gen)) return false
+        val sigText = signature.trim() + "\n"
+        if (!fileOps.write(File(gen, FILE_CONFIG), raw)) {
+            fileOps.delete(gen)
+            return false
         }
+        if (!fileOps.write(File(gen, FILE_SIG), sigText.toByteArray(Charsets.UTF_8))) {
+            fileOps.delete(gen)
+            return false
+        }
+        // 保存完了後に、書けた組が本当に一致しているか読み直して確かめる。
+        val written = readGeneration(context, name)
+        if (written == null || written.raw.size != raw.size || written.signature != signature.trim()) {
+            fileOps.delete(gen)
+            return false
+        }
+        if (!verifies(written, keys)) {
+            fileOps.delete(gen)
+            return false
+        }
+        if (!writeCurrent(context, name)) {
+            // current を差し替えられない = 新しい設定は使わない。旧設定は残る。
+            fileOps.delete(gen)
+            return false
+        }
+        // 差し替え後に、あらためて「いまの設定」が読めることを確かめる。
+        val applied = readGeneration(context, currentName(context)) ?: return false
+        if (!verifies(applied, keys)) return false
+        pruneGenerations(context, keep = name)
+        cached = null
+        cachedStamp = ""
+        return true
     }
+
+    /** `current` を一時ファイル＋置換で差し替える（途中の書きかけを読ませない）。 */
+    private fun writeCurrent(context: Context, name: String): Boolean {
+        val dir = directory(context)
+        val temp = File(dir, FILE_CURRENT_TEMP)
+        if (!fileOps.write(temp, (name + "\n").toByteArray(Charsets.UTF_8))) return false
+        val target = currentFile(context)
+        // 一時ファイルを current へ移す。失敗したら一時ファイルだけ消す（旧 current は残る）。
+        if (!fileOps.rename(temp, target)) {
+            fileOps.delete(temp)
+            return false
+        }
+        return true
+    }
+
+    /** 古い世代を、現在＋予備 [MAX_GENERATIONS]-1 個まで減らす（新しいものから残す）。 */
+    private fun pruneGenerations(context: Context, keep: String) {
+        val gens = generations(context)
+        val others = gens.filter { it.name != keep }
+        val keepOthers = (MAX_GENERATIONS - 1).coerceAtLeast(0)
+        others.drop(keepOthers).forEach { fileOps.delete(it) }
+    }
+
+    @Volatile
+    private var generationSeq = 0
 
     /** 保存した設定のハッシュ（同一バージョンの内容変更を検知する）。 */
     fun sha256(bytes: ByteArray): String = try {
@@ -253,4 +442,6 @@ object RemoteConfigManager {
     } catch (t: Throwable) {
         ""
     }
+
+    private val GEN_PATTERN = Regex("gen-[0-9]{1,20}-[0-9]{1,3}")
 }

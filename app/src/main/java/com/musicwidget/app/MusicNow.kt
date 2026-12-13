@@ -1,6 +1,7 @@
 package com.musicwidget.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
@@ -112,18 +113,40 @@ object MusicNowRepository {
      * 月の記録に必要なのは「最後に集計した月」が変わった瞬間だけなので、
      * メモリ上の値と比べて不要な書き込みをしない。
      */
-    private fun rememberActiveMonth(context: Context, nowMs: Long) {
+    private fun rememberActiveMonth(
+        context: Context,
+        nowMs: Long,
+        /** v3.3-beta2: 同期保存（flushOnStop）では commit() で書き終える。 */
+        commit: Boolean = false
+    ): Boolean {
         val key = monthKey(nowMs)
-        if (lastActiveMonth == key) return
+        if (lastActiveMonth == key) return true
         val stored = try {
             prefs(context).getString(KEY_LAST_ACTIVE_MONTH, null)
         } catch (t: Throwable) {
             null
         }
-        if (stored != key) {
-            prefs(context).edit().putString(KEY_LAST_ACTIVE_MONTH, key).apply()
+        if (stored == key) {
+            lastActiveMonth = key
+            return true
         }
-        lastActiveMonth = key
+        val saved = try {
+            val editor = decorate(
+                prefs(context).edit().putString(KEY_LAST_ACTIVE_MONTH, key)
+            )
+            if (commit) editor.commit() else {
+                editor.apply()
+                true
+            }
+        } catch (t: Throwable) {
+            false
+        }
+        if (saved) {
+            lastActiveMonth = key
+        } else {
+            Log.i(TAG, "could not save active month")
+        }
+        return saved
     }
 
     /**
@@ -152,14 +175,16 @@ object MusicNowRepository {
         force: Boolean,
         /** v3.3-beta1: ライフサイクル終了時は書き込みの完了まで待つ（commit）。 */
         commit: Boolean = false
-    ) {
+    ): Boolean {
         if (!dirty) {
-            if (force) rememberActiveMonth(context, nowMs)
-            return
+            return if (force) rememberActiveMonth(context, nowMs, commit) else true
         }
-        if (!force && nowMs >= lastPersistAt && nowMs - lastPersistAt < SAVE_INTERVAL_MS) return
-        val months = cachedMonths ?: return
-        writeMonths(context, months, nowMs, commit)
+        if (!force && nowMs >= lastPersistAt && nowMs - lastPersistAt < SAVE_INTERVAL_MS) {
+            // まだ5秒たっていない（保存は次のティック）。失敗ではない。
+            return true
+        }
+        val months = cachedMonths ?: return true
+        return writeMonths(context, months, nowMs, commit)
     }
 
     // ------------------------------------------------------------ 再生セッション --
@@ -813,12 +838,11 @@ object MusicNowRepository {
      * 曲の切り替わり・一時停止・停止・セッション終了・アプリ内リセットで呼ぶ。
      * 強制終了されたときに失うのは、最後の書き出しからの最大 [SAVE_INTERVAL_MS]。
      */
-    fun flush(context: Context, commit: Boolean = false) {
-        synchronized(lock) {
-            val now = System.currentTimeMillis()
-            persist(context, now, force = true, commit = commit)
-            rememberActiveMonth(context, now)
-        }
+    fun flush(context: Context, commit: Boolean = false): Boolean = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val savedMonths = persist(context, now, force = true, commit = commit)
+        val savedMonth = rememberActiveMonth(context, now, commit)
+        savedMonths && savedMonth
     }
 
     /**
@@ -827,11 +851,17 @@ object MusicNowRepository {
      * 未保存の集計があれば `commit()` で書き終えてから戻る（Android の自動
      * バックアップが古いファイルを取得しないように）。何も無ければ何もしない。
      */
-    fun flushOnStop(context: Context) {
-        try {
-            flush(context, commit = true)
+    fun flushOnStop(context: Context): Boolean {
+        return try {
+            val saved = flush(context, commit = true)
+            if (!saved) {
+                // プロセスが終了すると、次回は最後に保存できた内容から再開する。
+                Log.i(TAG, "flush on stop could not persist")
+            }
+            saved
         } catch (t: Throwable) {
             Log.i(TAG, "flush on stop failed: ${t.javaClass.simpleName}")
+            false
         }
     }
 
@@ -863,6 +893,23 @@ object MusicNowRepository {
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * v3.3-beta2: **テスト専用**。Editor を包んで `commit()` の失敗を再現する。
+     *
+     * 実機では SharedPreferences の commit() が false を返す場面（ディスク満杯など）を
+     * 作れないため、テストから「保存に失敗したとき」の振る舞いを確かめられるように
+     * 差し替え口を置く。リリースの動作では null のまま（包まない）。
+     */
+    @Volatile
+    internal var editorDecorator: ((SharedPreferences.Editor) -> SharedPreferences.Editor)? = null
+
+    private fun editor(context: Context): SharedPreferences.Editor =
+        prefs(context).edit()
+
+    /** v3.3-beta2: テスト用の包み（null なら何もしない）。 */
+    private fun decorate(editor: SharedPreferences.Editor): SharedPreferences.Editor =
+        editorDecorator?.invoke(editor) ?: editor
 
     /** 壊れた JSON は空として扱う（クラッシュさせない）。 */
     private fun readMonths(context: Context): LinkedHashMap<String, MonthData> {
@@ -949,18 +996,50 @@ object MusicNowRepository {
          * ふだんの5秒ごとの保存は `apply()` のまま（毎回待たない）。
          */
         commit: Boolean = false
-    ) {
+    ): Boolean {
         try {
             val json = serializeMonths(months)
-            val editor = prefs(context).edit().putString(KEY_MONTHS, json)
-            if (commit) editor.commit() else editor.apply()
+            val month = monthKey(nowMs)
+            // v3.3-beta2: months と last_active_month は **同じ Editor** で書く。
+            // 同期保存（commit=true）では、両方が同じ commit() で書き終わった
+            // ときだけ「保存済み」として扱う。commit() が false を返したら
+            // dirty を立てたままにして、次の保存で書き直す。
+            val editor = decorate(
+                prefs(context).edit()
+                    .putString(KEY_MONTHS, json)
+                    .putString(KEY_LAST_ACTIVE_MONTH, month)
+            )
+            val saved = if (commit) {
+                try {
+                    editor.commit()
+                } catch (t: Throwable) {
+                    false
+                }
+            } else {
+                // apply() はメモリ上の SharedPreferences をすぐ更新し、ディスクへは
+                // 非同期に書く。非同期保存の失敗をここで観測することはできないので、
+                // 従来どおり「依頼した時点」で保存済みとして扱う。
+                editor.apply()
+                true
+            }
+            if (!saved) {
+                // 保存できていない: キャッシュ・dirty を保存済みにしない。
+                dirty = true
+                Log.i(TAG, "could not save months (commit failed)")
+                return false
+            }
             // v3.2.1: 書いた内容を、キャッシュの「保存済み」として覚える。
             cachedMonths = months
             cachedRaw = json
             dirty = false
             lastPersistAt = nowMs
+            lastActiveMonth = month
+            return true
         } catch (t: Throwable) {
+            // 履歴の内容はログに出さない（例外の種類だけ）。
+            dirty = true
             Log.i(TAG, "could not save: ${t.javaClass.simpleName}")
+            return false
         }
     }
 
@@ -1025,6 +1104,7 @@ object MusicNowRepository {
      */
     fun exportForTransfer(context: Context): TransferSnapshot = synchronized(lock) {
         val now = System.currentTimeMillis()
+        // 未保存の集計を書き出す（失敗しても、読める範囲で渡す）。
         persist(context, now, force = true)
         rememberActiveMonth(context, now)
         val months = storedMonths(context)

@@ -88,16 +88,21 @@ fun UpdateNoticeDialog() {
         title = {
             Text(
                 // v3.2: タイトルも **太字** を安全に太字表示にする。
-                BoldText.annotated(stringRes(R.string.update_dialog_title)),
+                BoldText.annotated(stringRes(R.string.update_dialog_title, BuildConfig.VERSION_NAME)),
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // v3.2: update_dialog_body は空（表示しない）。変更点だけを出す。
-                // v3.3-beta1: 今回の変更点（update_33_changes）を出す。
+                // v3.3-beta2: この版の変更点を出す（beta2 以降は専用の文面）。
+                val notesRes = if (BuildConfig.VERSION_NAME.contains("beta2")) {
+                    R.string.update_33b2_changes
+                } else {
+                    R.string.update_33_changes
+                }
                 Text(
-                    BoldText.annotated(stringRes(R.string.update_33_changes)),
+                    BoldText.annotated(stringRes(notesRes)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )

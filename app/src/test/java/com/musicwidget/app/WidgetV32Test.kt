@@ -346,8 +346,8 @@ class WidgetV32Test {
     fun theReadmeFollowsTheNewPolicy() {
         val readme = File("../README.md").readText()
         // v3.3-beta1 の版番号と、強制アップデートを使わない方針。
-        assertTrue(readme.contains("versionCode = 55"))
-        assertTrue(readme.contains("3.3-beta1"))
+        assertTrue(readme.contains("versionCode = 56"))
+        assertTrue(readme.contains("3.3-beta2"))
         // 30日の自動削除は「次回の起動時」と正確に書く。
         assertTrue(
             readme.contains("保存から30日を経過した後、次回のアプリ起動時に自動削除されます")
@@ -369,9 +369,9 @@ class WidgetV32Test {
     @Test
     fun theUpdateDialogHasTheNewBoldTitleAndChangeList() {
         // タイトルは **v3.2へ更新しました**（太字はスパンにする）。
-        val title = context.getString(R.string.update_dialog_title)
-        assertEquals("**v3.3-beta1へ更新しました**", title)
-        assertEquals("v3.3-beta1へ更新しました", BoldText.annotated(title).text)
+        val title = context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME)
+        assertEquals("**v" + BuildConfig.VERSION_NAME + "へ更新しました**", title)
+        assertEquals("v" + BuildConfig.VERSION_NAME + "へ更新しました", BoldText.annotated(title).text)
         assertTrue(BoldText.annotated(title).spanStyles.isNotEmpty())
         // 本文（v3.1.4 からの説明）は出さない。
         assertEquals("", context.getString(R.string.update_dialog_body))
@@ -611,10 +611,10 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(55, BuildConfig.VERSION_CODE)
-        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
+        assertEquals(56, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
         assertEquals(
-            "MusicWidget/3.3-beta1 (https://github.com/Uraaaaan/music-widget)",
+            "MusicWidget/" + BuildConfig.VERSION_NAME + " (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()
         )
     }

@@ -2202,7 +2202,8 @@ object WidgetUpdater {
                         widthDp = surface.first,
                         heightDp = surface.second,
                         art = art,
-                        artShape = artShape
+                        artShape = artShape,
+                        configVersion = RemoteConfigApplier.config(context)?.configVersion ?: 0
                     )
                 )
                 views.setInt(R.id.widget_bg_image, "setImageAlpha", 255)
@@ -2563,9 +2564,57 @@ object WidgetUpdater {
             }
         }
 
+        // v3.3-beta2: 枠（コンテナ）が円・星などの等比の形のときは、中身が枠の
+        // 外へはみ出さないよう、内接する余白を入れる（星型の 2×2 で曲名が
+        // 切り抜きの外に出ていた不具合の修正）。
+        if (m3) applyOrganicFramePadding(context, views, variant, twoRows, container)
+
         // v3.1.3 移植: 新しい版があるときだけ、右上に赤いドット（直径22dp）。
         // キャンバス系（円形・レコード）は M3Canvas が同じ位置に描く。
         bindUpdateDot(context, views, hasUpdateNow(context))
+    }
+
+    /**
+     * v3.3-beta2: 枠が円・星などの等比の形のときに、中身の内側へ余白を入れる。
+     *
+     * 形の内側に入る矩形を計算し、左右と下にだけ余白を足す（上は詰めない）。
+     * 曲名は中央寄せにして、切り抜きのいちばん広い位置に文字が来るようにする。
+     * 長方形系の枠（スクワークル・ラウンド・ピル等）は何もしない。
+     */
+    private fun applyOrganicFramePadding(
+        context: Context,
+        views: RemoteViews,
+        variant: Variant,
+        twoRows: Boolean,
+        container: String
+    ) {
+        val shape = M3Style.containerShape(container)
+        if (WidgetShapes.isFullBleed(shape)) return
+        // 曲名の行（widget_title_row）を持つレイアウトだけを対象にする。
+        // 2×3 / 2×4 は行の View が別なので、ここでは触らない（無い id への
+        // RemoteViews の操作は apply 時に失敗するため）。
+        val squareTwoRows = twoRows && variant.widthDp < 200f
+        if (twoRows && !squareTwoRows) return
+        val density = context.resources.displayMetrics.density
+        val wPx = variant.widthDp * density
+        val hPx = variant.heightDp * density
+        val (insetX, insetY) = WidgetShapes.contentInsetPx(shape, wPx, hPx, maxFraction = 0.30f)
+        // 曲名の行だけを内側へ寄せる（ジャケ写・ボタンの配置は変えない）。
+        val padX = insetX.coerceIn(0f, wPx * 0.16f).toInt()
+        val padBottom = insetY.coerceIn(0f, hPx * 0.10f).toInt()
+        views.setViewPadding(R.id.widget_title_row, padX, 0, padX, padBottom)
+        views.setInt(
+            R.id.widget_title,
+            "setGravity",
+            android.view.Gravity.CENTER_HORIZONTAL
+        )
+        // アーティスト名も同じ位置にそろえる（曲名だけ中央だと不自然）。
+        // 対象の 1行 / 2×2 のレイアウトには widget_artist がある。
+        views.setInt(
+            R.id.widget_artist,
+            "setGravity",
+            android.view.Gravity.CENTER_HORIZONTAL
+        )
     }
 
     /** v3.3-beta1: このサイズで「全面ジャケット」のレイアウトを使うか。 */
@@ -2635,6 +2684,22 @@ object WidgetUpdater {
                 fullCoverTitleSp(hDp)
             )
             views.setInt(R.id.widget_title, "setMaxLines", if (hDp >= 120f) 2 else 1)
+            // v3.3-beta2: 曲名は、選んだ形の内側に収まる帯へ（中央寄せ）。
+            // 円・星などの形でも、文字が切り抜きの外へはみ出さない。
+            val inset = WidgetBackground.fullCoverTitleInsetDp(wDp, hDp, artShape)
+            val density = context.resources.displayMetrics.density
+            views.setViewPadding(
+                R.id.widget_title,
+                (inset.left * density).toInt(),
+                0,
+                (inset.right * density).toInt(),
+                (inset.bottom * density).toInt()
+            )
+            views.setInt(
+                R.id.widget_title,
+                "setGravity",
+                android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.BOTTOM
+            )
         } else {
             views.setViewVisibility(R.id.widget_title, View.GONE)
         }

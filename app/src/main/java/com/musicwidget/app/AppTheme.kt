@@ -38,6 +38,8 @@ object AppTheme {
     private const val KEY_R = "custom_r"
     private const val KEY_G = "custom_g"
     private const val KEY_B = "custom_b"
+    /** v3.3-beta2: テーマカラーを濃くする（初期値 OFF）。 */
+    private const val KEY_DEEP = "deep_colors"
 
     // ------------------------------------------------------------ 表示モード --
     const val MODE_SYSTEM = "system"
@@ -98,6 +100,20 @@ object AppTheme {
     fun setColor(context: Context, value: String) {
         if (!COLORS.contains(value)) return
         prefs(context).edit().putString(KEY_COLOR, value).apply()
+    }
+
+    /**
+     * v3.3-beta2: 「テーマカラーを濃くする」スイッチ。
+     *
+     * ON のときは、種の色から組んだ配色（ダイナミックのときはテーマから読んだ
+     * 配色）のコントラストと濃さを上げる（[deepen]）。アプリ全体のアクセント・
+     * コンテナ・背景・文字色が、一段濃い組み合わせになる。
+     */
+    fun isDeep(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DEEP, false)
+
+    fun setDeep(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DEEP, enabled).apply()
     }
 
     fun isDynamic(context: Context): Boolean = color(context) == COLOR_DYNAMIC
@@ -162,9 +178,71 @@ object AppTheme {
 
     /** いまの設定から配色を組む。ダイナミックならテーマの色をそのまま返す。 */
     fun scheme(context: Context, dark: Boolean = isNight(context)): Scheme {
-        val seed = seed(context) ?: return fromTheme(context, dark)
-        return fromSeed(seed, dark)
+        val base = seed(context)?.let { fromSeed(it, dark) } ?: fromTheme(context, dark)
+        return if (isDeep(context)) deepen(base, dark) else base
     }
+
+    /**
+     * v3.3-beta2: 配色を「濃く」する。
+     *
+     * 種の色相はそのままに、主要な役割の明度・彩度だけを動かす。
+     *  - アクセント（primary）はより深く（ダークはより明るく寄せる）、
+     *  - コンテナはより濁りを強く、背景はより暗く（ライト）/ より暗く沈める
+     *  - 本文の文字色とのコントラストは広げる。
+     */
+    fun deepen(base: Scheme, dark: Boolean): Scheme {
+        /**
+         * 色相はそのまま、彩度と明るさ（HSV の V）だけを動かす。
+         *
+         * 以前は「HSV の彩度」を「HSL の彩度」として渡していたため、淡い色の
+         * わずかな色味まで落ちて灰色に見えていた。ここでは HSV のまま扱う。
+         */
+        fun tone(color: Int, value: Float, satBoost: Float): Int {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(color, hsv)
+            hsv[1] = (hsv[1] * satBoost).coerceIn(0f, 1f)
+            hsv[2] = value.coerceIn(0f, 1f)
+            return Color.HSVToColor(hsv)
+        }
+        return if (!dark) {
+            val primary = tone(base.primary, 0.62f, 1.35f)
+            Scheme(
+                primary = primary,
+                onPrimary = inkFor(primary),
+                primaryContainer = tone(base.primaryContainer, 0.80f, 1.5f),
+                onPrimaryContainer = tone(base.onPrimaryContainer, 0.16f, 1.15f),
+                secondaryContainer = tone(base.secondaryContainer, 0.80f, 1.7f),
+                onSecondaryContainer = tone(base.onSecondaryContainer, 0.18f, 1.15f),
+                surface = tone(base.surface, 0.92f, 1.6f),
+                surfaceContainer = tone(base.surfaceContainer, 0.98f, 1.6f),
+                surfaceContainerHigh = tone(base.surfaceContainerHigh, 0.82f, 1.7f),
+                surfaceVariant = tone(base.surfaceVariant, 0.78f, 1.6f),
+                onSurface = tone(base.onSurface, 0.06f, 1.0f),
+                onSurfaceVariant = tone(base.onSurfaceVariant, 0.30f, 1.2f),
+                outline = tone(base.outline, 0.52f, 1.2f),
+                outlineVariant = tone(base.outlineVariant, 0.76f, 1.4f)
+            )
+        } else {
+            val primary = tone(base.primary, 0.95f, 1.1f)
+            Scheme(
+                primary = primary,
+                onPrimary = tone(base.onPrimary, 0.12f, 1.0f),
+                primaryContainer = tone(base.primaryContainer, 0.32f, 1.3f),
+                onPrimaryContainer = tone(base.onPrimaryContainer, 0.92f, 1.0f),
+                secondaryContainer = tone(base.secondaryContainer, 0.24f, 1.3f),
+                onSecondaryContainer = tone(base.onSecondaryContainer, 0.90f, 1.0f),
+                surface = tone(base.surface, 0.055f, 1.6f),
+                surfaceContainer = tone(base.surfaceContainer, 0.10f, 1.6f),
+                surfaceContainerHigh = tone(base.surfaceContainerHigh, 0.16f, 1.6f),
+                surfaceVariant = tone(base.surfaceVariant, 0.26f, 1.3f),
+                onSurface = tone(base.onSurface, 0.94f, 1.0f),
+                onSurfaceVariant = tone(base.onSurfaceVariant, 0.74f, 1.0f),
+                outline = tone(base.outline, 0.58f, 1.0f),
+                outlineVariant = tone(base.outlineVariant, 0.32f, 1.2f)
+            )
+        }
+    }
+
 
     /**
      * 種の色から役割を組む。彩度はそのまま活かし、明度だけ M3 のトーンに寄せる
@@ -254,6 +332,9 @@ object AppTheme {
         val dark = isNight(activity)
         val next = scheme(activity, dark)
         val old = previous ?: fromTheme(activity, dark)
+        // v3.3-beta2: 濃くするスイッチが入っていると、以前の配色から全役割が
+        // 変わるので、テーマ色との一致で塗り直すだけでは追いつかない。
+        // 画面は Compose が主なので、ここはウィンドウの色だけを合わせる。
         if (old == next) return next
 
         skin(activity.window.decorView, old, next)

@@ -47,7 +47,10 @@ enum class Route(val depth: Int) {
     AT_MUSIC_TRANSFER(2),
 
     /** v3.3-beta1: 「その他 > ラボ > 外部設定」（署名付き JSON の取得）。 */
-    REMOTE_CONFIG(3)
+    REMOTE_CONFIG(3),
+
+    /** v3.3-beta2: 「その他 > ラボ > 歌詞の指定」（曲ごとに LRCLIB のトラックを固定）。 */
+    LYRICS_PIN(3)
 }
 
 /**
@@ -721,6 +724,12 @@ class AppState(val activity: MainActivity) {
         if (AppTheme.color(activity) != AppTheme.COLOR_CUSTOM) {
             AppTheme.setColor(activity, AppTheme.COLOR_CUSTOM)
         }
+        themeVersion++
+    }
+
+    /** v3.3-beta2: テーマカラーを濃くする（アプリ全体の配色を濃いめに）。 */
+    fun setDeepTheme(enabled: Boolean) {
+        AppTheme.setDeep(activity, enabled)
         themeVersion++
     }
 

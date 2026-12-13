@@ -122,10 +122,15 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
     val dynamic = remember(themeVersion) {
         runCatching { AppTheme.isDynamic(context) }.getOrDefault(false)
     }
+    // v3.3-beta2: 「テーマカラーを濃くする」が ON のときは、ダイナミックでも
+    // テーマから読んだ配色を濃くして使う（このスイッチが効くように）。
+    val deep = remember(themeVersion) {
+        runCatching { AppTheme.isDeep(context) }.getOrDefault(false)
+    }
 
-    val scheme: ColorScheme = remember(themeVersion, dark, dynamic, core) {
+    val scheme: ColorScheme = remember(themeVersion, dark, dynamic, deep, core) {
         runCatching {
-            val materialDynamic = dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val materialDynamic = dynamic && !deep && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val base = if (materialDynamic) {
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             } else if (dark) {

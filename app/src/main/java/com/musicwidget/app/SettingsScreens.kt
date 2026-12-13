@@ -38,9 +38,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -366,6 +368,93 @@ internal fun SheetItem(
     }
 }
 
+/**
+ * v3.3-beta2: シートの1枚のカード（右端がスイッチ）。
+ *
+ * 「外部設定」と同じ白いカード・同じパステルの丸バッジのまま、右端の「＞」を
+ * スイッチにしたもの。ラボの「ベータ版に切り替え」で使う。
+ */
+@Composable
+internal fun ToggleSheetItem(
+    iconRes: Int,
+    title: String,
+    subtitle: String? = null,
+    badge: SheetBadge = SheetBadge.Updates,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    index: Int = 0
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = ExpressiveMotion.pressSpec(),
+        label = "toggleSheetScale"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (pressed) MaterialTheme.colorScheme.surfaceContainerHigh
+        else MaterialTheme.colorScheme.surfaceContainerLowest,
+        animationSpec = ExpressiveMotion.defaultEffectsSpec(),
+        label = "toggleSheetBg"
+    )
+    val badgeBg = Color(badge.bg)
+    val badgeInk = Color(badge.ink)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = { onCheckedChange(!checked) }
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(50.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = badgeInk,
+                modifier = Modifier.size(27.dp)
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
 // --------------------------------------------------------------- 詳細画面 --
 
 @Composable
@@ -382,6 +471,7 @@ fun SettingsScreen(state: AppState, route: Route) {
         Route.UPDATES -> stringRes(R.string.updates_title)
         Route.LAB -> stringRes(R.string.lab_title)
         Route.REMOTE_CONFIG -> stringRes(R.string.remote_title)
+        Route.LYRICS_PIN -> stringRes(R.string.lyrics_pin_title)
         Route.RESET -> stringRes(R.string.reset_title)
         Route.MAIN -> stringRes(R.string.settings_title)
     }
@@ -404,6 +494,7 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.UPDATES -> UpdatesDetail()
             Route.LAB -> LabDetail(state)
             Route.REMOTE_CONFIG -> RemoteConfigDetail(state)
+            Route.LYRICS_PIN -> LyricsPinDetail(state)
             Route.RESET -> ResetDetail(state)
             Route.MAIN -> Unit
         }
@@ -449,6 +540,21 @@ private fun ThemeDetail(state: AppState) {
         selected = look.themeColor,
         onSelect = { state.setThemeColor(it) }
     )
+
+    SectionLabel(stringRes(R.string.theme_deep_label))
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            SwitchRow(
+                label = stringRes(R.string.theme_deep_switch),
+                checked = remember(state.themeVersion) { AppTheme.isDeep(context) },
+                onCheckedChange = { state.setDeepTheme(it) },
+                hint = stringRes(R.string.theme_deep_hint)
+            )
+        }
+    }
 
     if (look.themeColor == AppTheme.COLOR_CUSTOM) {
         val rgb = look.rgb
@@ -893,12 +999,12 @@ private fun AtMusicDetail(state: AppState) {
 /**
  * v3.2.1: 設定 > その他 > ラボ。
  *
- * 試験的な機能をここに集める。いまは「間奏を自動検知する」（既定 OFF）。
- * ほかの子画面と同じく、説明 → カード（スイッチ）の形にそろえる。
+ * v3.3-beta2: 「間奏を自動検知する」は標準機能になり、ラボから外した。
+ * 残るのは「ベータ版に切り替え」と「外部設定」の2つで、どちらも同じ形の
+ * 独立したカード（アイコン＋スイッチ / ＞）にして並べる。
  */
 @Composable
 private fun LabDetail(state: AppState) {
-    val enabled = remember(state.revision) { state.interludeDetection() }
     val beta = remember(state.revision) { state.betaChannel() }
     Text(
         stringRes(R.string.lab_screen_hint),
@@ -906,35 +1012,178 @@ private fun LabDetail(state: AppState) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp)
     )
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            SwitchRow(
-                label = stringRes(R.string.lab_interlude_label),
-                checked = enabled,
-                onCheckedChange = { state.setInterludeDetection(it) },
-                hint = stringRes(R.string.lab_interlude_hint)
-            )
-            // v3.3-beta1: ベータ版チャネル（プレリリースも更新のお知らせに含める）。
-            SwitchRow(
-                label = stringRes(R.string.lab_beta_label),
-                checked = beta,
-                onCheckedChange = { state.setBetaChannel(it) },
-                hint = stringRes(R.string.lab_beta_hint)
-            )
-        }
-    }
+    // v3.3-beta1: ベータ版チャネル（プレリリースも更新のお知らせに含める）。
+    // v3.3-beta2: 「外部設定」と同じ独立したカードに揃える。
+    ToggleSheetItem(
+        iconRes = R.drawable.ic_restart,
+        title = stringRes(R.string.lab_beta_label),
+        subtitle = stringRes(R.string.lab_beta_hint),
+        badge = SheetBadge.Updates,
+        checked = beta,
+        onCheckedChange = { state.setBetaChannel(it) },
+        index = 0
+    )
     // v3.3-beta1: 外部設定（署名済み JSON の取得）。
-    Spacer(Modifier.height(8.dp))
     SheetItem(
         iconRes = R.drawable.ic_update_download,
         title = stringRes(R.string.lab_remote_label),
         subtitle = stringRes(R.string.lab_remote_subtitle),
         badge = SheetBadge.Updates,
-        index = 2
+        index = 1
     ) { state.open(Route.REMOTE_CONFIG) }
+    // v3.3-beta2: 歌詞の指定（曲ごとに LRCLIB のトラックを固定）。
+    SheetItem(
+        iconRes = R.drawable.ic_book,
+        title = stringRes(R.string.lyrics_pin_title),
+        subtitle = stringRes(R.string.lyrics_pin_subtitle),
+        badge = SheetBadge.Usage,
+        index = 2
+    ) { state.open(Route.LYRICS_PIN) }
+}
+
+/**
+ * v3.3-beta2: 設定 > その他 > ラボ > 歌詞の指定。
+ *
+ * 曲名と LRCLIB の URL を登録すると、その曲は自動検索をせずに指定した
+ * トラックの歌詞を使う。受け付ける URL は `https://lrclib.net/tracks/{数字}`
+ * と `https://lrclib.net/api/get/{数字}` だけ（[LyricsPin] が検査する）。
+ */
+@Composable
+private fun LyricsPinDetail(state: AppState) {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var version by remember { mutableIntStateOf(0) }
+    val pins = remember(version) { LyricsPin.all(context) }
+
+    Text(
+        stringRes(R.string.lyrics_pin_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp)
+    )
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    error = null
+                },
+                singleLine = true,
+                label = { Text(stringRes(R.string.lyrics_pin_song)) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (NowPlaying.title.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                FilledTonalButton(
+                    onClick = { title = NowPlaying.title },
+                    shape = CircleShape
+                ) {
+                    Text(stringRes(R.string.lyrics_pin_use_now, NowPlaying.title))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = url,
+                onValueChange = {
+                    url = it
+                    error = null
+                },
+                singleLine = true,
+                label = { Text(stringRes(R.string.lyrics_pin_url)) },
+                isError = error != null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            error?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        val result = LyricsPin.add(context, title, url)
+                        if (result.ok) {
+                            title = ""
+                            url = ""
+                            error = null
+                            version++
+                        } else {
+                            error = result.error
+                        }
+                    },
+                    shape = CircleShape
+                ) {
+                    Text(stringRes(R.string.lyrics_pin_add))
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text(
+        stringRes(R.string.lyrics_pin_list),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
+    )
+    if (pins.isEmpty()) {
+        Text(
+            stringRes(R.string.lyrics_pin_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+        )
+    } else {
+        for (pin in pins) {
+            key(pin.title, pin.trackId) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                pin.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            Text(
+                                stringRes(R.string.lyrics_pin_track, pin.trackId),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                LyricsPin.remove(context, pin.title)
+                                version++
+                            }
+                        ) {
+                            Text(stringRes(R.string.lyrics_pin_remove))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

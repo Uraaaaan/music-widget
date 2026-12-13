@@ -52,11 +52,16 @@ class ComposeRenderSmokeTest {
         }
         // v3.2-bate8: 全体のテストを続けて走らせると、LaunchedEffect の
         // 再コンポーズが1回の idle で終わらないことがある（ダイアログが出ない）。
-        repeat(3) { shadowOf(Looper.getMainLooper()).idle() }
+        // v3.3-beta2: 全体のテストを続けて走らせると、1回の idle では
+        // LaunchedEffect が終わらずダイアログが出ないことがある。出るまで待つ。
+        var dialog: android.app.Dialog? = null
+        repeat(12) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (dialog == null) dialog = ShadowDialog.getLatestDialog()
+        }
 
         // Compose は TextView を作らず、AlertDialog は別ウィンドウに出る。
         // Robolectric の最新ダイアログの decorView を実寸で描く。
-        val dialog = ShadowDialog.getLatestDialog()
         assertNotNull("ダイアログが出ていない", dialog)
         val decor = dialog!!.window!!.decorView
         val dm = activity.resources.displayMetrics
@@ -117,8 +122,12 @@ class ComposeRenderSmokeTest {
                 SettingsSheet(state)
             }
         }
-        repeat(3) { shadowOf(Looper.getMainLooper()).idle() }
-        val dialog = ShadowDialog.getLatestDialog()
+        var sheet: android.app.Dialog? = null
+        repeat(12) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (sheet == null) sheet = ShadowDialog.getLatestDialog()
+        }
+        val dialog = sheet
         assertNotNull("シートが出ていない", dialog)
         val decor = dialog!!.window!!.decorView
         val dm = activity.resources.displayMetrics

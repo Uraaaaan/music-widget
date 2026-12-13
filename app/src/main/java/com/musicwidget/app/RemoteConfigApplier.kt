@@ -90,7 +90,11 @@ object RemoteConfigApplier {
     fun widgetPresets(context: Context): List<RemoteWidgetPreset> =
         config(context)?.widgetPresets ?: emptyList()
 
-    fun tips(context: Context): List<RemoteTip> = config(context)?.tips ?: emptyList()
+    /** 表示してよい Tips だけ（`target` / `condition` は APK 側の許可リストで評価）。 */
+    fun tips(context: Context): List<RemoteTip> {
+        val all = config(context)?.tips ?: return emptyList()
+        return RemoteTipGate.visibleTips(context, all)
+    }
 
     /**
      * 外部設定で追加された対応アプリ。
@@ -106,16 +110,25 @@ object RemoteConfigApplier {
     }
 
     /**
-     * 曲名・アーティスト名の補正（[RemoteConfigValidator.OPERATIONS] だけ）。
+     * 曲名・アーティスト名・歌詞検索の補正（[RemoteConfigValidator.OPERATIONS] だけ）。
+     *
+     * v3.3-beta2: `target` ごとに **許可された補正ルールだけ** を適用する。
+     *  - `title`  : 曲名用ルール（`titleNormalization` の `target == "title"`）
+     *  - `artist` : アーティスト名用ルール（`titleNormalization` の `target == "artist"`）
+     *  - `lyrics` : 歌詞検索用ルール（`lyricsNormalization`）
+     *  - 未知の target: 補正せず、元の文字列を返す
+     * 「曲名用ルールをアーティスト名にも」といったフォールバックはしない
+     * （`- Remastered` の削除がアーティスト名に効いてしまうため）。
      *
      * @param target `title` / `artist` / `lyrics`
      */
     fun normalize(context: Context, target: String, text: String): String {
         if (text.isBlank()) return text
+        if (target != "title" && target != "artist" && target != "lyrics") return text
         val config = config(context) ?: return text
         val sets = when (target) {
             "lyrics" -> config.lyricsNormalization
-            else -> config.titleNormalization.filter { it.target == "title" || it.target == target }
+            else -> config.titleNormalization.filter { it.target == target }
         }
         if (sets.isEmpty()) return text
         var out = text

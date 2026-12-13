@@ -757,7 +757,8 @@ object WidgetPrefs {
             .putString(KEY_REMOTE_WIDGET_PRESET, "")
             // v3.2.1: ラボの間奏検知（既定 OFF）と、2×2 の下部グラデーション
             // （未設定＝従来の文字色設定から決める）も初期値へ戻す。
-            .putBoolean(KEY_INTERLUDE_DETECT, false)
+            // v3.3-beta2: 間奏検知は標準機能（保存値は互換のため残す）。
+            .putBoolean(KEY_INTERLUDE_DETECT, true)
             .remove(KEY_STOCK_GRADIENT)
             .remove(KEY_STOCK_GRADIENT_COLOR)
             .putInt(KEY_STOCK_GRADIENT_STRENGTH, DEFAULT_STOCK_GRADIENT_STRENGTH)
@@ -767,6 +768,8 @@ object WidgetPrefs {
             // v3.2-bate5: フェードは既定の 0.5 秒。
             .putInt(KEY_FADE_MS, FADE_DEFAULT_MS)
             .remove(KEY_ENABLED_PLAYERS)
+            // v3.3-beta2: 「歌詞の指定」も全部消す（widget_prefs）。
+            .remove("lyrics_pins")
             .apply()
     }
 
@@ -996,9 +999,17 @@ object WidgetPrefs {
      *
      * 未設定なら false。完全初期化（[reset]）でも false に戻る。
      */
-    fun interludeDetection(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_INTERLUDE_DETECT, false)
+    /**
+     * v3.3-beta2: 間奏の自動検知は **標準機能**（常時有効）。
+     *
+     * v3.2.1〜v3.3-beta1 はラボのスイッチ（既定 OFF）で切り替えていたが、
+     * 本人の指定（2026-12-13）で標準機能へ昇格した。保存値
+     * （[KEY_INTERLUDE_DETECT]）は、古いバージョンへ戻したときのために残し、
+     * ここでは常に true を返す（OFF にはできない）。
+     */
+    fun interludeDetection(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
+    /** 互換用。標準化したので保存するだけで、[interludeDetection] は常に true。 */
     fun setInterludeDetection(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_INTERLUDE_DETECT, enabled).apply()
     }

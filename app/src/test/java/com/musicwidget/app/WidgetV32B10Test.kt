@@ -224,15 +224,15 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
-        assertEquals(55, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
+        assertEquals(56, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))
         assertTrue(body.contains("新機能"))
         assertTrue(body.contains("プライバシー"))
         assertTrue(context.getString(R.string.updates_subtitle).contains("3.2"))
-        assertTrue(context.getString(R.string.update_dialog_title).contains("v3.3-beta1"))
+        assertTrue(context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME).contains("v" + BuildConfig.VERSION_NAME))
     }
 
     /** サイズ別 map の歌詞更新用に、options を組み立てる（他テストと同じ形）。 */

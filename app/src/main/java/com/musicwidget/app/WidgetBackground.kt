@@ -934,7 +934,11 @@ object WidgetBackground {
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.clipPath(WidgetShapes.path(normalized, RectF(0f, 0f, w, h)))
+        // v3.3-beta2: 形は短辺基準で当てはめる（長方形系は全面、等比の形は
+        // 中央の正方形）。以前は形のパスをセルの幅・高さへ引き伸ばしていたため、
+        // 横長セルで円が横長の楕円（ラグビーボール型）になっていた。
+        val frame = WidgetShapes.coverFrame(normalized, w, h)
+        canvas.clipPath(frame.path)
 
         if (art != null) {
             drawCover(canvas, art, w, h, smooth = true)
@@ -943,20 +947,51 @@ object WidgetBackground {
         }
 
         if (scrim) {
-            val top = h * 0.55f
+            // 幕は曲名の帯の後ろに敷く（形の内側に収まる位置）。
+            val band = frame.titleBand
+            val top = (band.top - band.height() * 0.15f).coerceAtLeast(0f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
-                    0f, top, 0f, h,
+                    0f, top, 0f, band.bottom,
                     0x00000000, 0xA6000000.toInt(),
                     Shader.TileMode.CLAMP
                 )
             }
+            // 下端まで敷く（最後の数 px だけ幕が切れて明るく見えるのを防ぐ）。
             canvas.drawRect(0f, top, w, h, paint)
         }
 
         cachePut(key, output)
         return output
     }
+
+    /**
+     * v3.3-beta2: 全面ジャケットの曲名を置く余白（dp）。
+     *
+     * 形の内側に収まる帯（[WidgetShapes.coverFrame] の `titleBand`）から、
+     * TextView に付ける左右・下の余白を求める。曲名は中央寄せで置く。
+     */
+    fun fullCoverTitleInsetDp(
+        widthDp: Float,
+        heightDp: Float,
+        shape: String
+    ): FullCoverTitleInset {
+        val w = widthDp.coerceAtLeast(1f)
+        val h = heightDp.coerceAtLeast(1f)
+        val frame = WidgetShapes.coverFrame(shape, w, h)
+        val band = frame.titleBand
+        // 帯の端ちょうどで折り返すと1文字ぶん足りず「…」だけになることがあるので、
+        // 短辺の 4% だけ外へ広げる（形の内側に残る範囲）。
+        val side = minOf(w, h)
+        val slack = side * 0.04f
+        val left = (band.left - slack).coerceIn(0f, w / 2f)
+        val right = (w - band.right - slack).coerceIn(0f, w / 2f)
+        val bottom = (h - band.bottom).coerceIn(0f, h)
+        return FullCoverTitleInset(left, right, bottom)
+    }
+
+    /** 全面ジャケットの曲名の余白（dp）。 */
+    data class FullCoverTitleInset(val left: Float, val right: Float, val bottom: Float)
 
     /**
      * v3.3-beta1: ウィジェットの枠（コンテナ）を [WidgetShapes] の形で描いた
@@ -971,6 +1006,8 @@ object WidgetBackground {
         cacheGet(key)?.let { return it }
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
+        // v3.3-beta2: 枠はセルの実寸いっぱいに形を当てはめる（従来どおり）。
+        // 中央の正方形に収めるのは「全面ジャケット」（coverFrame）だけ。
         canvas.drawPath(
             WidgetShapes.path(normalized, RectF(0f, 0f, width.toFloat(), height.toFloat())),
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }

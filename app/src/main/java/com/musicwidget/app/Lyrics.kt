@@ -559,6 +559,24 @@ object LyricsSource {
     fun isJapaneseSong(title: String, artist: String): Boolean =
         hasJapanese(title) || hasJapanese(artist)
 
+    /**
+     * v3.3-beta2: 受け取った歌詞を「この曲の歌詞」として使ってよいか。
+     *
+     * 日本語の曲は、英訳・ローマ字だけの歌詞（かなを含まない本文）を捨てる。
+     * ただし判定に使うのは **曲名** だけにする。アーティスト名だけで日本語を
+     * 判定すると、日本人アーティストの英語曲（例: `title="AKUMA！"`,
+     * `artist="いよわ"`）まで英訳しか無いと誤認して、英語歌詞を表示できなく
+     * なるため（本人の指摘 2026-12-13）。
+     *
+     * 曲名が英語なら、英語歌詞しか無くてもそのまま使う（日本語版があれば、
+     * 取得時の [isJapaneseSong] の優先でかな入りのものが選ばれる）。
+     */
+    fun acceptsLyrics(title: String, artist: String, text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val japaneseTitle = hasJapanese(title)
+        return !(japaneseTitle && !hasKana(text))
+    }
+
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     /** http / https だけを通す（`file:` などを叩かない）。 */
@@ -1169,6 +1187,9 @@ object LyricsRepository {
         // v3.3-beta1: 外部設定の補正ルール（ホワイトリスト命令だけ）を、検索の
         // 曲名・アーティスト名にだけ適用する。キャッシュのキーや表示は元の名前のまま。
         val (searchTitle, searchArtist) = RemoteConfigApplier.normalizeQuery(context, title, artist)
+        // v3.3-beta2: 「歌詞の指定」（ラボ）にこの曲名の登録があれば、通常の検索を
+        // せず、その LRCLIB トラックだけを使う（数字の ID から URL を組み立てる）。
+        val pinnedId = LyricsPin.find(context, title)?.trackId
         executor.execute {
             // 曲送りが重なったとき用: メモリに残すのは「まだいまの曲」のときだけ。
             // v3.2.1: 曲が切り替わって中止されたセッションも、結果を反映しない。
@@ -1198,6 +1219,7 @@ object LyricsRepository {
                     artist = searchArtist,
                     album = album,
                     durationMs = duration,
+                    pinnedTrackId = pinnedId,
                     // 429 / 503 を受けたら、検索フォールバックをせずに諦める。
                     abort = {
                         fetchSession.rateLimited || fetchSession.lastReplyRateLimited ||
@@ -1215,10 +1237,14 @@ object LyricsRepository {
             try {
                 // v3.2-bate13: 日本語の曲は **かなを含む歌詞だけ** を使う。
                 // 英訳・ローマ字しか無い曲は「歌詞なし」として扱う。
-                val japaneseSong = LyricsSource.isJapaneseSong(title, artist)
-                val usable = shouldStoreLyrics(text) && !(
-                    japaneseSong && !LyricsSource.hasKana(text)
-                    )
+                // v3.3-beta2: 判定は曲名だけで行う（アーティスト名だけ日本語の
+                // 英語曲＝例 `AKUMA！` / いよわ の英語歌詞まで捨てないため）。
+                // 指定した曲は、日本語/英語のフィルタで弾かない（そのまま表示）。
+                val usable = if (pinnedId != null) {
+                    shouldStoreLyrics(text)
+                } else {
+                    LyricsSource.acceptsLyrics(title, artist, text)
+                }
                 if (!stale()) {
                     if (usable) {
                         inMemoryKey = k
@@ -1269,7 +1295,7 @@ object LyricsRepository {
         album: String,
         durationMs: Long,
         fetch: (String) -> String?
-    ): String? = fetchLyrics(title, artist, album, durationMs, { false }, fetch)
+    ): String? = fetchLyrics(title, artist, album, durationMs, null, { false }, fetch)
 
     /** v3.2-bate15: 429 / 503 で中止するかを渡せる版（テスト・実機の両方から）。 */
     internal fun fetchLyrics(
@@ -1280,8 +1306,31 @@ object LyricsRepository {
         /** 429 / 503 を受けたか。true なら次の検索を送らない。 */
         abort: () -> Boolean,
         fetch: (String) -> String?
+    ): String? = fetchLyrics(title, artist, album, durationMs, null, abort, fetch)
+
+    /**
+     * v3.3-beta2: 「歌詞の指定」があるときの取得。
+     *
+     * [pinnedTrackId] があれば、通常の /api/get・/api/search は送らず、
+     * `https://lrclib.net/api/get/{id}` だけを1回叩く（外部 URL は受け付けない）。
+     * 取得した歌詞は日本語/英語のフィルタを通さず、そのまま返す。
+     */
+    internal fun fetchLyrics(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        pinnedTrackId: Long?,
+        /** 429 / 503 を受けたか。true なら次の検索を送らない。 */
+        abort: () -> Boolean,
+        fetch: (String) -> String?
     ): String? {
         if (title.isBlank()) return null
+        if (pinnedTrackId != null) {
+            if (abort()) return null
+            val url = LyricsPin.apiUrl(pinnedTrackId)
+            return fetch(url)?.let { LyricsSource.parseResponse(it) }
+        }
         val deadline = SystemClock.elapsedRealtime() + FETCH_BUDGET_MS
         fun outOfTime() = SystemClock.elapsedRealtime() > deadline
         fun valid(text: String?): String? =
@@ -1291,15 +1340,20 @@ object LyricsRepository {
         // 候補が見つかるまで** 探し続ける。ローマ字・英訳版は
         // 「日本語のものが1つも無かったとき」だけ使う（実機の「ラブソングが
         // 歌えない」で Suwaipu sa reru … がヒットしていた問題）。
-        val wantJapanese = LyricsSource.isJapaneseSong(title, artist)
+        //
+        // v3.3-beta2: 「かな入りの歌詞を必須にするか」は **曲名** だけで決める
+        // （[LyricsSource.acceptsLyrics] と同じ基準）。アーティスト名だけで
+        // 判定すると、日本人アーティストの英語曲（例 `AKUMA！` / いよわ）の
+        // 英語歌詞まで捨ててしまう。
+        val wantsKana = LyricsSource.hasJapanese(title)
         var fallback: String? = null
         /**
-         * 使える歌詞なら返す。日本語を探している最中に日本語なしの候補が来たら、
-         * とっておいて次へ進む（最後まで見つからなければそれを使う）。
+         * 使える歌詞なら返す。かな入りの歌詞を探している最中に、かなを含まない
+         * 候補が来たら、とっておいて次へ進む（最後まで見つからなければ使わない）。
          */
         fun accept(text: String?): String? {
             val hit = valid(text) ?: return null
-            if (!wantJapanese) return hit
+            if (!wantsKana) return hit
             // v3.2-bate11: 本文のかなで判定する。漢字だけの中国語の歌詞は、
             // 日本語の曲には使わない（次の候補を探す）。
             if (LyricsSource.hasKana(hit)) return hit
@@ -1334,9 +1388,10 @@ object LyricsRepository {
             }
         }
 
-        // v3.2-bate13: 日本語の曲では、かなを含む歌詞が見つからなければ
+        // v3.2-bate13: 日本語の曲名の曲では、かなを含む歌詞が見つからなければ
         // 英訳・ローマ字の fallback を返さない（歌詞なし扱い）。
-        return if (wantJapanese) null else fallback
+        // v3.3-beta2: 曲名が英語の曲は、ここでも英語歌詞を返す（null にしない）。
+        return if (wantsKana) null else fallback
     }
 
     /** テスト用: メモリと「旧キャッシュを消したか」の印を初期状態へ戻す。 */

@@ -65,17 +65,19 @@ object RemoteConfigValidator {
         // ---- ルートの必須項目 ----
         // 型は数値そのものだけを受け付ける（org.json の optInt は "1" のような
         // 文字列も数値に直してしまうため、型を明示的に見る）。
+        // v3.3-beta2: 整数項目は「小数がないこと・有限であること・範囲内」を
+        // 厳格に見る（`1.9` を 1 に切り捨てて受理しない）。
         val schemaValue = root.opt("schemaVersion")
         if (schemaValue !is Number) return fail(RemoteConfigStatus.INVALID, "schemaVersion type")
-        if (schemaValue.toInt() != REMOTE_SCHEMA_VERSION) {
+        val schema = strictInt(schemaValue, "schemaVersion", 0, 1_000_000) ?: return fail(RemoteConfigStatus.INVALID, "schemaVersion")
+        if (schema != REMOTE_SCHEMA_VERSION) {
             return fail(RemoteConfigStatus.INVALID, "schemaVersion")
         }
         val versionValue = root.opt("configVersion")
         if (versionValue !is Number) return fail(RemoteConfigStatus.INVALID, "configVersion type")
-        val configVersion = versionValue.toInt()
-        if (configVersion !in 1..1_000_000) {
-            return fail(RemoteConfigStatus.INVALID, "configVersion")
-        }
+        val configVersion = strictInt(versionValue, "configVersion", 1, 1_000_000) ?: return fail(
+            RemoteConfigStatus.INVALID, "configVersion"
+        )
         val generatedAt = parseInstant(root.optString("generatedAt"))
             ?: return fail(RemoteConfigStatus.INVALID, "generatedAt")
         val expiresAt = parseInstant(root.optString("expiresAt"))
@@ -94,8 +96,8 @@ object RemoteConfigValidator {
 
         val minAppValue = root.opt("minAppVersionCode") ?: 0
         if (minAppValue !is Number) return fail(RemoteConfigStatus.INVALID, "minAppVersionCode type")
-        val minApp = minAppValue.toInt()
-        if (minApp !in 0..1_000_000) return fail(RemoteConfigStatus.INVALID, "minAppVersionCode")
+        val minApp = strictInt(minAppValue, "minAppVersionCode", 0, 1_000_000)
+            ?: return fail(RemoteConfigStatus.INVALID, "minAppVersionCode")
         if (minApp > appVersionCode) return fail(RemoteConfigStatus.OLD_APP, "minAppVersionCode")
 
         // ---- 配列・オブジェクト ----
@@ -185,8 +187,8 @@ object RemoteConfigValidator {
                 RemoteLabSpec.Kind.INT -> {
                     val value = obj.opt(key)
                     if (value !is Number) throw Invalid("lab $key not a number")
-                    val number = value.toInt()
-                    if (number < spec.min || number > spec.max) throw Invalid("lab $key range")
+                    val number = strictInt(value, "lab $key", spec.min, spec.max)
+                        ?: throw Invalid("lab $key range")
                     out[key] = RemoteLabValue.Number(number)
                 }
                 RemoteLabSpec.Kind.BOOL -> {
@@ -207,7 +209,7 @@ object RemoteConfigValidator {
                 id = id,
                 title = text(obj, "title", 80) ?: throw Invalid("tip title"),
                 body = text(obj, "body", MAX_LONG_TEXT, required = false) ?: "",
-                order = (obj.optInt("order", 0)).coerceIn(-1000, 1000),
+                order = optionalInt(obj.opt("order"), "order", -1000, 1000, 0),
                 target = text(obj, "target", 40, required = false),
                 condition = text(obj, "condition", 40, required = false)
             )
@@ -220,7 +222,10 @@ object RemoteConfigValidator {
         fun ms(key: String, min: Long, max: Long, fallback: Long): Long {
             val raw = obj.opt(key) ?: return fallback
             if (raw !is Number) throw Invalid("lyricsTiming $key")
-            val value = raw.toLong()
+            // v3.3-beta2: 小数・NaN・Infinity・範囲外は拒否（切り捨てで受理しない）。
+            if (!raw.toDouble().isFinite()) throw Invalid("lyricsTiming $key not finite")
+            if (raw.toDouble() != Math.floor(raw.toDouble())) throw Invalid("lyricsTiming $key fraction")
+            val value = raw.toDouble().toLong()
             if (value < min || value > max) throw Invalid("lyricsTiming $key range")
             return value
         }
@@ -321,16 +326,25 @@ object RemoteConfigValidator {
         val type = text(obj, "type", 30) ?: throw Invalid("element type")
         if (!ELEMENT_TYPES.contains(type)) throw Invalid("unknown element $type")
         fun unit(key: String): Float {
-            val raw = obj.opt(key)
-            if (raw is Number) {
-                val value = raw.toFloat()
-                if (value < 0f || value > 1f) throw Invalid("element $key range")
-                return value
-            }
-            return 0f
+            val raw = obj.opt(key) ?: return 0f
+            // v3.3-beta2: 不正な型・NaN・Infinity・範囲外を 0 に置き換えて
+            // 「正常な値」として扱わない（全体を拒否する）。
+            if (raw !is Number) throw Invalid("element $key type")
+            val value = raw.toFloat()
+            if (!value.isFinite()) throw Invalid("element $key not finite")
+            if (value < 0f || value > 1f) throw Invalid("element $key range")
+            return value
         }
-        val stroke = (obj.opt("strokeWidth") as? Number)?.toFloat() ?: 0f
-        if (stroke < 0f || stroke > 0.1f) throw Invalid("strokeWidth")
+        val stroke = when (val rawStroke = obj.opt("strokeWidth")) {
+            null -> 0f
+            !is Number -> throw Invalid("strokeWidth type")
+            else -> {
+                val value = rawStroke.toFloat()
+                if (!value.isFinite()) throw Invalid("strokeWidth not finite")
+                if (value < 0f || value > 0.1f) throw Invalid("strokeWidth")
+                value
+            }
+        }
         return RemoteDesignElement(
             type = type,
             x = unit("x"),
@@ -339,7 +353,7 @@ object RemoteConfigValidator {
             height = unit("height"),
             radius = unit("radius"),
             color = color(obj.opt("color"), "color") ?: 0x00000000,
-            alpha = ((obj.opt("alpha") as? Number)?.toInt() ?: 255).coerceIn(0, 255),
+            alpha = optionalInt(obj.opt("alpha"), "alpha", 0, 255, 255),
             strokeWidth = stroke,
             gradient = gradient(obj.optJSONObject("gradient"))
         )
@@ -355,8 +369,7 @@ object RemoteConfigValidator {
         for (index in 0 until colorsJson.length()) {
             colors += color(colorsJson.opt(index), "gradient color") ?: throw Invalid("gradient color")
         }
-        val angle = (obj.opt("angle") as? Number)?.toInt() ?: 90
-        if (angle < 0 || angle > 360) throw Invalid("gradient angle")
+        val angle = optionalInt(obj.opt("angle"), "gradient angle", 0, 360, 90)
         return RemoteGradient(type = type, colors = colors, angle = angle)
     }
 
@@ -365,6 +378,33 @@ object RemoteConfigValidator {
     private class Invalid(message: String) : Exception(message)
 
     private fun fail(status: String, detail: String) = Result.Error(status, detail)
+
+    /**
+     * v3.3-beta2: 整数項目の厳格な検証。
+     *
+     *  - 数値型（Int / Long / Double）だけを受け付ける（文字列の "1" は拒否）。
+     *  - NaN / Infinity / 極端に大きい値を拒否。
+     *  - 小数部分がある値（1.9 など）を拒否。`1.0` は整数として扱う。
+     *  - 範囲外を拒否。
+     *
+     * @return 受理できれば Int。拒否なら null（呼び出し側が全体を拒否する）。
+     */
+    private fun strictInt(raw: Any?, field: String, min: Int, max: Int): Int? {
+        if (raw == null) return null
+        if (raw !is Number) return null
+        val value = raw.toDouble()
+        if (!value.isFinite()) return null
+        if (value != Math.floor(value)) return null
+        if (value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()) return null
+        if (value < min.toDouble() || value > max.toDouble()) return null
+        return value.toInt()
+    }
+
+    /** 任意の整数項目（欠落は [fallback]、不正は拒否）。 */
+    private fun optionalInt(raw: Any?, field: String, min: Int, max: Int, fallback: Int): Int {
+        if (raw == null) return fallback
+        return strictInt(raw, field, min, max) ?: throw Invalid("$field")
+    }
 
     private fun array(root: JSONObject, key: String, max: Int): List<JSONObject> {
         val array = root.optJSONArray(key) ?: return emptyList()

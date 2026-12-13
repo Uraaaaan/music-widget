@@ -59,7 +59,7 @@ class WidgetV33Test {
 
     @Test
     fun everyShapeBuildsANonEmptyPath() {
-        assertEquals(35, WidgetShapes.IDS.size)
+        assertEquals(25, WidgetShapes.IDS.size)
         assertEquals(WidgetShapes.IDS.size, WidgetShapes.IDS.toSet().size)
         for (id in WidgetShapes.IDS) {
             val path = WidgetShapes.path(id, android.graphics.RectF(0f, 0f, 100f, 100f))
@@ -641,7 +641,7 @@ class WidgetV33Test {
                 }
             ).ok
         )
-        assertTrue(RemoteConfigValidator.validate(json, now, 55) is RemoteConfigValidator.Result.Ok)
+        assertTrue(RemoteConfigValidator.validate(json, now, 56) is RemoteConfigValidator.Result.Ok)
     }
 
     // ------------------------------------------------------------ 道具 --//
@@ -782,8 +782,17 @@ class WidgetV33Test {
     """.trimIndent()
 
     /** 前回の設定ファイルが残っているか（署名失敗で消さない）。 */
+    /**
+     * v3.3-beta2: 保存形式が「世代ディレクトリ＋current」になったので、
+     * 「前回の設定が残っているか」は、保存済みの組が読めるかで確かめる。
+     */
     private object WidgetConfigFiles {
-        fun marker(context: android.content.Context): File? =
-            File(context.filesDir, "remote_config/config.json").takeIf { it.exists() }
+        fun marker(context: android.content.Context): File? {
+            val dir = File(context.filesDir, "remote_config")
+            val current = File(dir, "current")
+            if (!current.isFile) return null
+            val gen = File(dir, current.readText().trim())
+            return gen.takeIf { File(it, "config.json").isFile && File(it, "config.sig").isFile }
+        }
     }
 }

@@ -62,12 +62,19 @@ object RemoteWidgetEngine {
         heightDp: Float,
         art: Bitmap?,
         artShape: String = WidgetShapes.SQUIRCLE,
-        scale: Float = 3f
+        scale: Float = 3f,
+        /**
+         * v3.3-beta2: 外部設定の `configVersion`。プリセット内容のハッシュと
+         * あわせてキャッシュキーに入れる（同じ ID のまま色・配置を変えても、
+         * 古い Bitmap を使い回さない）。
+         */
+        configVersion: Int = 0
     ): Bitmap {
         val width = (widthDp * scale).toInt().coerceIn(120, MAX_PX)
         val perDp = width / widthDp.coerceAtLeast(1f)
         val height = (heightDp * perDp).toInt().coerceIn(60, MAX_PX)
-        val key = "${preset.id}|$width|$height|${art?.let { System.identityHashCode(it) } ?: 0}|" +
+        val key = "${preset.id}|${presetSignature(preset)}|v$configVersion|$width|$height|" +
+            "${art?.let { System.identityHashCode(it) } ?: 0}|" +
             "${WidgetShapes.normalize(artShape)}"
         cache[key]?.let { return it }
 
@@ -109,6 +116,35 @@ object RemoteWidgetEngine {
         cache.clear()
         cacheBytes = 0L
     }
+
+    /**
+     * v3.3-beta2: プリセットの内容から作る、安定した鍵（キャッシュキー用）。
+     *
+     * 同じ ID のまま背景色・配置・グラデーションだけが変わったときに、
+     * 古い Bitmap を出さないためのもの。JSON は検証済みの値だけを持つので、
+     * ここでは単純に文字列へ並べてハッシュする（JSON を評価しない）。
+     */
+    internal fun presetSignature(preset: RemoteWidgetPreset): String {
+        val text = buildString {
+            append(preset.id).append('|').append(preset.renderer).append('|')
+            append(preset.backgroundColor ?: "-").append('|')
+            append(gradientKey(preset.background)).append('|')
+            val c = preset.components
+            append(c.title).append(c.artist).append(c.lyrics)
+            append(c.albumArt).append(c.progress).append(c.playPause).append('|')
+            for (e in preset.elements) {
+                append(e.type).append(':').append(e.x).append(',').append(e.y)
+                append(',').append(e.width).append(',').append(e.height)
+                append(',').append(e.radius).append(',').append(e.color)
+                append(',').append(e.alpha).append(',').append(e.strokeWidth)
+                append(',').append(gradientKey(e.gradient)).append(';')
+            }
+        }
+        return RemoteConfigManager.sha256(text.toByteArray(Charsets.UTF_8)).take(16)
+    }
+
+    private fun gradientKey(gradient: RemoteGradient?): String = if (gradient == null) "-" else
+        "${gradient.type}:${gradient.colors.joinToString(",")}:${gradient.angle}"
 
     // ------------------------------------------------------------ 背景・要素 --//
 

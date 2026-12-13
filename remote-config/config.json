@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "configVersion": 1,
-  "generatedAt": "2026-12-13T00:00:00Z",
+  "configVersion": 2,
+  "generatedAt": "2026-12-13T04:00:00Z",
   "expiresAt": "2027-03-13T00:00:00Z",
-  "minAppVersionCode": 55,
+  "minAppVersionCode": 56,
   "colorPresets": [
     {
       "id": "midnight_blue",
@@ -28,6 +28,18 @@
         "colors": ["#2A1A12", "#7A3E1D"],
         "angle": 90
       }
+    },
+    {
+      "id": "ocean_glass",
+      "name": "Ocean Glass",
+      "backgroundColor": "#0B2B33",
+      "textColor": "#EAFBFF",
+      "accentColor": "#3FD0E0",
+      "gradient": {
+        "type": "linear",
+        "colors": ["#0B2B33", "#0F6E7A", "#7FE3EC"],
+        "angle": 120
+      }
     }
   ],
   "labSettings": {
@@ -40,7 +52,7 @@
     {
       "id": "shape_grid",
       "title": "形は5列のグリッドから",
-      "body": "デザイン > 形で、枠・ジャケット・ボタンの形を35種類から選べます。",
+      "body": "デザイン > 形で、枠・ジャケット・ボタンの形を25種類から選べます。",
       "order": 1,
       "target": "shape",
       "condition": "always"
@@ -48,10 +60,18 @@
     {
       "id": "full_cover",
       "title": "全面ジャケット（試験的機能）",
-      "body": "デザインで「全面ジャケット」を選ぶと、写真だけのウィジェットになります。曲名は設定で出せます。",
+      "body": "デザインで「全面ジャケット」を選ぶと、写真だけのウィジェットになります。曲名は設定で出せます。横長・縦長でも形は歪みません。",
       "order": 2,
       "target": "design",
       "condition": "always"
+    },
+    {
+      "id": "ocean_glass",
+      "title": "Ocean Glass を追加しました",
+      "body": "テーマ色（デザイン > テーマ色）に、海のような青緑のプリセットが増えました。この表示は外部設定のテスト用です。",
+      "order": 3,
+      "target": "remote",
+      "condition": "remote_enabled"
     }
   ],
   "lyricsTiming": {
@@ -74,12 +94,21 @@
         { "operation": "remove_suffix", "value": " - Remastered" },
         { "operation": "replace_literal", "from": "feat.", "to": "ft." }
       ]
+    },
+    {
+      "id": "default_artist_rules",
+      "target": "artist",
+      "rules": [
+        { "operation": "trim" },
+        { "operation": "collapse_whitespace" },
+        { "operation": "remove_parenthetical_containing", "value": "feat" }
+      ]
     }
   ],
   "lyricsNormalization": [
     {
       "id": "default_lyrics_rules",
-      "target": "title",
+      "target": "lyrics",
       "rules": [
         { "operation": "trim" },
         { "operation": "remove_suffix", "value": " - Remastered" },
@@ -117,6 +146,67 @@
           "radius": 0.5,
           "color": "#55FFFFFF",
           "strokeWidth": 0.006
+        }
+      ],
+      "components": {
+        "title": true,
+        "artist": true,
+        "lyrics": false,
+        "albumArt": true,
+        "progress": true,
+        "playPause": true
+      }
+    },
+    {
+      "id": "ocean_glass",
+      "name": "Ocean Glass",
+      "renderer": "canvas_v1",
+      "background": {
+        "type": "linear",
+        "colors": ["#052A33", "#0E6472", "#6EDCE8"],
+        "angle": 135
+      },
+      "backgroundColor": "#0B2B33",
+      "elements": [
+        {
+          "type": "rounded_rect",
+          "x": 0.04,
+          "y": 0.04,
+          "width": 0.92,
+          "height": 0.92,
+          "radius": 0.10,
+          "color": "#2600F0FF",
+          "alpha": 255
+        },
+        {
+          "type": "circle",
+          "x": 0.55,
+          "y": 0.0,
+          "width": 0.50,
+          "height": 0.50,
+          "color": "#33FFFFFF",
+          "alpha": 255
+        },
+        {
+          "type": "line",
+          "x": 0.08,
+          "y": 0.86,
+          "width": 0.84,
+          "height": 0.0,
+          "color": "#66B8F5FF",
+          "strokeWidth": 0.004,
+          "alpha": 255
+        },
+        {
+          "type": "ring",
+          "x": 0.06,
+          "y": 0.06,
+          "width": 0.88,
+          "height": 0.88,
+          "radius": 0.5,
+          "color": "#40EAFBFF",
+          "strokeWidth": 0.005,
+          "alpha": 255
         }
       ],
       "components": {

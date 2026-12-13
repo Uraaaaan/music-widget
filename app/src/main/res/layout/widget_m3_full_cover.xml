@@ -6,7 +6,11 @@
      下に薄い幕を敷いた1〜2行の曲名を重ねる（既定 OFF）。
 
      写真そのものは WidgetUpdater.bindFullCover が、選んだ「ジャケットの形」で
-     切り抜いた1枚のビットマップにして widget_art へ渡す（角の外側は透明）。 -->
+     切り抜いた1枚のビットマップにして widget_art へ渡す（角の外側は透明）。
+
+     v3.3-beta2: 曲名の余白は WidgetUpdater が「形の内側に収まる帯」から計算して
+     setViewPadding で入れる（円・星など、切り抜きの内側に文字を収めるため）。
+     ここでは margin を持たせず、余白はすべて実行時に決める。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -25,10 +29,11 @@
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="12dp"
+        android:layout_gravity="bottom|fill_horizontal"
+        android:gravity="center_horizontal|bottom"
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp"
+        android:paddingBottom="0dp"
         android:visibility="gone"
         android:maxLines="2"
         android:ellipsize="end"

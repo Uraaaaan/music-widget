@@ -338,8 +338,8 @@ class WidgetV311Test {
         val gradle = File("build.gradle.kts").let {
             if (it.isFile) it else File("app/build.gradle.kts")
         }.readText()
-        assertTrue(gradle.contains("versionCode = 55"))
-        assertTrue(gradle.contains("versionName = \"3.3-beta1\""))
+        assertTrue(gradle.contains("versionCode = 56"))
+        assertTrue(gradle.contains("versionName = \"3.3-beta2\""))
     }
 
     // ------------------------------------------------------ helpers ---------

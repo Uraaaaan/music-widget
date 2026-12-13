@@ -48,8 +48,8 @@ class WidgetV32B5Test {
 
     @Test
     fun theVersionAndChangelogAreForTheCurrentBuild() {
-        assertEquals("3.3-beta1", BuildConfig.VERSION_NAME)
-        assertEquals(55, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta2", BuildConfig.VERSION_NAME)
+        assertEquals(56, BuildConfig.VERSION_CODE)
 
         // v3.2: 現在の更新ダイアログ／更新履歴は v3.2 の内容。
         val body = context.getString(R.string.update_32_changes)
@@ -58,7 +58,7 @@ class WidgetV32B5Test {
         assertTrue("プライバシーの更新が書かれていない", body.contains("プライバシー"))
         assertTrue(
             "前の版からの説明が bate14 になっていない",
-            context.getString(R.string.update_dialog_title).contains("v3.3-beta1")
+            context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME).contains("v" + BuildConfig.VERSION_NAME)
         )
         assertTrue(
             "更新履歴の見出しが bate15 になっていない",
