@@ -986,8 +986,13 @@ object WidgetBackground {
                     Shader.TileMode.CLAMP
                 )
             }
+            // v3.3: 形で切り抜くときは **セルの幅いっぱい** に敷く（clipPath が形の
+            // 外を捨てるので、幕の左右にまっすぐな継ぎ目が出ない）。枠で切り抜かない
+            // ときだけ、実際に描いたジャケットの幅に合わせる。
+            val left = fit?.left ?: 0f
+            val right = fit?.right ?: w
             // 下端まで敷く（最後の数 px だけ幕が切れて明るく見えるのを防ぐ）。
-            canvas.drawRect(band.left, top, band.right, band.bottom, paint)
+            canvas.drawRect(left, top, right, band.bottom, paint)
         }
 
         cachePut(key, output)
