@@ -42,6 +42,19 @@
         <item name="android:windowLightNavigationBar">true</item>
     </style>
 
+    <!--
+      v3.3-beta4: ウィジェットのタップで外部の音楽アプリを開くための透明な起動役
+      （PlayerOpenActivity）。一瞬で閉じるので、背景・影・アニメをすべて消す。
+    -->
+    <style name="PlayerOpenTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
+
     <!-- 見出し（カードの中の小見出し）。 -->
     <style name="SectionTitle" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:layout_width">match_parent</item>

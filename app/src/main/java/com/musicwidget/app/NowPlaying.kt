@@ -238,7 +238,95 @@ object NowPlaying {
     /** メモリが空（プロセスが切り替わった）のときだけ、最後の曲を戻す。 */
     fun restoreLast(context: Context) {
         attach(context)
-        if (title.isBlank() && albumArt == null) LastTrack.restore(context)
+        if (title.isBlank() && albumArt == null) {
+            LastTrack.restore(context)
+            // v3.3-beta4: 曲だけでなく **開く先のアプリ** も戻す（指示書 5 章）。
+            // 以前はここで既定の Apple Music のままになっていて、Spotify だけを
+            // 使っている人が、セッションの切れたあとにウィジェットをタップすると
+            // Apple Music（未インストールならストア）が開いていた。
+            packageName = startPackage(context)
+        }
+    }
+
+    /**
+     * v3.3-beta4: プロセス再起動後に「どの音楽アプリを開くか」を決める。
+     *
+     * 優先順位（ChatGPT 指示書 5 章）:
+     *  ① 現在有効な **再生中** の MediaSession のパッケージ
+     *  ② [WidgetPrefs.lastMusicPackage]（ユーザーが最後に操作したアプリ）
+     *  ③ [LastTrack] が覚えているアプリ（対応・有効なものだけ）
+     *  ④ Apple Music（有効なら）／有効なアプリの先頭（最後の逃げ道）
+     *
+     * どの段でも、対応していない・ユーザーが OFF にした・削除済みのアプリは
+     * 飛ばす。通知へのアクセスが無い端末でも落ちない（セッションの問い合わせは
+     * 例外を握りつぶす）。
+     */
+    fun startPackage(context: Context): String {
+        attach(context)
+        val supported = try {
+            supportedPackages(context)
+        } catch (t: Throwable) {
+            SUPPORTED_PACKAGES
+        }
+        val enabled = try {
+            WidgetPrefs.enabledPlayers(context)
+        } catch (t: Throwable) {
+            SUPPORTED_PACKAGES
+        }
+        val playing = try {
+            SessionAccess.playingPackage(context)
+        } catch (t: Throwable) {
+            null
+        }
+        val last = try {
+            WidgetPrefs.lastMusicPackage(context)
+        } catch (t: Throwable) {
+            null
+        }
+        val saved = try {
+            LastTrack.packageName(context)
+        } catch (t: Throwable) {
+            null
+        }
+        return chooseStartPackage(
+            playing = playing,
+            followed = if (hasSession) packageName else null,
+            last = last,
+            saved = saved,
+            supported = supported,
+            enabled = enabled
+        )
+    }
+
+    /**
+     * v3.3-beta4: [startPackage] の判定部分（テストできるよう純粋関数にしてある）。
+     *
+     * 順番は ChatGPT 指示書 5 章のとおり:
+     *  ① [playing]（再生中のセッション）
+     *  ② [followed]（このプロセスがフォローしているアプリ）
+     *  ③ [last]（最後に操作したアプリ）
+     *  ④ [saved]（最後に曲を届けたアプリ）
+     *  ⑤ [APPLE_MUSIC_PACKAGE]（有効なら）／[enabled] の先頭
+     *
+     * ①〜④は、[supported] にあり、かつ [enabled] に含まれるものだけ使う
+     * （未対応・OFF・削除済みのアプリへは戻らない）。
+     */
+    internal fun chooseStartPackage(
+        playing: String?,
+        followed: String?,
+        last: String?,
+        saved: String?,
+        supported: List<String>,
+        enabled: List<String>
+    ): String {
+        fun usable(pkg: String?): Boolean =
+            pkg != null && supported.contains(pkg) && enabled.contains(pkg)
+        if (usable(playing)) return playing!!
+        if (usable(followed)) return followed!!
+        if (usable(last)) return last!!
+        if (usable(saved)) return saved!!
+        if (usable(APPLE_MUSIC_PACKAGE)) return APPLE_MUSIC_PACKAGE
+        return enabled.firstOrNull()?.takeIf { supported.contains(it) } ?: APPLE_MUSIC_PACKAGE
     }
 
     /**
@@ -345,7 +433,7 @@ object NowPlaying {
         // 残るように、最後の曲をディスクにも書いておく。
         // v3.2.1（追加レビュー）: グレース中に残している「前の曲の絵」を、
         // 新しい曲のジャケ写として保存しない（[albumArtFor] はその曲の絵だけを返す）。
-        appContext?.let { LastTrack.save(it, title, artist, albumArtFor(title, artist)) }
+        appContext?.let { LastTrack.save(it, title, artist, albumArtFor(title, artist), packageName) }
         // v2.0-beta3: ジャケ写が届いた瞬間に、One UI の各サイズぶんの
         // 「ジャケ写ぼかし」を裏のスレッドで先に作っておく。ウィジェットが
         // 描くころにはキャッシュに当たるので、曲送りの背景が遅れない。

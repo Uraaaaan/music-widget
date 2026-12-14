@@ -246,14 +246,19 @@ object RemoteConfigValidator {
             val packageName = text(obj, "packageName", MAX_TEXT) ?: throw Invalid("packageName")
             if (!validPackage(packageName)) throw Invalid("packageName format")
             if (!seen.add(packageName)) throw Invalid("duplicate package $packageName")
-            val strategy = text(obj, "metadataStrategy", 40) ?: "media_session"
+            val strategy = text(obj, "metadataStrategy", 40) ?: METADATA_MEDIA_SESSION
+            // v3.3-beta4: `notification_metadata` は **実装していない** ので
+            // 許可リストから外した（知らせだけ受け取って何もしないより、
+            // 設定全体を拒否して理由を出す）。
+            if (strategy == METADATA_NOTIFICATION) {
+                throw Invalid("metadataStrategy notification_metadata は未対応")
+            }
             if (!METADATA_STRATEGIES.contains(strategy)) throw Invalid("metadataStrategy")
             RemoteSupportedApp(
                 packageName = packageName,
                 displayName = text(obj, "displayName", 80, required = false) ?: packageName,
                 enabled = obj.optBoolean("enabled", true),
-                metadataStrategy = strategy,
-                normalizationProfile = text(obj, "normalizationProfile", 60, required = false)
+                metadataStrategy = strategy
             )
         }
     }
@@ -494,7 +499,19 @@ object RemoteConfigValidator {
     private val ID_PATTERN = Regex("[a-z0-9_]{1,60}")
     private val PACKAGE_PATTERN = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
 
-    val METADATA_STRATEGIES = setOf("media_session", "notification_metadata")
+    /**
+     * 取得方式。APK が実装しているのは **media_session だけ**。
+     *
+     * v3.3-beta4: `notification_metadata`（通知の文字列を読む方式）は実装が
+     * 無いまま許可リストに残っていた（JSON に書かれても media_session と同じに
+     * 扱われ、読めないアプリが「対応済み」に見えていた）。実装していない方式は
+     * 許可しない。JSON に含まれていたら設定全体を拒否し、理由
+     * （`metadataStrategy notification_metadata は未対応`）を残す。
+     */
+    val METADATA_STRATEGIES = setOf(METADATA_MEDIA_SESSION)
+
+    const val METADATA_MEDIA_SESSION = "media_session"
+    const val METADATA_NOTIFICATION = "notification_metadata"
 
     val OPERATIONS = setOf(
         "trim",

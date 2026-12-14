@@ -88,20 +88,16 @@ class MediaActionReceiver : BroadcastReceiver() {
     /**
      * タスクキルでセッションごと消えている場合の最後の手段。
      *
-     * 開くのは [WidgetPrefs.lastMusicPackage]（既定は Apple Music）だけ。
+     * v3.3-beta4: 開く先の決め方は [NowPlaying.startPackage]（①再生中のセッション
+     * →②最後に使ったアプリ→③安全なフォールバック）。実際の起動は [PlayerLaunch] が
+     * 行う（API 33+ は可視性の制限を受けない IntentSender、既存 9 アプリは
+     * ランチャーの Intent、どちらも無ければセッションの画面）。
      * ユーザーがオフにしたアプリは開かない。
-     * （Android 10+ のバックグラウンド起動制限で開けないこともある。）
      */
     private fun wakeUpLastPlayer(context: Context) {
-        val packageName = WidgetPrefs.lastMusicPackage(context)
+        val packageName = NowPlaying.startPackage(context)
         if (!WidgetPrefs.isPlayerEnabled(context, packageName)) return
-        val launch = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(launch)
-        } catch (e: Exception) {
-            // 起動がブロックされた: 画面上には何も起きない。
-        }
+        PlayerLaunch.open(context, packageName)
     }
 
     companion object {

@@ -45,6 +45,30 @@ object SessionAccess {
             ?: supported.firstOrNull { it.packageName == last }
     }
 
+    /**
+     * v3.3-beta4: 指定したパッケージのセッション（再生中でなくてもよい）。
+     *
+     * ウィジェットのタップ（[PlayerLaunch]）で「その曲のアプリ」の画面を開くとき
+     * と、プロセス再起動後の復元で使う。セッションが無ければ null。
+     */
+    fun controllerFor(context: Context, packageName: String?): MediaController? {
+        if (packageName == null) return null
+        return activeSessions(context)?.firstOrNull { it.packageName == packageName }
+    }
+
+    /**
+     * v3.3-beta4: いま実際に鳴っているセッションのパッケージ。
+     *
+     * 復元の優先順位①（現在有効な再生中 MediaSession）に使う。通知へのアクセスが
+     * 無い・鳴っているものが無いときは null。
+     */
+    fun playingPackage(context: Context): String? {
+        val sessions = activeSessions(context) ?: return null
+        return sessions.firstOrNull {
+            NowPlaying.isPlayingState(it.playbackState?.state)
+        }?.packageName
+    }
+
     private fun activeSessions(context: Context): List<MediaController>? {
         val manager = try {
             context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager

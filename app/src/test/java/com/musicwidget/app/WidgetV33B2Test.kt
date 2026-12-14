@@ -492,28 +492,29 @@ class WidgetV33B2Test {
     @Test
     fun theRetiredShapesFallBackToTheNearestKeptShape() {
         for (id in listOf(
-            WidgetShapes.ELLIPSE, WidgetShapes.SCALLOP6, WidgetShapes.SCALLOP,
+            WidgetShapes.CIRCLE, WidgetShapes.ELLIPSE, WidgetShapes.SCALLOP6, WidgetShapes.SCALLOP,
             WidgetShapes.CLOVER, WidgetShapes.FLOWER, WidgetShapes.BURST,
             WidgetShapes.BOWTIE, WidgetShapes.SHIELD, WidgetShapes.TEARDROP, WidgetShapes.EGG
         )) {
             assertFalse("$id がグリッドに残っている", WidgetShapes.IDS.contains(id))
             assertTrue("$id の読み替え先がグリッドに無い", WidgetShapes.IDS.contains(WidgetShapes.normalize(id)))
         }
-        assertEquals(25, WidgetShapes.IDS.size)
+        // v3.3-beta4: 円を削除して 24 種類。
+        assertEquals(24, WidgetShapes.IDS.size)
     }
 
     @Test
     fun aWideFullCoverDoesNotStretchAnEqualRatioShape() {
-        // v3.3-beta3: 4×1（340×78dp）の円は、短辺のキャップ＋真ん中を伸ばした
-        // 「カプセル」でセル全体を埋める（中央だけの写真＋左右の帯にしない）。
-        val bitmap = WidgetBackground.fullCover(null, 340f, 78f, WidgetShapes.CIRCLE, scrim = false)
+        // v3.3-beta4: 4×1（340×78dp）の等比の形（星）は、セルの中央の正方形に
+        // 収まる（横に伸ばさない・真ん中を長方形で埋めない）。
+        val bitmap = WidgetBackground.fullCover(null, 340f, 78f, WidgetShapes.STAR5, scrim = false)
         val farLeft = bitmap.getPixel(2, bitmap.height / 2)
         val center = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
-        assertEquals("横長の端が透明（写真が中央だけ）になっている", 255, Color.alpha(farLeft))
+        assertEquals("横長の端が塗られている（引き伸ばしている）", 0, Color.alpha(farLeft))
         assertEquals("中央が塗られていない", 255, Color.alpha(center))
-        // 角は落ちている（カプセルの丸み）が、上端の中央はまっすぐ塗られる。
-        assertEquals(0, Color.alpha(bitmap.getPixel(1, 1)))
-        assertEquals(255, Color.alpha(bitmap.getPixel(bitmap.width / 2, 1)))
+        // 長方形系は今までどおりセル全体を埋める。
+        val full = WidgetBackground.fullCover(null, 340f, 78f, WidgetShapes.SQUIRCLE, scrim = false)
+        assertEquals(255, Color.alpha(full.getPixel(2, full.height / 2)))
     }
 
     @Test
@@ -549,9 +550,14 @@ class WidgetV33B2Test {
         val (plainX, plainY) = WidgetShapes.contentInsetPx(WidgetShapes.SQUIRCLE, 165f, 183f)
         assertEquals(0f, plainX)
         assertEquals(0f, plainY)
-        // 円の内接（2×2）は、左右とも 10% 以上の余白になる。
-        val (circleX, _) = WidgetShapes.contentInsetPx(WidgetShapes.CIRCLE, 165f, 183f, maxFraction = 1f)
-        assertTrue("円の内接余白が小さすぎる", circleX > 20f)
+        // v3.3-beta4: 「円」はカタログから外れ、スクワークル（長方形系）へ
+        // 読み替えるので、内接余白は 0（形がセルいっぱい）。
+        val (circleX, circleY) = WidgetShapes.contentInsetPx(WidgetShapes.CIRCLE, 165f, 183f, maxFraction = 1f)
+        assertEquals(0f, circleX)
+        assertEquals(0f, circleY)
+        // 花形（スカラップ）は、形の内側にしっかり余白を取る。
+        val (scallopX, _) = WidgetShapes.contentInsetPx(WidgetShapes.SCALLOP4, 165f, 183f, maxFraction = 1f)
+        assertTrue("花形の内接余白が小さすぎる: $scallopX", scallopX > 20f)
     }
 
     // ============================================================ 歌詞の判定 --//

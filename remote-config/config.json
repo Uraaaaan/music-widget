@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 3,
+  "configVersion": 4,
   "generatedAt": "2026-12-13T07:37:50Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
@@ -15,7 +15,7 @@
     {
       "id": "shape_grid",
       "title": "形は5列のグリッドから",
-      "body": "デザイン > 形で、枠・ジャケット・ボタンの形を25種類から選べます。",
+      "body": "デザイン > 形で、枠・ジャケット・ボタンの形を24種類から選べます。",
       "order": 1,
       "target": "shape",
       "condition": "always"

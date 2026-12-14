@@ -26,6 +26,12 @@ object LastTrack {
     private const val PREFS = "widget_prefs"
     private const val KEY_TITLE = "last_track_title"
     private const val KEY_ARTIST = "last_track_artist"
+
+    /**
+     * v3.3-beta4: その曲を届けたアプリ。既存のキー（曲名・アーティスト・
+     * last_art.png）はそのままで、**追加のキーを1つ増やすだけ**（形式は変えない）。
+     */
+    private const val KEY_PACKAGE = "last_track_package"
     private const val ART_FILE = "last_art.png"
     private const val ART_PX = 320
 
@@ -44,11 +50,18 @@ object LastTrack {
 
     fun artist(context: Context): String = prefs(context).getString(KEY_ARTIST, "").orEmpty()
 
+    /** v3.3-beta4: その曲を届けたアプリ（未保存なら null）。 */
+    fun packageName(context: Context): String? =
+        prefs(context).getString(KEY_PACKAGE, null)?.takeIf { it.isNotBlank() }
+
     /**
      * 曲が変わったとき（と再生中にメタデータが届いたとき）に呼ぶ。
      * 同じ曲なら何もしない。ジャケ写は裏のスレッドで書く。
+     *
+     * v3.3-beta4: [packageName] はその曲を届けたアプリ。省略すると保存しない
+     * （古い呼び出し側との互換）。
      */
-    fun save(context: Context, title: String, artist: String, art: Bitmap?) {
+    fun save(context: Context, title: String, artist: String, art: Bitmap?, packageName: String? = null) {
         if (title.isBlank()) return
         val app = context.applicationContext
         val store = prefs(app)
@@ -56,6 +69,10 @@ object LastTrack {
         val sameArtist = store.getString(KEY_ARTIST, "") == artist
         if (!sameTitle || !sameArtist) {
             store.edit().putString(KEY_TITLE, title).putString(KEY_ARTIST, artist).apply()
+        }
+        // v3.3-beta4: 開く先のアプリも一緒に残す（プロセス再起動後の復元用）。
+        if (!packageName.isNullOrBlank() && store.getString(KEY_PACKAGE, null) != packageName) {
+            store.edit().putString(KEY_PACKAGE, packageName).apply()
         }
         if (art == null) {
             // v3.2.1（追加レビュー）: 曲が変わったのにジャケ写がまだ届いていない
@@ -151,7 +168,7 @@ object LastTrack {
     /** リセット用。 */
     fun clear(context: Context) {
         lastArtKey = ""
-        prefs(context).edit().remove(KEY_TITLE).remove(KEY_ARTIST).apply()
+        prefs(context).edit().remove(KEY_TITLE).remove(KEY_ARTIST).remove(KEY_PACKAGE).apply()
         try {
             artFile(context).delete()
         } catch (t: Throwable) {

@@ -97,6 +97,18 @@
             android:theme="@style/CrashTheme"
             android:excludeFromRecents="true" />
 
+        <!-- v3.3-beta4: 外部設定で追加した音楽アプリ（`<queries>` に無い
+             パッケージ）を、ウィジェットのタップから API 33+ の
+             getLaunchIntentSenderForPackage で開くための透明な起動役。
+             画面は持たず、すぐ閉じる。外からは開けない（exported=false）。 -->
+        <activity
+            android:name=".PlayerOpenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/PlayerOpenTheme" />
+
         <receiver
             android:name=".MusicWidgetProvider"
             android:exported="true"

@@ -68,8 +68,7 @@ data class RemoteSupportedApp(
     val packageName: String,
     val displayName: String,
     val enabled: Boolean,
-    val metadataStrategy: String,
-    val normalizationProfile: String?
+    val metadataStrategy: String
 )
 
 /** 曲名・アーティスト名・歌詞検索の補正ルール（ホワイトリスト命令のみ）。 */

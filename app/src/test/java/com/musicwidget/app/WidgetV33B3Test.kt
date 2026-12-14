@@ -125,25 +125,48 @@ class WidgetV33B3Test {
 
     // ================================= 2. 1×X の枠（楕円にしない） --//
 
-    /** 横長セルの円は、引き伸ばした楕円ではなく、短辺の丸みのカプセルになる。 */
+    /**
+     * v3.3-beta4: 横長セルの等比の形（星・三角など）は、セルいっぱいの
+     * 「スタジアム」ではなく、中央の正方形に等比で収まる（セルからはみ出さない）。
+     *
+     * 旧 beta3 は短辺のキャップ＋真ん中の長方形でセル全体を埋めていたが、
+     * 三角形の途中に四角い帯が出る・五角形が「家」の形になる原因だった。
+     */
     @Test
-    fun aWideCellWrapsAnEqualRatioShapeInACapsule() {
-        val path = WidgetShapes.framePath(WidgetShapes.CIRCLE, RectF(0f, 0f, 340f, 78f))
+    fun aWideCellFitsAnEqualRatioShapeInTheCenteredSquare() {
+        val star = WidgetShapes.framePath(WidgetShapes.STAR5, RectF(0f, 0f, 340f, 78f))
         val bounds = RectF()
-        path.computeBounds(bounds, true)
-        assertEquals(0f, bounds.left, 0.01f)
-        assertEquals(340f, bounds.right, 0.01f)
-        assertEquals(0f, bounds.top, 0.01f)
-        assertEquals(78f, bounds.bottom, 0.01f)
+        star.computeBounds(bounds, true)
+        // 短辺 78 の正方形に収まり、セルの中央に置かれる（横に伸ばさない）。
+        assertEquals("星の幅が正方形を超えている: $bounds", 78f, bounds.width(), 1f)
+        assertEquals("星がセルの中央からずれている: $bounds", 170f, bounds.centerX(), 0.8f)
+        assertEquals("星がセルの中央からずれている: $bounds", 39f, bounds.centerY(), 0.8f)
 
-        val bitmap = WidgetBackground.containerSurface(340f, 78f, WidgetShapes.CIRCLE)
+        val bitmap = WidgetBackground.containerSurface(340f, 78f, WidgetShapes.STAR5)
         val y = bitmap.height / 2
-        assertEquals("横長の左端が塗られていない", 255, Color.alpha(bitmap.getPixel(1, y)))
-        assertEquals("横長の右端が塗られていない", 255, Color.alpha(bitmap.getPixel(bitmap.width - 2, y)))
-        // 角は落ちている（カプセル）。楕円なら角も塗られてしまう。
-        assertEquals(0, Color.alpha(bitmap.getPixel(1, 1)))
-        // 上端の中央はまっすぐ（カプセルの直線部分）。
-        assertEquals(255, Color.alpha(bitmap.getPixel(bitmap.width / 2, 1)))
+        // 形の外（左端・右端）は透明のまま。
+        assertEquals("形の左外が塗られている", 0, Color.alpha(bitmap.getPixel(1, y)))
+        assertEquals("形の右外が塗られている", 0, Color.alpha(bitmap.getPixel(bitmap.width - 2, y)))
+        assertEquals("形の中心が塗られていない", 255, Color.alpha(bitmap.getPixel(bitmap.width / 2, y)))
+    }
+
+    /**
+     * v3.3-beta4: Galaxy の 2×2（160×184）でも、等比の形はセルの中央の
+     * 正方形に収まる（三角形の途中に四角い帯が出ない。実機スクショ 1000021853）。
+     */
+    @Test
+    fun aTwoByTwoCellFitsTheShapeInASquare() {
+        val triangle = WidgetShapes.framePath(WidgetShapes.TRIANGLE, RectF(0f, 0f, 160f, 184f))
+        val bounds = RectF()
+        triangle.computeBounds(bounds, true)
+        // 幅はいっぱい、高さは比率のまま（三角形は 0.92 : 0.84 なので少し低い）。
+        assertEquals(0f, bounds.left, 0.6f)
+        assertEquals(160f, bounds.right, 0.6f)
+        assertTrue("三角形が縦に潰れている: $bounds", bounds.height() > 140f)
+        assertTrue("三角形がセルをはみ出している: $bounds", bounds.top >= 12f - 0.6f)
+        // セルの中心に線対称（上下の余白が同じ。横にもずれていない）。
+        assertEquals("上下の余白が違う: $bounds", bounds.top, 184f - bounds.bottom, 0.6f)
+        assertEquals("左右の余白が違う: $bounds", bounds.left, 160f - bounds.right, 0.6f)
     }
 
     /** ジャケットぼかしの面（M3Canvas）も、枠と同じ形で切り抜く。 */
@@ -222,25 +245,35 @@ class WidgetV33B3Test {
     // ============================== 4. 星・多角形・花びらを最大化 --//
 
     @Test
-    fun everyShapeFillsItsBoundingBox() {
+    fun everyShapeKeepsItsAspectRatioAndIsCentered() {
+        // v3.3-beta4: 縦横 **同じ** 倍率で 0..1 に広げ、中心を 0.5 にそろえる。
+        // （以前は縦横別々の倍率で、星・多角形が潰れていた）
         for (id in WidgetShapes.IDS) {
+            if (WidgetShapes.isFullBleed(id)) continue
             val bounds = RectF()
             WidgetShapes.unitPath(id).computeBounds(bounds, true)
-            assertTrue("$id の左端に余白がある: $bounds", bounds.left <= 0.01f)
-            assertTrue("$id の上端に余白がある: $bounds", bounds.top <= 0.01f)
-            assertTrue("$id の右端に余白がある: $bounds", bounds.right >= 0.99f)
-            assertTrue("$id の下端に余白がある: $bounds", bounds.bottom >= 0.99f)
+            // 中心が 0.5（左右・上下の余白が同じ）。
+            assertEquals("$id の中心が横にずれている: $bounds", 0.5f, bounds.centerX(), 0.01f)
+            assertEquals("$id の中心が縦にずれている: $bounds", 0.5f, bounds.centerY(), 0.01f)
+            // 少なくとも片方の軸はいっぱいまで広がっている（小さいままでない）。
+            assertTrue(
+                "$id が 0..1 のどちらの軸も埋めていない: $bounds",
+                bounds.width() >= 0.99f || bounds.height() >= 0.99f
+            )
+            assertTrue("$id が枠からはみ出している: $bounds", bounds.left >= -0.01f && bounds.right <= 1.01f)
         }
     }
 
     @Test
-    fun aStarIsBiggerThanItWas() {
-        // 以前は下側に 11% の余白があった（0.888 まで）。いまは 0.99 以上。
+    fun aStarIsBiggerThanItWasButNotSquashed() {
+        // 以前は下側に 11% の余白があった（0.888 まで）。縦横同じ倍率で広げ、
+        // 幅は 0..1 いっぱい、高さは比率のまま（上下に 2% ずつ）。
         val bounds = RectF()
         WidgetShapes.path(WidgetShapes.STAR5, RectF(0f, 0f, 200f, 200f))
             .computeBounds(bounds, true)
-        assertTrue("星が枠いっぱいまで広がっていない: $bounds", bounds.bottom >= 199f)
         assertTrue("星の幅が枠いっぱいでない: $bounds", bounds.width() >= 199f)
+        assertTrue("星が縦に潰れている: $bounds", bounds.height() > 185f)
+        assertEquals("星が上下で偏っている: $bounds", 100f, bounds.centerY(), 1f)
     }
 
     // ======================================= 4-2. サイズごとのレイアウト --//

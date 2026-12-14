@@ -427,7 +427,9 @@ object WidgetUpdater {
     private const val RC_PREVIOUS = 11
     private const val RC_TOGGLE = 12
     private const val RC_NEXT = 13
-    private const val RC_OPEN = 14
+
+    /** v3.3-beta4: [PlayerLaunch] も同じ要求コードでタップの PendingIntent を作る。 */
+    internal const val RC_OPEN = 14
     private const val RC_LOCK = 15
     private const val RC_UPDATE = 16
 
@@ -2490,7 +2492,13 @@ object WidgetUpdater {
             }
         }
 
-        if (m3 && remotePreset != null && !remotePreset.components.albumArt) {
+        // v3.3-beta4: 外部デザインの背景（[RemoteWidgetEngine]）は、ジャケ写も
+        // 同じ1枚に描く（`components.albumArt` が true のとき）。ここで
+        // widget_art にも同じ絵を入れると、同じジャケ写が二重に・ズレて見えていた。
+        // 選んでいる間は背景側に任せて widget_art を隠す（描画担当を1つに固定）。
+        // ジャケ写あり/なし・取得中・曲変更・サイズ変更のどれでも、この判定を
+        // 通るので、状態によって二重になったり消えたりしない。
+        if (m3 && remotePreset != null) {
             views.setViewVisibility(R.id.widget_art, View.GONE)
         }
 
@@ -2600,8 +2608,10 @@ object WidgetUpdater {
         val squareTwoRows = twoRows && variant.widthDp < 200f
         // 1行と 2×2 は曲名の行（widget_title_row）を持つ。狭い 1×2 は持たない。
         val hasTitleRow = squareTwoRows || (!twoRows && variant.widthDp >= 215f)
-        // 2×2 で等比の形（円・星・三角…）のときだけ、内側へ寄せて中央寄せ。
-        // 横長・縦長のセルはスタジアム（セルいっぱい）なので、左寄せのままでよい。
+        // 2×2 で等比の形（星・三角…）のときは、形の内側へ寄せて中央寄せ。
+        // 1×X の横長セルは、従来どおりの左寄せ（文字の幅が数行に折り返すのを避ける）。
+        // v3.3-beta4: 等比の形はセルの中で中央の正方形に収まるようになったが、
+        // そのときの余白は [WidgetShapes.contentInsetPx] が正方形を基準に返す。
         val organic = squareTwoRows && !WidgetShapes.isFullBleed(shape)
         val density = context.resources.displayMetrics.density
         val wPx = variant.widthDp * density
@@ -3624,26 +3634,26 @@ object WidgetUpdater {
     /**
      * Tapping the artwork / title / empty area opens the app that is actually
      * playing (Apple Music, Spotify, Amazon Music or LINE MUSIC).
+     *
+     * v3.3-beta4: 起動の道順は [PlayerLaunch] にまとめた。
+     *  - ランチャーの Intent（既存 9 アプリは今までと同じ）
+     *  - API 33+ でパッケージが見えないとき（外部設定で追加したアプリ）は、
+     *    透明な起動役 [PlayerOpenActivity] 経由で `getLaunchIntentSenderForPackage`
+     *  - セッションの `sessionActivity`
+     *  - Play ストア（未インストールのときだけ）
+     *
+     * v3.3-beta4: 設定で OFF にしたアプリは開かない（「外部設定で有効化されて
+     * いるアプリのみ起動」）。OFF のときはセッションの画面 → 何もしない、の順。
      */
     private fun openIntent(context: Context): PendingIntent? {
         val packageName = NowPlaying.packageName
-        val launch = context.packageManager
-            .getLaunchIntentForPackage(packageName)
-            ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-
-        if (launch != null) {
-            return activityIntent(context, launch)
+        val enabled = WidgetPrefs.isPlayerEnabled(context, packageName)
+        if (!enabled) {
+            // ユーザーが OFF にしたアプリは起こさない（ストアにも飛ばさない）。
+            PlayerLaunch.sessionActivity(context, packageName)?.let { return it }
+            return null
         }
-
-        // Not visible to this app: use the session's own activity link.
-        SessionAccess.activeController(context)?.sessionActivity?.let { return it }
-
-        val market = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("market://details?id=" + packageName)
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        return activityIntent(context, market)
+        return PlayerLaunch.clickIntent(context, packageName)
     }
 
     private fun activityIntent(

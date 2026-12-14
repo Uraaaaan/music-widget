@@ -152,7 +152,8 @@ fun SettingsSheet(state: AppState) {
             SheetItem(
                 iconRes = R.drawable.ic_apps,
                 title = stringRes(R.string.players_label),
-                subtitle = stringRes(R.string.sheet_players_subtitle) + " ・ ${look.players.size}/${NowPlaying.SUPPORTED_PACKAGES.size}",
+                subtitle = stringRes(R.string.sheet_players_subtitle) + " ・ ${look.players.size}/" +
+                    NowPlaying.supportedPackages(state.activity).size,
                 badge = SheetBadge.Players,
                 shown = shown,
                 index = updateExtra
@@ -1238,23 +1239,28 @@ private fun PrepareDetail(state: AppState) {
  * 表示名（ロケールで変わる）を使わず、読みを固定で持つ。
  */
 internal data class PlayerEntry(
-    val labelRes: Int,
+    /** 既存 9 アプリの名前（文字列リソース）。外部追加アプリは null。 */
+    val labelRes: Int? = null,
+    /** 外部設定で追加されたアプリの表示名（[labelRes] が null のとき使う）。 */
+    val label: String? = null,
     val packageName: String,
     /** 並べ替え用の読み（英字は小文字の名前、日本語はひらがなの読み）。 */
-    val reading: String
+    val reading: String,
+    /** 外部設定で追加されたアプリか（一覧では「外部設定」のヒントを出す）。 */
+    val remote: Boolean = false
 )
 
 internal val PLAYER_ROWS = listOf(
-    PlayerEntry(R.string.player_apple, NowPlaying.APPLE_MUSIC_PACKAGE, "apple music"),
-    PlayerEntry(R.string.player_spotify, NowPlaying.SPOTIFY_PACKAGE, "spotify"),
-    PlayerEntry(R.string.player_youtubemusic, NowPlaying.YOUTUBE_MUSIC_PACKAGE, "youtube music"),
-    PlayerEntry(R.string.player_amazon, NowPlaying.AMAZON_MUSIC_PACKAGE, "amazon music"),
-    PlayerEntry(R.string.player_line, NowPlaying.LINE_MUSIC_PACKAGE, "line music"),
-    PlayerEntry(R.string.player_awa, NowPlaying.AWA_PACKAGE, "awa"),
-    PlayerEntry(R.string.player_soundcloud, NowPlaying.SOUNDCLOUD_PACKAGE, "soundcloud"),
-    PlayerEntry(R.string.player_nintendo, NowPlaying.NINTENDO_MUSIC_PACKAGE, "nintendo music"),
+    PlayerEntry(labelRes = R.string.player_apple, packageName = NowPlaying.APPLE_MUSIC_PACKAGE, reading = "apple music"),
+    PlayerEntry(labelRes = R.string.player_spotify, packageName = NowPlaying.SPOTIFY_PACKAGE, reading = "spotify"),
+    PlayerEntry(labelRes = R.string.player_youtubemusic, packageName = NowPlaying.YOUTUBE_MUSIC_PACKAGE, reading = "youtube music"),
+    PlayerEntry(labelRes = R.string.player_amazon, packageName = NowPlaying.AMAZON_MUSIC_PACKAGE, reading = "amazon music"),
+    PlayerEntry(labelRes = R.string.player_line, packageName = NowPlaying.LINE_MUSIC_PACKAGE, reading = "line music"),
+    PlayerEntry(labelRes = R.string.player_awa, packageName = NowPlaying.AWA_PACKAGE, reading = "awa"),
+    PlayerEntry(labelRes = R.string.player_soundcloud, packageName = NowPlaying.SOUNDCLOUD_PACKAGE, reading = "soundcloud"),
+    PlayerEntry(labelRes = R.string.player_nintendo, packageName = NowPlaying.NINTENDO_MUSIC_PACKAGE, reading = "nintendo music"),
     // 五十音順は「ほかこれ」（ボカコレ）。英字の名前より後ろに並ぶ。
-    PlayerEntry(R.string.player_bokacolle, NowPlaying.BOKACOLLE_PACKAGE, "ほかこれ")
+    PlayerEntry(labelRes = R.string.player_bokacolle, packageName = NowPlaying.BOKACOLLE_PACKAGE, reading = "ほかこれ")
 )
 
 /**
@@ -1263,22 +1269,45 @@ internal val PLAYER_ROWS = listOf(
  * 以前はオンにしたアプリを先頭のグループへ移していたが、トグルを押した瞬間に
  * 行が上へワープして「いま何を触ったのか」が分からなくなるため、本人の指定で
  * 並び替えを廃止した。オン/オフはスイッチの見た目だけで示す。
+ *
+ * v3.3-beta4: 外部設定で追加されたアプリは **既存 9 アプリの後ろ** に並べる
+ * （既存の並び順は 1 行も変えない）。名前は JSON の `displayName`、無ければ
+ * パッケージ名。ヒントにパッケージ名を出して、どのアプリか分かるようにする。
  */
-internal fun orderedPlayerEntries(): List<PlayerEntry> {
+internal fun orderedPlayerEntries(remote: List<RemoteSupportedApp> = emptyList()): List<PlayerEntry> {
     fun isLatin(entry: PlayerEntry): Boolean =
         entry.reading.firstOrNull()?.let { it.code < 0x0080 } ?: true
-    return PLAYER_ROWS.sortedWith(
+    val builtIn = PLAYER_ROWS.sortedWith(
         compareBy(
             { if (isLatin(it)) 0 else 1 },
             { it.reading.lowercase() }
         )
     )
+    if (remote.isEmpty()) return builtIn
+    val known = builtIn.map { it.packageName }.toSet()
+    val extras = remote
+        .filterNot { known.contains(it.packageName) }
+        .distinctBy { it.packageName }
+        .sortedBy { it.displayName.lowercase() }
+        .map { app ->
+            PlayerEntry(
+                label = app.displayName.ifBlank { app.packageName },
+                packageName = app.packageName,
+                reading = app.displayName.lowercase(),
+                remote = true
+            )
+        }
+    return builtIn + extras
 }
 
 @Composable
 private fun PlayersDetail(state: AppState) {
     val context = LocalContext.current
     val look = remember(state.revision) { Look.read(context) }
+    // v3.3-beta4: 外部設定で追加されたアプリも一覧に出す（既存 9 アプリの後ろ）。
+    val entries = remember(state.revision) {
+        orderedPlayerEntries(RemoteConfigApplier.remoteApps(context))
+    }
     Text(
         stringRes(R.string.players_hint),
         style = MaterialTheme.typography.bodySmall,
@@ -1290,10 +1319,13 @@ private fun PlayersDetail(state: AppState) {
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            for (entry in orderedPlayerEntries()) {
+            for (entry in entries) {
                 key(entry.packageName) {
                     PlayerRow(
-                        label = stringRes(entry.labelRes),
+                        // v3.3-beta4: 外部追加アプリは JSON の表示名。欠落時はパッケージ名。
+                        label = entry.labelRes?.let { stringRes(it) }
+                            ?: entry.label.orEmpty().ifBlank { entry.packageName },
+                        hint = if (entry.remote) entry.packageName else null,
                         checked = look.players.contains(entry.packageName),
                         onCheckedChange = { state.togglePlayer(entry.packageName, it) }
                     )
@@ -1304,8 +1336,13 @@ private fun PlayersDetail(state: AppState) {
 }
 
 @Composable
-private fun PlayerRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    SwitchRow(label = label, checked = checked, onCheckedChange = onCheckedChange)
+private fun PlayerRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    hint: String? = null
+) {
+    SwitchRow(label = label, checked = checked, onCheckedChange = onCheckedChange, hint = hint)
 }
 
 // ------------------------------------------------------------------ 使い方 --

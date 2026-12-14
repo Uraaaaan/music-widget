@@ -208,8 +208,18 @@ android {
         // 「下部グラデーション」の統合・テーマカラーを濃くする・間奏検知の標準化・
         // 全面ジャケットの形の当てはめ修正・外部設定のJSONテスト（Ocean Glass）・
         // at Music保存/自動バックアップ(API26/27)・外部設定の安全性の修正。
-        versionCode = 57
-        versionName = "3.3-beta3"
+        // v3.3-beta4（2026-12-14 の本人指定と ChatGPT 指示書）:
+        //  - 「円」を削除（25 → 24 種類。保存値はスクワークルへ読み替え）。
+        //  - 形の描画を作り直し（方式 A）。横長セルを「短辺のキャップ＋真ん中の
+        //    長方形」で埋めるスタジアムを廃止し、等比の形は中央の正方形に
+        //    等比でフィット。maximize の縦横別倍率もやめた。
+        //  - 外部設定で追加したアプリの起動（API 33+ は
+        //    getLaunchIntentSenderForPackage）・設定画面への表示・
+        //    対応数の分母・プロセス再起動後の起動先の復元。
+        //  - metadataStrategy は media_session のみ。normalizationProfile を削除。
+        //  - 外部デザインのジャケ写の二重表示を解消。
+        versionCode = 58
+        versionName = "3.3-beta4"
     }
 
     signingConfigs {

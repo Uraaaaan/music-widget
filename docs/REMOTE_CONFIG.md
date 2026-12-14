@@ -119,9 +119,15 @@ APK 側で定義したキーだけを受け付けます。未知のキーがあ�
 
 ### 対応アプリ（`supportedApps`）
 
-`packageName`（`a.b.c` 形式・重複不可）/ `displayName` / `enabled` / `metadataStrategy`（`media_session` か `notification_metadata` のみ）/ `normalizationProfile`。
+`packageName`（`a.b.c` 形式・重複不可）/ `displayName` / `enabled` / `metadataStrategy`。
+
+- `metadataStrategy` は **`media_session` だけ** を受け付けます。APK が実装している取得方式はこれだけです。
+- `notification_metadata`（通知の文字列を読む方式）は **未実装** のため許可しません。JSON に含まれていた場合は **設定全体を拒否** し、失敗理由（`metadataStrategy notification_metadata は未対応`）を残します。
+- v3.3-beta4 で `normalizationProfile` を削除しました（実装が無く、指定しても効果がないため）。JSON に残っていても無視されます。曲名・アーティスト名の補正は `titleNormalization` / `lyricsNormalization` を使ってください。
 
 JSON にパッケージ名を足しただけで「対応済み」になるわけではありません。APK が実装している取得方式で読めるアプリだけが有効になります。新しい取得方式・独自通知の解析が必要なら APK 更新が必要です。
+
+有効な外部アプリは、「設定 > 対応アプリ」の一覧に **既存9アプリの後ろ** に並びます（名前は `displayName`、欠落時はパッケージ名。ヒントにパッケージ名）。ウィジェットのタップで開くときは、Android 13 以降は `PackageManager.getLaunchIntentSenderForPackage` を使うため、パッケージ可視性（`<queries>`）に載っていないアプリでも起動できます（アプリは `QUERY_ALL_PACKAGES` を持ちません）。
 
 ### 補正ルール（`titleNormalization` / `lyricsNormalization`）
 

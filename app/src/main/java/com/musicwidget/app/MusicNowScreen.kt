@@ -710,7 +710,8 @@ fun SettingsTab(state: AppState) {
             subtitle = stringRes(
                 R.string.sheet_players_count_subtitle,
                 look.players.size,
-                NowPlaying.SUPPORTED_PACKAGES.size
+                // v3.3-beta4: 分母は外部設定で追加されたアプリも含めた人数。
+                NowPlaying.supportedPackages(context).size
             ),
             badge = SheetBadge.Players,
             index = 0

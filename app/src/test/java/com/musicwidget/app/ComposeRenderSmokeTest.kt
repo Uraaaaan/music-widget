@@ -54,10 +54,16 @@ class ComposeRenderSmokeTest {
         // 再コンポーズが1回の idle で終わらないことがある（ダイアログが出ない）。
         // v3.3-beta2: 全体のテストを続けて走らせると、1回の idle では
         // LaunchedEffect が終わらずダイアログが出ないことがある。出るまで待つ。
+        // v3.3-beta4: 全テストを続けて走らせたとき、Compose の
+        // LaunchedEffect が数フレーム遅れて走ることがある（待ちが足りず
+        // 「ダイアログが出ていない」で落ちていた）。短い待ちを挟んで、
+        // 出るまで最大 3 秒だけ待つ（出ないままなら失敗にする）。
         var dialog: android.app.Dialog? = null
-        repeat(12) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (dialog == null) dialog = ShadowDialog.getLatestDialog()
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (dialog == null && System.currentTimeMillis() < deadline) {
+            repeat(6) { shadowOf(Looper.getMainLooper()).idle() }
+            dialog = ShadowDialog.getLatestDialog()
+            if (dialog == null) Thread.sleep(50)
         }
 
         // Compose は TextView を作らず、AlertDialog は別ウィンドウに出る。
@@ -122,10 +128,13 @@ class ComposeRenderSmokeTest {
                 SettingsSheet(state)
             }
         }
+        // v3.3-beta4: 更新ダイアログと同じく、出るまで最大 3 秒だけ待つ。
         var sheet: android.app.Dialog? = null
-        repeat(12) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (sheet == null) sheet = ShadowDialog.getLatestDialog()
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (sheet == null && System.currentTimeMillis() < deadline) {
+            repeat(6) { shadowOf(Looper.getMainLooper()).idle() }
+            sheet = ShadowDialog.getLatestDialog()
+            if (sheet == null) Thread.sleep(50)
         }
         val dialog = sheet
         assertNotNull("シートが出ていない", dialog)

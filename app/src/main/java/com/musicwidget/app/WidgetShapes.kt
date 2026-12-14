@@ -71,28 +71,34 @@ object WidgetShapes {
 
     /**
      * 設定のグリッドに並べる順番（参考スクショと同じ「丸い形 → 多角形 →
-     * 花・星 → 記号」の流れ）。5列 × 5行 = 25 種類。
+     * 花・星 → 記号」の流れ）。5列 × 5行（最後の行だけ4つ）= 24 種類。
      *
      * v3.3-beta2: 本人がスクショにピンクの斜線を引いた 10 種類
      * （2行5列目 ellipse、4行4列目 scallop6、5行3〜5列目 scallop/clover/flower、
      * 6行3列目 burst、7行2〜5列目 bowtie/shield/teardrop/egg）を削除した。
      * 定数は古い保存値の読み替えのために残すが、[IDS] には入れない。
+     *
+     * v3.3-beta4: 本人の指定で「円（CIRCLE）」を削除した（25 → 24 種類）。
+     * 保存値に `circle` が残っている端末は [RETIRED] がスクワークルへ読み替える。
+     * ただし One UI のジャケ写は内部固定値として今も円で描く（[unitPath] の
+     * 特別扱い）ため、[CIRCLE] の定数とパス定義は残す。
      */
     val IDS = listOf(
-        CIRCLE, SQUIRCLE, ROUND, PILL, SQUARE,
-        ARCH, QUARTER, LEAF, DOME,
-        BLOB, TRIANGLE, DIAMOND, HEXAGON, PENTAGON,
-        HEPTAGON, OCTAGON, SCALLOP4, SCALLOP8,
-        SCALLOP10, SCALLOP16,
-        STAR5, STAR8, HEART, PIXEL,
-        ARROW
+        SQUIRCLE, ROUND, PILL, SQUARE, ARCH,
+        QUARTER, LEAF, DOME, BLOB, TRIANGLE,
+        DIAMOND, HEXAGON, PENTAGON, HEPTAGON, OCTAGON,
+        SCALLOP4, SCALLOP8, SCALLOP10, SCALLOP16, STAR5,
+        STAR8, HEART, PIXEL, ARROW
     )
 
     /**
      * v3.3-beta2: 削除した形の読み替え先（保存値が残っていても安全に描く）。
      * すべて [IDS] に含まれる形へ落とす。
+     *
+     * v3.3-beta4: `circle`（円）も削除したのでスクワークルへ。
      */
     private val RETIRED: Map<String, String> = mapOf(
+        CIRCLE to SQUIRCLE,
         ELLIPSE to ROUND,
         SCALLOP6 to SCALLOP4,
         SCALLOP to SCALLOP16,
@@ -102,7 +108,7 @@ object WidgetShapes {
         BOWTIE to DIAMOND,
         SHIELD to OCTAGON,
         TEARDROP to DOME,
-        EGG to CIRCLE
+        EGG to SQUIRCLE
     )
 
     /**
@@ -123,7 +129,6 @@ object WidgetShapes {
 
     /** 設定画面に出す名前（文字列リソース）。 */
     fun labelRes(id: String): Int = when (normalize(id)) {
-        CIRCLE -> R.string.shape_name_circle
         SQUIRCLE -> R.string.shape_name_squircle
         ROUND -> R.string.shape_name_round
         PILL -> R.string.shape_name_pill
@@ -170,10 +175,15 @@ object WidgetShapes {
      *
      * 返す Path は共有インスタンスなので、呼び出し側で書き換えないこと
      * （実寸へ移すときは [path] がコピーする）。
+     *
+     * v3.3-beta4: [CIRCLE] はカタログから外したが、**描画だけは本物の円** を
+     * 返す（One UI のジャケ写と M3 の「円形」デザインが内部固定値として使う）。
+     * 設定値としては [normalize] がスクワークルへ読み替えるので、円が選べる
+     * ことはない。
      */
     @Synchronized
     fun unitPath(id: String): Path {
-        val key = normalize(id)
+        val key = if (id == CIRCLE) CIRCLE else normalize(id)
         cachedPaths[key]?.let { return it }
         val path = maximize(build(key))
         if (cachedPaths.size > 80) cachedPaths.clear()
@@ -188,7 +198,13 @@ object WidgetShapes {
      * 寄っていて、ウィジェットの枠に対して一回り小さく見えていた
      * （2026-12-13 の実機スクショ 1000021536。ギザギザ・星の枩が枠の内側に
      *  余白を残していた）。ここで **縦横同じ倍率** で拡大し、中心を 0.5 に
-     * そろえる（形の比率は変えない）。もともと 0..1 の形は何も変わらない。
+     * そのまま保つ。
+     *
+     * v3.3-beta4: 以前は縦横を別々の倍率（`1f / bw` と `1f / bh`）で拡大して
+     * いたため、星・多角形・ハートなどが **縦横で違う率で潰れて** いた
+     * （2026-12-14 の実機スクショの五角形・三角形が崩れた一因）。倍率は
+     * 必ず1つ（`min(1f / bw, 1f / bh)`）にして、長い辺だけを 0..1 いっぱいに
+     * 合わせ、中心は (0.5, 0.5) にそろえる。形の縦横比は絶対に変えない。
      */
     private fun maximize(source: Path): Path {
         val bounds = RectF()
@@ -202,15 +218,13 @@ object WidgetShapes {
         ) {
             return source
         }
-        // 縦横それぞれの外接矩形が 0..1 いっぱいになるよう広げる（比率の
-        // わずかな差は吸収する。星は下の余白 11%、矢印は左の余白 12% が消える）。
-        val scaleX = 1f / bw
-        val scaleY = 1f / bh
+        // 縦横 **同じ** 倍率。長い辺がちょうど 0..1 になる。
+        val scale = minOf(1f / bw, 1f / bh)
         val matrix = Matrix().apply {
-            setScale(scaleX, scaleY)
+            setScale(scale, scale)
             postTranslate(
-                0.5f - bounds.centerX() * scaleX,
-                0.5f - bounds.centerY() * scaleY
+                0.5f - bounds.centerX() * scale,
+                0.5f - bounds.centerY() * scale
             )
         }
         return Path().apply {
@@ -238,7 +252,8 @@ object WidgetShapes {
     // ------------------------------------------------------------ 個別の形 --//
 
     private fun build(id: String): Path = when (id) {
-        CIRCLE -> Path().apply { addOval(RectF(0.02f, 0.02f, 0.98f, 0.98f), Path.Direction.CW) }
+        // v3.3-beta4: カタログからは外したが、One UI のジャケ写は今も円で描く。
+        CIRCLE -> Path().apply { addOval(RectF(0f, 0f, 1f, 1f), Path.Direction.CW) }
         SQUIRCLE -> roundRect(0.30f)
         ROUND -> roundRect(0.20f)
         PILL -> roundRect(0.50f)
@@ -423,6 +438,10 @@ object WidgetShapes {
      *
      * これらは横長・縦長のセルにそのまま当てはめてよい（角の丸みだけを
      * 短辺で決めるので、ラグビーボール型の歪みにならない）。
+     *
+     * v3.3-beta4: ここに無い形（三角形・五角形・星・ハート…）は **等比の形** と
+     * して、セルの中で一番大きい中央の正方形（[centeredSquare]）に収める。
+     * 以前の「スタジアム（短辺のキャップ＋真ん中を伸ばした長方形）」は廃止した。
      */
     private val FULL_BLEED: Set<String> = setOf(
         SQUIRCLE, ROUND, PILL, SQUARE, ARCH, QUARTER, LEAF, DOME, PIXEL
@@ -448,6 +467,11 @@ object WidgetShapes {
     /** 短辺基準の角丸を持つ長方形のパス（実寸）。 */
     private fun fullBleedPath(id: String, rect: RectF): Path {
         val side = minOf(rect.width(), rect.height())
+        // v3.3-beta4: PIXEL（2段の階段の角）だけは角丸で表せないので専用の道で
+        // 描く。ただの角丸（0.12）にすると「ピクセル」に見えなくなるため。
+        // DOME（下が平ら・上が半円）は、上2つの角の半径を短辺の半分にすれば
+        // そのまま表せる（横長のセルでは「アーチ」・縦長では半円のおわん）。
+        if (id == PIXEL) return pixelRectPath(rect, side)
         val f = cornerFractions(id)
         val radii = floatArrayOf(
             f[0] * side, f[0] * side,
@@ -458,6 +482,39 @@ object WidgetShapes {
         return Path().apply {
             addRoundRect(RectF(rect), radii, Path.Direction.CW)
         }
+    }
+
+    /** 角を2段の階段で落とした四角（PIXEL の枠）。 */
+    private fun pixelRectPath(rect: RectF, side: Float): Path = Path().apply {
+        // 1段目と2段目を 2:1 にして、ピクセルの丸みに見える大きさにする
+        // （短辺の 18% と 9%。以前の 22% / 11% は大きくて、ただのギザギザに見えた）。
+        val a = side * 0.18f
+        val b = side * 0.09f
+        val l = rect.left
+        val t = rect.top
+        val r = rect.right
+        val btm = rect.bottom
+        moveTo(l + a, t)
+        lineTo(r - a, t)
+        lineTo(r - a, t + b)
+        lineTo(r - b, t + b)
+        lineTo(r - b, t + a)
+        lineTo(r, t + a)
+        lineTo(r, btm - a)
+        lineTo(r - b, btm - a)
+        lineTo(r - b, btm - b)
+        lineTo(r - a, btm - b)
+        lineTo(r - a, btm)
+        lineTo(l + a, btm)
+        lineTo(l + a, btm - b)
+        lineTo(l + b, btm - b)
+        lineTo(l + b, btm - a)
+        lineTo(l, btm - a)
+        lineTo(l, t + a)
+        lineTo(l + b, t + a)
+        lineTo(l + b, t + b)
+        lineTo(l + a, t + b)
+        close()
     }
 
     /** 中央の正方形（長辺の中央に置く）。 */
@@ -491,50 +548,37 @@ object WidgetShapes {
      * - 円・星・ハート等の等比の形は、**短辺の正方形** に収めて中央に置く
      *   （横長セルでもラグビーボール型に引き伸ばさない）。
      * - 曲名は、実際の形の内側に収まる帯を探して返す（形からはみ出させない）。
+     *
+     * v3.3-beta4: 横長・縦長のセルでも、等比の形は「スタジアム」（短辺の
+     * キャップ＋真ん中の長方形）にせず、形本来の輪郭のまま中央の正方形に
+     * 収める（[framePath] と同じ当てはめ）。
      */
     fun coverFrame(shape: String, width: Float, height: Float): CoverFrame {
         val full = RectF(0f, 0f, width, height)
         val normalized = normalize(shape)
         val bleed = isFullBleed(normalized)
-        // v3.3-beta3: 横長・縦長のセルでは、円・星などの等比の形も
-        // 「短辺のキャップ＋真ん中を伸ばした枠」（スタジアム）で **セル全体** を
-        // 埋める。以前は中央の正方形に収めていたため、4×1 の全面ジャケットで
-        // 写真が中央だけになり、左右に単色の帯が出ていた。
         val rect = if (bleed) full else centeredSquare(full)
-        val path = if (bleed) fullBleedPath(normalized, rect) else framePath(normalized, full)
-        val filled = bleed || !isSquareish(full)
+        val path = if (bleed) fullBleedPath(normalized, full) else path(normalized, rect)
         return CoverFrame(
             path = path,
-            rect = if (filled) full else rect,
-            square = !filled,
-            titleBand = titleBand(
-                path,
-                if (bleed || !isSquareish(full)) PILL else normalized,
-                if (filled) full else rect,
-                width,
-                height,
-                bleed || !isSquareish(full)
-            )
+            rect = RectF(rect),
+            square = !bleed,
+            titleBand = titleBand(path, normalized, rect, width, height, bleed)
         )
     }
 
-    /** セルの縦横比がほぼ正方形か（0.88〜1.12）。 */
-    private fun isSquareish(rect: RectF): Boolean {
-        val w = rect.width().coerceAtLeast(1f)
-        val h = rect.height().coerceAtLeast(1f)
-        val ratio = w / h
-        return ratio in 0.88f..1.12f
-    }
-
     /**
-     * v3.3-beta3: ウィジェットの「枠」の形（実寸）。
+     * v3.3-beta4: ウィジェットの「枠」の形（実寸）。
      *
      *  - 長方形系（スクワークル・ピル・スクエア等）は、短辺基準の角丸で
      *    セルいっぱい（横長でも角の丸みが伸びない）。
-     *  - 円・星・多角形などの等比の形は、正方形に近いセルではその形のまま。
-     *  - 横長・縦長のセルでは「スタジアム」にする（短辺のキャップを左右／
-     *    上下に置き、真ん中を伸ばす）。形を引き伸ばして楕円にしないための
-     *    もので、円はカプセル、星は星の端を持つ横長の枠になる。
+     *  - 円・星・多角形などの等比の形は、セルの中で **一番大きい中央の正方形**
+     *    （[centeredSquare]）に、形本来の輪郭のまま等比でフィットさせる。
+     *
+     * v3.3-beta4 で「スタジアム」を廃止した。以前は 0.88〜1.12 の正方形から
+     * 少しでも外れるセル（Galaxy の 2×2 は 160×184）でスタジアムになり、
+     * 三角形の途中に四角い帯が出たり、五角形が「家」の形に崩れたりしていた
+     * （2026-12-14 の実機スクショ 1000021853 / 1000021854）。
      *
      * 背景（[WidgetBackground.containerSurface]）、ジャケットぼかしなどの面
      * （[M3Canvas.surfaceBitmap]）、全面ジャケット（[coverFrame]）は、
@@ -543,61 +587,7 @@ object WidgetShapes {
     fun framePath(shape: String, rect: RectF): Path {
         val normalized = normalize(shape)
         if (isFullBleed(normalized)) return fullBleedPath(normalized, rect)
-        if (isSquareish(rect)) return path(normalized, centeredSquare(rect))
-        return stadiumPath(normalized, rect)
-    }
-
-    /** 短辺のキャップ＋真ん中を伸ばした形（横長・縦長のセル用）。 */
-    private fun stadiumPath(id: String, rect: RectF): Path {
-        val horizontal = rect.width() >= rect.height()
-        val side = minOf(rect.width(), rect.height()).coerceAtLeast(1f)
-        val half = side / 2f
-        fun clipped(path: Path, clip: RectF): Path = path.apply {
-            op(Path().apply { addRect(clip, Path.Direction.CW) }, Path.Op.INTERSECT)
-        }
-        val out: Path
-        if (horizontal) {
-            val left = clipped(
-                path(id, RectF(rect.left, rect.top, rect.left + side, rect.bottom)),
-                RectF(rect.left, rect.top, rect.left + half, rect.bottom)
-            )
-            val right = clipped(
-                path(id, RectF(rect.right - side, rect.top, rect.right, rect.bottom)),
-                RectF(rect.right - half, rect.top, rect.right, rect.bottom)
-            )
-            val middle = Path().apply {
-                addRect(
-                    RectF(rect.left + half, rect.top, rect.right - half, rect.bottom),
-                    Path.Direction.CW
-                )
-            }
-            out = Path().apply {
-                set(left)
-                op(middle, Path.Op.UNION)
-                op(right, Path.Op.UNION)
-            }
-        } else {
-            val top = clipped(
-                path(id, RectF(rect.left, rect.top, rect.right, rect.top + side)),
-                RectF(rect.left, rect.top, rect.right, rect.top + half)
-            )
-            val bottom = clipped(
-                path(id, RectF(rect.left, rect.bottom - side, rect.right, rect.bottom)),
-                RectF(rect.left, rect.bottom - half, rect.right, rect.bottom)
-            )
-            val middle = Path().apply {
-                addRect(
-                    RectF(rect.left, rect.top + half, rect.right, rect.bottom - half),
-                    Path.Direction.CW
-                )
-            }
-            out = Path().apply {
-                set(top)
-                op(middle, Path.Op.UNION)
-                op(bottom, Path.Op.UNION)
-            }
-        }
-        return out
+        return path(normalized, centeredSquare(rect))
     }
 
     /**
@@ -605,6 +595,9 @@ object WidgetShapes {
      *
      * 長方形系は下端（角丸の内側）、等比の形は下寄り → 中央の順に試し、
      * 四隅が形の内側に入る最初の帯を使う。どれも入らなければ中央に小さく。
+     *
+     * v3.3-beta4: 等比の形は [centeredSquare] の中だけで探す（横長・縦長の
+     * セルでも、曲名が形の外（透明な部分）に出ない）。
      */
     private fun titleBand(
         path: Path,
@@ -699,6 +692,11 @@ object WidgetShapes {
      *
      * 中央の矩形を徐々に小さくして「形の内側に完全に入る大きさ」を探し、
      * 左右・上下の余白として返す。行き過ぎないよう上限（[maxFraction]）を設ける。
+     *
+     * v3.3-beta4: 形は [centeredSquare] に収まるので、余白もその正方形を
+     * 基準に測る（160×184 の 2×2 でも、形の上下には必ず 12dp の余白が
+     * できる）。以前は「正方形でなければ 0」を返していて、縦長の 2×2 で
+     * 文字が形の外に出ていた。
      */
     fun contentInsetPx(
         shape: String,
@@ -709,9 +707,6 @@ object WidgetShapes {
         val normalized = normalize(shape)
         if (isFullBleed(normalized)) return 0f to 0f
         val full = RectF(0f, 0f, widthPx, heightPx)
-        // v3.3-beta3: 横長・縦長はスタジアムでセルいっぱいまで広がるので、
-        // 中身を内側へ寄せる必要はない（曲名・歌詞を中央寄せにするだけ）。
-        if (!isSquareish(full)) return 0f to 0f
         val square = centeredSquare(full)
         val path = path(normalized, square)
         // 形の内側に完全に入る最大の中央矩形を2分探索で探す。
@@ -723,10 +718,10 @@ object WidgetShapes {
         repeat(8) {
             val mid = (lo + hi) / 2f
             val box = RectF(
-                full.centerX() - widthPx * mid / 2f,
-                full.centerY() - heightPx * mid / 2f,
-                full.centerX() + widthPx * mid / 2f,
-                full.centerY() + heightPx * mid / 2f
+                full.centerX() - square.width() * mid / 2f,
+                full.centerY() - square.height() * mid / 2f,
+                full.centerX() + square.width() * mid / 2f,
+                full.centerY() + square.height() * mid / 2f
             )
             if (inside(path, box, widthPx, heightPx)) {
                 bestScale = mid
@@ -735,8 +730,10 @@ object WidgetShapes {
                 hi = mid
             }
         }
-        val insetX = (widthPx * (1f - bestScale) / 2f).coerceIn(0f, widthPx * maxFraction)
-        val insetY = (heightPx * (1f - bestScale) / 2f).coerceIn(0f, heightPx * maxFraction)
+        val fitW = square.width() * bestScale
+        val fitH = square.height() * bestScale
+        val insetX = ((widthPx - fitW) / 2f).coerceIn(0f, widthPx * maxFraction)
+        val insetY = ((heightPx - fitH) / 2f).coerceIn(0f, heightPx * maxFraction)
         return insetX to insetY
     }
 }

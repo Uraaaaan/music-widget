@@ -59,14 +59,24 @@ class WidgetV33Test {
 
     @Test
     fun everyShapeBuildsANonEmptyPath() {
-        assertEquals(25, WidgetShapes.IDS.size)
+        // v3.3-beta4: 「円」を削除して 24 種類になった。
+        assertEquals(24, WidgetShapes.IDS.size)
         assertEquals(WidgetShapes.IDS.size, WidgetShapes.IDS.toSet().size)
+        // v3.3-beta4: 「円」はカタログには無い（描画の内部値としては残る）。
+        assertFalse(WidgetShapes.IDS.contains(WidgetShapes.CIRCLE))
+        assertEquals(WidgetShapes.SQUIRCLE, WidgetShapes.normalize(WidgetShapes.CIRCLE))
         for (id in WidgetShapes.IDS) {
             val path = WidgetShapes.path(id, android.graphics.RectF(0f, 0f, 100f, 100f))
             val bounds = android.graphics.RectF()
             path.computeBounds(bounds, true)
             assertTrue("$id の形が空", bounds.width() > 40f && bounds.height() > 40f)
         }
+        // 内部固定値の円だけは、丸いい円として描ける。
+        val circle = android.graphics.RectF()
+        WidgetShapes.path(WidgetShapes.CIRCLE, android.graphics.RectF(0f, 0f, 100f, 100f))
+            .computeBounds(circle, true)
+        assertEquals(0f, circle.left, 0.6f)
+        assertEquals(100f, circle.right, 0.6f)
     }
 
     @Test
@@ -472,15 +482,38 @@ class WidgetV33Test {
     @Test
     fun extraAppsFollowTheSupportedStrategiesOnly() {
         WidgetPrefs.setRemoteConfigEnabled(context, true)
-        apply(configJson(version = 2).replace(
-            "\"supportedApps\": []",
-            "\"supportedApps\": [" +
-                "{\"packageName\": \"com.example.one\", \"displayName\": \"One\", \"enabled\": true, \"metadataStrategy\": \"media_session\"}," +
-                "{\"packageName\": \"com.example.two\", \"enabled\": false, \"metadataStrategy\": \"notification_metadata\"}]"
-        ))
+        // v3.3-beta4: `notification_metadata` は未実装なので、含む設定は全体を拒否する。
+        val rejected = apply(
+            configJson(version = 2).replace(
+                "\"supportedApps\": []",
+                "\"supportedApps\": [{\"packageName\": \"com.example.two\", " +
+                    "\"enabled\": true, \"metadataStrategy\": \"notification_metadata\"}]"
+            )
+        )
+        assertFalse(
+            "notification_metadata を含む設定を受け付けている",
+            RemoteConfigStatus.isApplied(rejected.status)
+        )
+        assertEquals(RemoteConfigStatus.INVALID, rejected.status)
+        assertEquals(RemoteConfigStatus.INVALID, RemoteConfigManager.state(context).status)
+        assertEquals(emptySet<String>(), RemoteConfigApplier.extraSupportedPackages(context))
+
+        // media_session だけの設定は通る。
+        val accepted = apply(
+            configJson(version = 3).replace(
+                "\"supportedApps\": []",
+                "\"supportedApps\": [" +
+                    "{\"packageName\": \"com.example.one\", \"displayName\": \"One\", \"enabled\": true, \"metadataStrategy\": \"media_session\"}," +
+                    "{\"packageName\": \"com.example.three\", \"displayName\": \"Three\", \"enabled\": false, \"metadataStrategy\": \"media_session\"}]"
+            )
+        )
+        assertEquals(RemoteConfigStatus.OK, accepted.status)
         val extras = RemoteConfigApplier.extraSupportedPackages(context)
+        // enabled = false のアプリは対応一覧に入らない。
         assertEquals(setOf("com.example.one"), extras)
         assertTrue(WidgetPrefs.enabledPlayers(context).contains("com.example.one"))
+        // 設定画面に出す一覧にも、同じ判定で出る（表示名つき）。
+        assertEquals("One", RemoteConfigApplier.remoteApps(context).single().displayName)
         // 既存の9アプリはそのまま。
         assertTrue(WidgetPrefs.enabledPlayers(context).contains(NowPlaying.APPLE_MUSIC_PACKAGE))
     }
