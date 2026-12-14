@@ -126,11 +126,15 @@ class WidgetV32B10Test {
     @Test
     fun theTransitionCardIsOnlyAnOnOffSwitch() {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
-        val card = src.substringAfter("private fun TransitionCard(")
+        // v3.3-beta5: 独立したカードは廃止。フェードの設定は「表示」カードの
+        // 最後（TransitionControls）にあり、まとめは表示カードの1行目に出す。
+        val card = src.substringAfter("private fun TransitionControls(")
             .substringBefore("private fun LyricsControls(")
         assertTrue("フェードのスイッチが無い", card.contains("setFadeEnabled"))
-        assertTrue("閉じているときのまとめが「フェード」でない", card.contains("R.string.fade_on_short"))
-        assertTrue("閉じているときのまとめが「オフ」でない", card.contains("R.string.fade_off_short"))
+        val title = src.substringAfter("private fun TitleCard(")
+            .substringBefore("private fun TransitionControls(")
+        assertTrue("閉じているときのまとめが「フェード」でない", title.contains("R.string.fade_on_short"))
+        assertTrue("閉じているときのまとめが「フェードなし」でない", title.contains("R.string.fade_off_summary"))
         assertFalse("速さの選択（CompactSegment）が残っている", card.contains("CompactSegment"))
         assertFalse("速さの見出しが残っている", card.contains("fade_speed"))
         assertFalse("秒数の選択肢が残っている", card.contains("0.7秒"))
@@ -224,8 +228,8 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("3.3-beta4", BuildConfig.VERSION_NAME)
-        assertEquals(58, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
+        assertEquals(59, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))

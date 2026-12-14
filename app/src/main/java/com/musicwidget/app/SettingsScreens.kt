@@ -1032,14 +1032,8 @@ private fun LabDetail(state: AppState) {
         badge = SheetBadge.Updates,
         index = 1
     ) { state.open(Route.REMOTE_CONFIG) }
-    // v3.3-beta2: 歌詞の指定（曲ごとに LRCLIB のトラックを固定）。
-    SheetItem(
-        iconRes = R.drawable.ic_book,
-        title = stringRes(R.string.lyrics_pin_title),
-        subtitle = stringRes(R.string.lyrics_pin_subtitle),
-        badge = SheetBadge.Usage,
-        index = 2
-    ) { state.open(Route.LYRICS_PIN) }
+    // v3.3: 「歌詞の指定」は通常機能にし、デザインタブの「表示」カード（歌詞の設定）へ
+    // 移した。ラボには残さない（本人の指定）。
 }
 
 /**

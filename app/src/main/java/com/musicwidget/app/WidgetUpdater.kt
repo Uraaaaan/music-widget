@@ -2318,7 +2318,7 @@ object WidgetUpdater {
         // 変えると「曲名は中央・歌詞は左」と揃わなかった（2026-12-13 の実機
         // スクショ 1000021528）。行ごとの揃えは [applyM3TextAlignment] にまとめ、
         // 形を戻したときも左寄せ・余白 0 に戻す。
-        if (m3) applyM3TextAlignment(context, views, variant, twoRows, container)
+        if (m3) applyM3TextAlignment(context, views, variant, twoRows)
         // v3.1-beta9: アーティスト名を曲名の横に並べるレイアウトでは、長い名前で
         // 曲名を押しつぶさないよう、テキスト列の 45% を上限にする。
         if (metrics.artistInline) {
@@ -2576,10 +2576,9 @@ object WidgetUpdater {
             }
         }
 
-        // v3.3-beta2: 枠（コンテナ）が円・星などの等比の形のときは、中身が枠の
-        // 外へはみ出さないよう、内接する余白を入れる（星型の 2×2 で曲名が
-        // 切り抜きの外に出ていた不具合の修正）。
-        if (m3) applyOrganicFramePadding(context, views, variant, twoRows, container)
+        // v3.3-beta2: 枠（コンテナ）が円・星などの等比の形でも、曲名は通常の位置
+        // （左寄せ・通常のパディング）に固定する（v3.3 で形による中央寄せを廃止）。
+        if (m3) applyM3TextAlignment(context, views, variant, twoRows)
 
         // v3.1.3 移植: 新しい版があるときだけ、右上に赤いドット（直径22dp）。
         // キャンバス系（円形・レコード）は M3Canvas が同じ位置に描く。
@@ -2587,12 +2586,13 @@ object WidgetUpdater {
     }
 
     /**
-     * v3.3-beta3: M3 の曲名・アーティスト名・歌詞の揃えと内接余白を、1か所で決める。
+     * v3.3-beta3: M3 の曲名・アーティスト名・歌詞の揃えと余白を、1か所で決める。
      *
-     * 形（円・星・三角など）を選んだときは、形の内側に入る矩形を計算し、
-     * **曲名・アーティスト名・歌詞をすべて同じだけ内側へ寄せて中央寄せ** にする。
-     * 形を長方形系へ戻したときは、左寄せ・余白（2×2 は XML の 3dp）へ必ず
-     * 戻す（前の形の中央寄せ・余白が残る不具合の修正）。
+     * v3.3: **形が何であろうと、曲名は通常の位置（左寄せ・通常のパディング）** に
+     * 固定した（本人の指定）。beta3〜beta4 は、円・星などの等比の形のときだけ
+     * 形の内側へ寄せて中央寄せにしていた（[WidgetShapes.contentInsetPx]）が、その
+     * 特別扱いをやめた。形を長方形系へ戻したときに古い中央寄せ・余白が残らないよう、
+     * 毎回、左寄せと通常のパディングを **明示して** 入れる。
      *
      * レイアウトに無い id は触らない（1×2 の狭いレイアウトには widget_title_row が
      * 無く、1行には歌詞欄が無い。RemoteViews は存在しない id で apply が失敗する）。
@@ -2601,26 +2601,12 @@ object WidgetUpdater {
         context: Context,
         views: RemoteViews,
         variant: Variant,
-        twoRows: Boolean,
-        container: String
+        twoRows: Boolean
     ) {
-        val shape = M3Style.containerShape(container)
         val squareTwoRows = twoRows && variant.widthDp < 200f
         // 1行と 2×2 は曲名の行（widget_title_row）を持つ。狭い 1×2 は持たない。
         val hasTitleRow = squareTwoRows || (!twoRows && variant.widthDp >= 215f)
-        // 2×2 で等比の形（星・三角…）のときは、形の内側へ寄せて中央寄せ。
-        // 1×X の横長セルは、従来どおりの左寄せ（文字の幅が数行に折り返すのを避ける）。
-        // v3.3-beta4: 等比の形はセルの中で中央の正方形に収まるようになったが、
-        // そのときの余白は [WidgetShapes.contentInsetPx] が正方形を基準に返す。
-        val organic = squareTwoRows && !WidgetShapes.isFullBleed(shape)
-        val density = context.resources.displayMetrics.density
-        val wPx = variant.widthDp * density
-        val hPx = variant.heightDp * density
-        val gravity = if (organic) {
-            android.view.Gravity.CENTER_HORIZONTAL
-        } else {
-            android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-        }
+        val gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
         // 曲名・アーティスト名。
         views.setInt(R.id.widget_title, "setGravity", gravity)
         views.setInt(R.id.widget_artist, "setGravity", gravity)
@@ -2630,35 +2616,16 @@ object WidgetUpdater {
             views.setInt(R.id.widget_lyric_now, "setGravity", gravity)
             views.setInt(R.id.widget_lyric_next, "setGravity", gravity)
         }
-        val (insetX, insetY) = if (organic) {
-            WidgetShapes.contentInsetPx(shape, wPx, hPx, maxFraction = 0.30f)
-        } else {
-            0f to 0f
-        }
         val base = px(context, if (squareTwoRows) M3_SQUARE_PADDING_DP else 0f)
-        val padX = base + insetX.coerceIn(0f, wPx * 0.16f).toInt()
-        val padBottom = insetY.coerceIn(0f, hPx * 0.10f).toInt()
         if (hasTitleRow) {
-            views.setViewPadding(R.id.widget_title_row, padX, 0, padX, padBottom)
+            views.setViewPadding(R.id.widget_title_row, base, 0, base, 0)
         }
         if (twoRows) {
-            // 歌詞ブロックも曲名と同じ幅・位置にそろえる。
-            // 2×2 の歌詞は曲名の行（title_row）の中にあるので、行の余白は
-            // すでに入っている。ここでは「形のぶんの追加余白」だけを足す
-            // （曲名と歌詞の左端を 1px もずらさない）。
-            val extra = if (hasTitleRow) (padX - base) else padX
-            views.setViewPadding(R.id.widget_lyric_block, extra, 0, extra, padBottom)
+            // 歌詞ブロックも、形による追加の余白は入れない（曲名と同じ左端）。
+            // 前の形の中央寄せ・余白が残らないよう、0 を明示する。
+            views.setViewPadding(R.id.widget_lyric_block, 0, 0, 0, 0)
         }
     }
-
-    /** v3.3-beta2 から名前を保った入口（呼び出し側の互換）。 */
-    private fun applyOrganicFramePadding(
-        context: Context,
-        views: RemoteViews,
-        variant: Variant,
-        twoRows: Boolean,
-        container: String
-    ) = applyM3TextAlignment(context, views, variant, twoRows, container)
 
     /** v3.3-beta1: このサイズで「全面ジャケット」のレイアウトを使うか。 */
     internal fun usesFullCoverLayout(context: Context, variant: Variant): Boolean {
@@ -2712,6 +2679,9 @@ object WidgetUpdater {
         val wDp = cell?.first ?: variant.widthDp
         val hDp = cell?.second ?: variant.heightDp
         val showTitle = WidgetPrefs.fullCoverTitle(context)
+        // v3.3: 「枠で切り抜かない（ジャケット全体を表示）」が ON なら、形では
+        // 切り抜かず、ジャケットを欠けずに収める（余白は透過）。
+        val fitAll = WidgetPrefs.fullCoverFitAll(context)
         views.setImageViewBitmap(
             R.id.widget_art,
             WidgetBackground.fullCover(
@@ -2720,7 +2690,8 @@ object WidgetUpdater {
                 heightDp = hDp,
                 shape = artShape,
                 scrim = showTitle,
-                surface = palette.surface
+                surface = palette.surface,
+                fitAll = fitAll
             )
         )
         val title = NowPlaying.title.ifBlank { context.getString(R.string.widget_idle_title) }
@@ -2740,9 +2711,12 @@ object WidgetUpdater {
                 fullCoverTitleSp(hDp)
             )
             views.setInt(R.id.widget_title, "setMaxLines", if (hDp >= 120f) 2 else 1)
-            // v3.3-beta2: 曲名は、選んだ形の内側に収まる帯へ（中央寄せ）。
-            // 円・星などの形でも、文字が切り抜きの外へはみ出さない。
-            val inset = WidgetBackground.fullCoverTitleInsetDp(wDp, hDp, artShape)
+            // v3.3-beta2: 曲名は、選んだ形の内側（枠で切り抜かないときは、実際に
+            // 描いたジャケットの内側）に収まる帯へ。円・星などの形でも、文字が
+            // 切り抜きの外へはみ出さない。
+            val inset = WidgetBackground.fullCoverTitleInsetDp(
+                wDp, hDp, artShape, fitAll = fitAll, artAspect = WidgetBackground.artAspect(art)
+            )
             val density = context.resources.displayMetrics.density
             views.setViewPadding(
                 R.id.widget_title,
@@ -3643,14 +3617,17 @@ object WidgetUpdater {
      *  - Play ストア（未インストールのときだけ）
      *
      * v3.3-beta4: 設定で OFF にしたアプリは開かない（「外部設定で有効化されて
-     * いるアプリのみ起動」）。OFF のときはセッションの画面 → 何もしない、の順。
+     * いるアプリのみ起動」）。
+     *
+     * v3.3-beta5: OFF のときに `sessionActivity` を返していたのをやめた（指示書 1-1）。
+     * ON のアプリの `sessionActivity` は「同じアプリの画面」だが、OFF のアプリでも
+     * セッションが残っていれば開けてしまい、設定を無視してしまう。OFF のときは
+     * ランチャー・IntentSender・sessionActivity・ストアの **どれも使わない**。
      */
     private fun openIntent(context: Context): PendingIntent? {
         val packageName = NowPlaying.packageName
-        val enabled = WidgetPrefs.isPlayerEnabled(context, packageName)
-        if (!enabled) {
-            // ユーザーが OFF にしたアプリは起こさない（ストアにも飛ばさない）。
-            PlayerLaunch.sessionActivity(context, packageName)?.let { return it }
+        if (!WidgetPrefs.isPlayerEnabled(context, packageName)) {
+            // ユーザーが OFF にしたアプリは、どの道でも開かない（何もしない）。
             return null
         }
         return PlayerLaunch.clickIntent(context, packageName)

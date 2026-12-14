@@ -40,6 +40,18 @@ object LastTrack {
         Thread(runnable, "last-track").apply { isDaemon = true }
     }
 
+    /**
+     * v3.3-beta5: 保存と削除の順序を守るための世代番号（指示書 1-3）。
+     *
+     * [clear] のたびに1つ進む。書き込みは「予約したときの世代」を覚えておき、
+     * 実行するときに世代が変わっていたら **何もしない**。これで、完全初期化の
+     * 前に予約された古い書き込みが、あとから `last_art.png` を作り直さない。
+     */
+    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** ジャケット画像の書き込み・削除を直列にするための錠（書き込み中の削除を防ぐ）。 */
+    private val artLock = Any()
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -74,6 +86,8 @@ object LastTrack {
         if (!packageName.isNullOrBlank() && store.getString(KEY_PACKAGE, null) != packageName) {
             store.edit().putString(KEY_PACKAGE, packageName).apply()
         }
+        // v3.3-beta5: この書き込みが有効な世代（[clear] より前の予約か）を控える。
+        val gen = generation.get()
         if (art == null) {
             // v3.2.1（追加レビュー）: 曲が変わったのにジャケ写がまだ届いていない
             // （Apple Music の 1.5 秒のグレース）とき、前の曲の絵をこの曲のものとして
@@ -85,11 +99,7 @@ object LastTrack {
                     // 書き込みと同じ1本のスレッドに並べる（先に予約された
                     // 前の曲の書き込みが、この削除のあとに復活しないように）。
                     writer.execute {
-                        try {
-                            artFile(app).delete()
-                        } catch (t: Throwable) {
-                            // 消せなくても、曲名だけで復元できる。
-                        }
+                        if (generation.get() == gen) synchronized(artLock) { deleteArtFiles(app) }
                     }
                 } catch (t: Throwable) {
                     // 書き込みスレッドが止まっていても、曲名だけは残っている。
@@ -102,7 +112,7 @@ object LastTrack {
         lastArtKey = key
         val bitmap = art
         try {
-            writer.execute { writeArt(app, bitmap) }
+            writer.execute { writeArt(app, bitmap, gen) }
         } catch (e: Exception) {
             // 書き込みスレッドが止まっていても、曲名だけは残っている。
         }
@@ -110,7 +120,15 @@ object LastTrack {
 
     private var lastArtKey: String = ""
 
-    private fun writeArt(context: Context, art: Bitmap) {
+    private fun writeArt(context: Context, art: Bitmap, gen: Long) {
+        synchronized(artLock) {
+            // v3.3-beta5: 予約したあとに [clear] されていたら書かない。
+            if (generation.get() != gen) return
+            writeArtLocked(context, art)
+        }
+    }
+
+    private fun writeArtLocked(context: Context, art: Bitmap) {
         try {
             val width = art.width
             val height = art.height
@@ -165,14 +183,45 @@ object LastTrack {
         return true
     }
 
-    /** リセット用。 */
-    fun clear(context: Context) {
+    /**
+     * リセット用（完全初期化・テスト）。
+     *
+     * v3.3-beta5（指示書 1-3）: 世代番号を進めてから消す。以前は削除だけをその場で
+     * 行っていたため、**先に予約されていた書き込み** が削除のあとに走って
+     * `last_art.png` が復活することがあった。いまは予約時の世代と今の世代が
+     * 違えば書き込みを捨てるので、古いコールバック（[MusicNotificationListener] や
+     * [AppState.fullReset] の前後）からも復活しない。
+     *
+     * @return 設定の削除とファイルの削除が両方できたら true（失敗を成功扱いにしない）
+     */
+    fun clear(context: Context): Boolean {
+        val app = context.applicationContext
         lastArtKey = ""
-        prefs(context).edit().remove(KEY_TITLE).remove(KEY_ARTIST).remove(KEY_PACKAGE).apply()
-        try {
-            artFile(context).delete()
+        // ここより前に予約された書き込みを、すべて無効にする。
+        generation.incrementAndGet()
+        val prefsCleared = try {
+            prefs(app).edit().remove(KEY_TITLE).remove(KEY_ARTIST).remove(KEY_PACKAGE).commit()
         } catch (t: Throwable) {
-            // 消せなくても害はない。
+            false
         }
+        val filesCleared = synchronized(artLock) { deleteArtFiles(app) }
+        return prefsCleared && filesCleared
+    }
+
+    /**
+     * v3.3-beta5: ジャケット画像と、書きかけの一時ファイルを消す。
+     *
+     * @return 2つとも「もう無い」状態になったら true
+     */
+    private fun deleteArtFiles(context: Context): Boolean {
+        var ok = true
+        for (file in listOf(artFile(context), File(context.filesDir, "$ART_FILE.tmp"))) {
+            try {
+                if (file.exists() && !file.delete()) ok = false
+            } catch (t: Throwable) {
+                ok = false
+            }
+        }
+        return ok
     }
 }

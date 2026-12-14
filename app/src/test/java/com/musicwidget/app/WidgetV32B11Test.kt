@@ -325,28 +325,33 @@ class WidgetV32B11Test {
 
     // -------------------------------------------------------- M3 の設定カード --//
 
+    /**
+     * v3.3-beta5: 独立した「アニメーション」カードを廃止し、フェード切り替えを
+     * 「表示」カードの中へ入れた（本人の指定。One UI / M3 共通）。
+     */
     @Test
-    fun material3HasItsOwnAnimationCard() {
+    fun theAnimationSettingLivesInTheDisplayCard() {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
-        // v3.2-bate14: M3 も One UI と同じく、フェード切り替えは独立した
-        // 「アニメーション」カード（曲名・表示の中には入れない）。
-        val m3 = src.substringAfter("v3.2-bate14: M3 も One UI と同じ4枚構成")
+        val m3 = src.substringAfter("v3.2-bate14: M3 も One UI と同じ構成")
             .substringBefore("Spacer(Modifier.height(8.dp))")
         assertTrue("M3 に曲名・表示が無い", m3.contains("TitleCard("))
-        assertTrue("M3 に独立したアニメーションが無い", m3.contains("TransitionCard("))
-        assertFalse("M3 の曲名・表示にフェードが混ざっている", m3.contains("fade = true"))
+        assertFalse("M3 に独立したアニメーションカードが残っている", m3.contains("TransitionCard("))
         val card = src.substringAfter("private fun TitleCard(")
-            .substringBefore("private fun TransitionCard(")
-        assertFalse("曲名カードにフェードのスイッチが残っている", card.contains("setFadeEnabled"))
+            .substringBefore("private fun LyricsControls(")
+        assertTrue("表示カードがアニメーションの設定を呼んでいない", card.contains("TransitionControls(state, look)"))
+        val controls = src.substringAfter("private fun TransitionControls(")
+            .substringBefore("private fun LyricsControls(")
+        assertTrue("フェードのスイッチが無い", controls.contains("setFadeEnabled"))
+        assertTrue("アニメーションの見出しが無い", controls.contains("transition_card_title"))
     }
 
     @Test
-    fun oneUiStillHasItsOwnTransitionCard() {
+    fun oneUiAlsoUsesTheDisplayCardForTheAnimation() {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
         val oneUi = src.substringAfter("if (style == WidgetUpdater.Style.ONE_UI) {")
             .substringBefore("} else {")
-        assertTrue("One UI の切り替えアニメが無くなっている", oneUi.contains("TransitionCard("))
-        assertFalse("One UI の曲名カードにフェードが混ざっている", oneUi.contains("fade = true"))
+        assertFalse("One UI に独立したアニメーションカードが残っている", oneUi.contains("TransitionCard("))
+        assertTrue("One UI の表示カードが無い", oneUi.contains("TitleCard(state"))
     }
 
     @Test

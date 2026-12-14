@@ -86,19 +86,28 @@ class WidgetV33B3Test {
      * 形を変えたとき、曲名・アーティスト名・歌詞の Gravity がすべて同じで
      * あること（beta2 は曲名だけ中央寄せで、歌詞が左に残っていた）。
      */
+    /**
+     * v3.3-beta5: 形が円・星などの等比でも、曲名・アーティスト名・歌詞は
+     * **通常の位置（左寄せ）** に固定する（指示書 2 章。beta3〜beta4 の
+     * 「形の内側へ寄せて中央寄せ」を廃止した）。
+     */
     @Test
-    fun everyTextLineSharesTheSameAlignmentForAnOrganicShape() {
+    fun everyTextLineKeepsTheNormalLeftAlignmentForAnOrganicShape() {
         WidgetPrefs.setShowLyrics(context, true)
         LyricsRepository.save(context, NowPlaying.title, NowPlaying.artist, lrc())
         WidgetPrefs.setM3Container(context, WidgetShapes.STAR5)
         val texts = textViews(WidgetUpdater.Style.M3, 3)
         val gravity = texts.title.gravity
-        assertEquals("曲名だけ中央寄せになっていない", Gravity.CENTER_HORIZONTAL, gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertEquals(
+            "曲名が中央寄せになっている",
+            Gravity.LEFT,
+            gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        )
         assertEquals("アーティスト名が曲名と揃っていない", gravity, texts.artist.gravity)
         assertEquals("歌詞（現在行）が曲名と揃っていない", gravity, texts.lyricNow.gravity)
         assertEquals("歌詞（前の行）が曲名と揃っていない", gravity, texts.lyricPrev.gravity)
         assertEquals("歌詞（次の行）が曲名と揃っていない", gravity, texts.lyricNext.gravity)
-        // 曲名と歌詞の左端も 1px も違わない（形の内側へ同じだけ寄せる）。
+        // 曲名と歌詞の左端も 1px も違わない（同じ通常の余白）。
         assertEquals(leftIn(texts.root, R.id.widget_title), leftIn(texts.root, R.id.widget_lyric_now))
         assertEquals(
             leftIn(texts.root, R.id.widget_artist),

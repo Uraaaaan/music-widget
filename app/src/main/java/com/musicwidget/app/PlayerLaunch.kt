@@ -100,6 +100,12 @@ object PlayerLaunch {
      * 4. Play ストア
      *
      * [allowStore] が false のとき（設定で OFF にしたアプリ）は 4 を返さない。
+     *
+     * v3.3-beta5（指示書 1-2）: 外部設定で追加したアプリは、`<queries>` に無いため
+     * API 30〜32 では `getLaunchIntentForPackage` が null になる。しかし実際には
+     * 端末に入っていることが多いので、そこで Play ストアを開くと「入っているのに
+     * ストアが出る」誤誘導になる。外部追加アプリではストアを一切使わない
+     * （起動できる手段が無ければ null を返し、何もしない）。
      */
     fun clickIntent(
         context: Context,
@@ -117,7 +123,11 @@ object PlayerLaunch {
             activityIntent(context, PlayerOpenActivity.intent(context, pkg))?.let { return it }
         }
         sessionActivity(context, pkg)?.let { return it }
-        return if (allowStore) storeIntent(context, pkg) else null
+        // 外部設定で追加したアプリ（対応一覧にあるが既存9アプリではない）はストアへ逃げない。
+        // どの一覧にも無いパッケージは「未インストール」の可能性があるので、従来どおりストアへ。
+        val external = NowPlaying.isSupported(context, pkg) &&
+            !NowPlaying.SUPPORTED_PACKAGES.contains(pkg)
+        return if (allowStore && !external) storeIntent(context, pkg) else null
     }
 
     /**

@@ -451,6 +451,9 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             append('|').append(WidgetPrefs.m3ArtShape(context)).append(WidgetPrefs.m3ButtonShape(context))
             append('|').append(design).append('|').append(WidgetPrefs.m3BgSource(context))
             append('|').append(WidgetPrefs.fullCoverTitle(context))
+            // v3.3: 「枠で切り抜かない」も再描画の条件に含める。
+            append('|').append(WidgetPrefs.fullCoverFitAll(context))
+            append('|').append(WidgetPrefs.fullCoverTitleAlign(context))
             append('|').append(WidgetPrefs.m3ManualColor(context))
             append('|').append(metrics.artDp).append(metrics.controlsDp).append(metrics.playDp)
             append('|').append(metrics.paddingDp).append(metrics.titleSp)
@@ -604,7 +607,8 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                     widthDp = i.spec.widthDp,
                     heightDp = i.spec.heightDp,
                     shape = i.artShape,
-                    scrim = WidgetPrefs.fullCoverTitle(context)
+                    scrim = WidgetPrefs.fullCoverTitle(context),
+                    fitAll = WidgetPrefs.fullCoverFitAll(context)
                 )
             )
         }
@@ -792,8 +796,12 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                     titleView.maxLines = if (i.spec.heightDp >= 120f) 2 else 1
                     // v3.3-beta3: 本番と同じ「形の内側に収まる余白」と、
                     // 設定した位置（左下 / 中央 / 右下）を入れる。
+                    // v3.3: 枠で切り抜かないときは、実際に描いたジャケットの内側。
+                    val fitAll = WidgetPrefs.fullCoverFitAll(context)
                     val inset = WidgetBackground.fullCoverTitleInsetDp(
-                        i.spec.widthDp, i.spec.heightDp, i.artShape
+                        i.spec.widthDp, i.spec.heightDp, i.artShape,
+                        fitAll = fitAll,
+                        artAspect = WidgetBackground.artAspect(i.art)
                     )
                     val density = resources.displayMetrics.density
                     titleView.setPadding(

@@ -74,13 +74,13 @@ class WidgetV32B9Test {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
         val body = src.substringAfter("private fun DesignTab(")
             .substringBefore("// ------------------------------------------------------------------- 見出し")
-        // v3.2-bate13: One UI: デザイン → 質感 → 表示（歌詞入り）→ アニメーション。
+        // v3.2-bate13: One UI: デザイン → 質感 → 表示（歌詞入り）。
         // 「形」と独立した「歌詞」カードは廃止。
+        // v3.3-beta5: 「アニメーション」カードも廃止（表示カードの中へ）。
         val oneUi = listOf(
             "OneUiDesignCard(state",
             "OneUiGlassCard(state",
-            "TitleCard(state",
-            "TransitionCard(state"
+            "TitleCard(state"
         )
         var last = -1
         for (key in oneUi) {

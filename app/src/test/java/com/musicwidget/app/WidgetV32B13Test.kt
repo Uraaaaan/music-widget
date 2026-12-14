@@ -375,9 +375,9 @@ class WidgetV32B13Test {
             .substringAfter("} else {")
             .substringBefore("Spacer(Modifier.height(8.dp))")
         assertTrue("M3 の表示カードに歌詞が無い", m3.contains("lyrics = true"))
-        // v3.2-bate14: フェード切り替えは独立した「アニメーション」カードへ。
-        assertTrue("M3 に独立したアニメーションが無い", m3.contains("TransitionCard("))
-        assertFalse("M3 の表示カードにフェードが混ざっている", m3.contains("fade = true"))
+        // v3.3-beta5: フェード切り替えは「表示」カードの中（独立カードは廃止）。
+        assertFalse("M3 に独立したアニメーションが残っている", m3.contains("TransitionCard("))
+        assertTrue("表示カードにフェードが入っていない", title.contains("setFadeEnabled"))
     }
 
     @Test

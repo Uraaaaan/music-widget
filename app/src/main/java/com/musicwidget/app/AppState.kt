@@ -498,6 +498,16 @@ class AppState(val activity: MainActivity) {
         scheduleWidgetUpdate()
     }
 
+    /**
+     * v3.3: 全面ジャケットで「枠で切り抜かない（ジャケット全体を表示）」。
+     * ON / OFF を変えたら、ウィジェットの1枚絵をすぐ塗り直す。
+     */
+    fun setFullCoverFitAll(fitAll: Boolean) {
+        WidgetPrefs.setFullCoverFitAll(activity, fitAll)
+        push()
+        scheduleWidgetUpdate()
+    }
+
     /** 外部設定の変更を画面へ知らせるための版番号。 */
     var remoteVersion by mutableIntStateOf(0)
         private set
@@ -1257,6 +1267,8 @@ class Look private constructor(
     val fullCoverTitle: Boolean,
     /** v3.3-beta3: 全面ジャケットの曲名の位置（left / center / right）。 */
     val fullCoverTitleAlign: String,
+    /** v3.3: 全面ジャケットを枠で切り抜かない（ジャケット全体を表示）。 */
+    val fullCoverFitAll: Boolean,
     /** v3.3-beta1: 外部設定のカラープリセット（空 = 標準）。 */
     val remoteColorPreset: String
 ) {
@@ -1292,6 +1304,7 @@ class Look private constructor(
             lyricOffset = WidgetPrefs.lyricOffsetTenths(context),
             fullCoverTitle = WidgetPrefs.fullCoverTitle(context),
             fullCoverTitleAlign = WidgetPrefs.fullCoverTitleAlign(context),
+            fullCoverFitAll = WidgetPrefs.fullCoverFitAll(context),
             remoteColorPreset = WidgetPrefs.remoteColorPreset(context)
         )
     }

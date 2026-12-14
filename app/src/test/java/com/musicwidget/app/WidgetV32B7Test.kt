@@ -51,8 +51,8 @@ class WidgetV32B7Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1
-        assertEquals(58, BuildConfig.VERSION_CODE)
-        assertEquals("3.3-beta4", BuildConfig.VERSION_NAME)
+        assertEquals(59, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
     }
 
     // --------------------------------------------------- One UI の角丸 24dp --//

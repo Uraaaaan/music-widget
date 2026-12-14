@@ -101,6 +101,14 @@ object WidgetPrefs {
     /** v3.3-beta3: 全面ジャケットの曲名の位置（left / center / right。既定 center）。 */
     private const val KEY_FULL_COVER_TITLE_ALIGN = "full_cover_title_align"
 
+    /**
+     * v3.3: 全面ジャケットを「枠で切り抜かない（ジャケット全体を表示）」（既定 OFF）。
+     *
+     * ON のときは、ウィジェットの形・角丸で切り抜かず、元のジャケットを
+     * 真四角のまま fitCenter（欠けずに収める）で描く。
+     */
+    private const val KEY_FULL_COVER_FIT_ALL = "full_cover_fit_all"
+
     const val FULL_COVER_TITLE_LEFT = "left"
     const val FULL_COVER_TITLE_CENTER = "center"
     const val FULL_COVER_TITLE_RIGHT = "right"
@@ -499,6 +507,19 @@ object WidgetPrefs {
         prefs(context).edit().putString(KEY_FULL_COVER_TITLE_ALIGN, safe).apply()
     }
 
+    /**
+     * v3.3: 全面ジャケットで「枠で切り抜かない（ジャケット全体を表示）」（既定 OFF）。
+     *
+     * OFF は従来どおり「ジャケットの形」で切り抜いてセルいっぱい。ON は形で
+     * 切り抜かず、ジャケットを欠けずに収める（余白は透過）。
+     */
+    fun fullCoverFitAll(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FULL_COVER_FIT_ALL, false)
+
+    fun setFullCoverFitAll(context: Context, fitAll: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FULL_COVER_FIT_ALL, fitAll).apply()
+    }
+
     // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
 
     /** 外部設定（GitHub の署名済み JSON）を使うか。既定 OFF。 */
@@ -797,6 +818,7 @@ object WidgetPrefs {
             // v3.3-beta1: 全面ジャケットの曲名表示・ベータ版チャネル・外部設定。
             .putBoolean(KEY_FULL_COVER_TITLE, false)
             .putString(KEY_FULL_COVER_TITLE_ALIGN, FULL_COVER_TITLE_CENTER)
+            .putBoolean(KEY_FULL_COVER_FIT_ALL, false)
             .putBoolean(KEY_BETA_CHANNEL, false)
             .putBoolean(KEY_REMOTE_ENABLED, false)
             .putInt(KEY_REMOTE_VERSION, 0)

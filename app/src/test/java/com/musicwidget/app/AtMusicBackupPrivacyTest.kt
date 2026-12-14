@@ -178,16 +178,15 @@ class AtMusicBackupPrivacyTest {
     fun thePrivacyPolicyHasTheNewSectionAndDate() {
         val privacy = context.getString(R.string.privacy_body)
         assertTrue(privacy.contains("1-7. at Musicの手動引き継ぎ"))
-        assertTrue(privacy.contains("3. 情報の共有について（追記）"))
-        assertTrue(privacy.contains("4. 情報の保存と管理について（追記）"))
-        assertTrue(privacy.contains("5. 情報の削除について（追記）"))
+        // v3.3-beta5: 「（追記）」の重複見出しは、既存の3・4・5章へ統合した。
+        assertFalse(privacy.contains("（追記）"))
         assertTrue(
             privacy.contains(
                 "共有する再生履歴は、利用者が設定したパスワードを用いてAES-256-GCMで暗号化されます。"
             )
         )
         assertTrue(privacy.contains("パスワードを忘れた場合、開発者側でも復元できません。"))
-        assertEquals("最終更新日：2026年12月13日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月14日", context.getString(R.string.privacy_updated))
     }
 
     @Test
@@ -297,8 +296,8 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta1: 更新のお知らせは現在の版の内容。
-        assertEquals("3.3-beta4", BuildConfig.VERSION_NAME)
-        assertEquals(58, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
+        assertEquals(59, BuildConfig.VERSION_CODE)
         val changes = context.getString(R.string.update_33_changes)
         assertTrue(changes.contains("全面ジャケット"))
         assertTrue(changes.contains("ベータ版への切替機能"))

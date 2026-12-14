@@ -126,8 +126,9 @@ private fun DesignTab(state: AppState) {
         ) { style ->
             if (style == WidgetUpdater.Style.ONE_UI) {
                 Column {
-                    // v3.2-bate13: デザイン → 質感 → 表示（歌詞入り）→ アニメーション。
+                    // v3.2-bate13: デザイン → 質感 → 表示（歌詞入り）。
                     // One UI の「形」と、独立した「歌詞」カードは廃止した。
+                    // v3.3: 「アニメーション」カードも廃止し、「表示」の中へ。
                     OneUiDesignCard(state, look, expanded = "design" in expanded) {
                         toggle("design")
                     }
@@ -139,9 +140,6 @@ private fun DesignTab(state: AppState) {
                     }
                     TitleCard(state, look, expanded = "text" in expanded, lyrics = true) {
                         toggle("text")
-                    }
-                    TransitionCard(state, look, expanded = "transition" in expanded) {
-                        toggle("transition")
                     }
                 }
             } else {
@@ -157,10 +155,10 @@ private fun DesignTab(state: AppState) {
                     state.sizeIndex >= 3
                 )
                 Column {
-                    // v3.2-bate14: M3 も One UI と同じ4枚構成
-                    //  デザイン → 形 → 表示（歌詞入り）→ アニメーション
-                    // フェード切り替えは「表示」から出して、独立したカードに戻した
-                    // （One UI と同じ並び・同じ名前。本人の実機フィードバック）。
+                    // v3.2-bate14: M3 も One UI と同じ構成
+                    //  デザイン → 形 → 表示（歌詞入り）
+                    // v3.3: フェード切り替えは「表示」カードの中で設定する
+                    // （「アニメーション」カードは廃止。本人の指定）。
                     M3DesignCard(state, look, design, expanded = "m3design" in expanded) {
                         toggle("m3design")
                     }
@@ -172,9 +170,6 @@ private fun DesignTab(state: AppState) {
                         lyrics = true,
                         onToggle = { toggle("text") }
                     )
-                    TransitionCard(state, look, expanded = "m3transition" in expanded) {
-                        toggle("m3transition")
-                    }
                 }
             }
         }
@@ -720,9 +715,13 @@ private fun TitleCard(
             else -> R.string.text_ink_auto
         }
     )
+    // v3.3: 「アニメーション」カードを廃止し、フェード切り替えをこの「表示」カードへ
+    // 入れた（One UI / M3 共通。閉じているときのまとめにも出す）。
+    val fadeOn = look.transition == WidgetPrefs.TRANSITION_FADE
+    val fade = stringRes(if (fadeOn) R.string.fade_on_short else R.string.fade_off_summary)
     ExpandableCard(
         title = stringRes(R.string.text_card_title),
-        summary = "$lines ・ $artist ・ $progress ・ $ink",
+        summary = "$lines ・ $artist ・ $progress ・ $ink ・ $fade",
         expanded = expanded,
         onToggle = onToggle,
         modifier = Modifier.padding(top = 10.dp)
@@ -775,34 +774,32 @@ private fun TitleCard(
         // カードへ戻した（この「表示」カードの中には置かない）。
         // v3.2-bate13: 独立した「歌詞」カードを廃止し、この「表示」の中へ移動。
         if (lyrics) LyricsControls(state, look)
+        // v3.3: 「アニメーション」カードは廃止した（本人の指定）。フェード切り替えは
+        // この「表示」カードの最後に、見出し付きで置く。
+        TransitionControls(state, look)
     }
 }
 
 /**
- * v3.2-bate10: 切り替えアニメのカード。
+ * v3.2-bate10: 切り替えアニメの設定。
  *
- * 「0.4秒 / 0.7秒 / 1.0秒」の速さの選択は廃止し、**フェードの ON / OFF だけ**に
- * した（ON は bate7 相当の 0.7 秒で固定）。設定項目を1つに絞って、
- * 閉じているときのまとめも「フェード」か「オフ」の一言で読めるようにする。
+ * v3.3: 独立したカードではなく、この中身（[TransitionControls] 相当）を
+ * 「表示」カードの最後に置く。ここではカードを使わず、見出しとスイッチだけを返す。
  */
 @Composable
-private fun TransitionCard(state: AppState, look: Look, expanded: Boolean, onToggle: () -> Unit) {
+private fun TransitionControls(state: AppState, look: Look) {
     val fadeOn = look.transition == WidgetPrefs.TRANSITION_FADE
-    val summary = if (fadeOn) stringRes(R.string.fade_on_short)
-    else stringRes(R.string.fade_off_short)
-    ExpandableCard(
-        title = stringRes(R.string.transition_card_title),
-        summary = summary,
-        expanded = expanded,
-        onToggle = onToggle,
-        modifier = Modifier.padding(top = 10.dp)
-    ) {
-        SwitchRow(
-            label = stringRes(R.string.fade_label),
-            checked = fadeOn,
-            onCheckedChange = { state.setFadeEnabled(it) }
-        )
-    }
+    Text(
+        stringRes(R.string.transition_card_title),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp)
+    )
+    SwitchRow(
+        label = stringRes(R.string.fade_label),
+        checked = fadeOn,
+        onCheckedChange = { state.setFadeEnabled(it) }
+    )
 }
 
 /**
@@ -841,6 +838,49 @@ private fun LyricsControls(state: AppState, look: Look) {
         ) {
             Text(stringRes(R.string.lyrics_reload))
         }
+    }
+    // v3.3: ラボにあった「歌詞の指定」を、この「表示」カードの歌詞の設定へ移した。
+    // 登録画面は行をタップして開く（カードをごちゃつかせないため）。
+    LyricsPinRow(state)
+}
+
+/**
+ * v3.3: 「歌詞の指定（〇件）」の行。タップで登録画面（[Route.LYRICS_PIN]）を開く。
+ *
+ * 件数は画面へ戻ってきたときに数え直す（[AppState.route] と [AppState.revision] が
+ * 変わったときだけ JSON を読み直す。スクロールのたびには読まない）。
+ */
+@Composable
+private fun LyricsPinRow(state: AppState) {
+    val context = LocalContext.current
+    val pins = remember(state.route, state.revision) { LyricsPin.all(context) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { state.open(Route.LYRICS_PIN) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringRes(R.string.lyrics_pin_row_label, pins.size),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                stringRes(R.string.lyrics_pin_subtitle),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = -90f }
+        )
     }
 }
 
@@ -1115,28 +1155,33 @@ internal fun M3DesignCard(
                 hint = stringRes(R.string.full_cover_title_hint)
             )
             // v3.3-beta3: 曲名の位置（左下 / 中央 / 右下）。曲名を出すときだけ。
+            // v3.3: 縦並びの [SegmentGroup] から、「文字色（自動 / 白 / 黒）」と
+            // 同じ横並び3択の [CompactSegment] に変えた（本人の指定。スクショ
+            // 1000021874 と同じ見た目）。
             if (look.fullCoverTitle) {
                 Spacer(Modifier.height(8.dp))
                 M3SectionLabel(stringRes(R.string.full_cover_title_align_label))
-                SegmentGroup(
+                CompactSegment(
                     options = listOf(
-                        SegmentOption(
-                            WidgetPrefs.FULL_COVER_TITLE_LEFT,
-                            stringRes(R.string.full_cover_title_align_left)
-                        ),
-                        SegmentOption(
-                            WidgetPrefs.FULL_COVER_TITLE_CENTER,
-                            stringRes(R.string.full_cover_title_align_center)
-                        ),
-                        SegmentOption(
-                            WidgetPrefs.FULL_COVER_TITLE_RIGHT,
+                        WidgetPrefs.FULL_COVER_TITLE_LEFT to
+                            stringRes(R.string.full_cover_title_align_left),
+                        WidgetPrefs.FULL_COVER_TITLE_CENTER to
+                            stringRes(R.string.full_cover_title_align_center),
+                        WidgetPrefs.FULL_COVER_TITLE_RIGHT to
                             stringRes(R.string.full_cover_title_align_right)
-                        )
                     ),
                     selected = look.fullCoverTitleAlign,
                     onSelect = { state.setFullCoverTitleAlign(it) }
                 )
             }
+            // v3.3: 枠で切り抜かず、ジャケット全体を表示する（既定 OFF）。
+            Spacer(Modifier.height(10.dp))
+            SwitchRow(
+                label = stringRes(R.string.full_cover_fit_all_label),
+                checked = look.fullCoverFitAll,
+                onCheckedChange = { state.setFullCoverFitAll(it) },
+                hint = stringRes(R.string.full_cover_fit_all_hint)
+            )
         }
         Spacer(Modifier.height(12.dp))
         M3SectionLabel(stringRes(R.string.m3_color_label))

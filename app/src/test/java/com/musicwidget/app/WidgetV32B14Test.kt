@@ -381,14 +381,15 @@ class WidgetV32B14Test {
 
     // --------------------------- 8. M3 のアニメーションカード・歌詞は現在行だけ --//
 
+    /** v3.3-beta5: 独立した「アニメーション」カードは廃止し、「表示」の中へ入れた。 */
     @Test
-    fun material3HasAnIndependentAnimationCard() {
+    fun material3PutsTheAnimationInsideTheDisplayCard() {
         val src = source("MainScreen.kt")
-        assertTrue("M3 のアニメーションカードが無い", src.contains("\"m3transition\""))
-        val m3 = src.substringAfter("v3.2-bate14: M3 も One UI と同じ4枚構成")
+        assertFalse("M3 のアニメーションカードが残っている", src.contains("\"m3transition\""))
+        val m3 = src.substringAfter("v3.2-bate14: M3 も One UI と同じ構成")
             .substringBefore("Spacer(Modifier.height(8.dp))")
-        assertTrue(m3.contains("TransitionCard("))
-        assertFalse("M3 の表示カードにフェードが残っている", m3.contains("fade = true"))
+        assertTrue(m3.contains("TitleCard("))
+        assertFalse("M3 に独立したアニメーションカードが残っている", m3.contains("TransitionCard("))
     }
 
     @Test

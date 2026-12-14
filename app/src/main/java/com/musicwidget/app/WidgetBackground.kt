@@ -921,6 +921,12 @@ object WidgetBackground {
      * 白文字の曲名が明るい写真の上でも読めるようにする。
      *
      * 写真が無いときは [surface] のベタ面を同じ形で描く（設定が消えない）。
+     *
+     * v3.3: [fitAll] が true のとき（「枠で切り抜かない（ジャケット全体を表示）」）は、
+     * 形による切り抜き（clipPath・角丸）を一切行わず、**元のジャケットを真四角のまま**
+     * [fitRect] に fitCenter（欠けずに収める）で描く。横長・縦長のセルでは上下・左右に
+     * 透過の余白ができるが、ジャケット画像は欠けない（従来の CENTER_CROP は逆に
+     * はみ出した部分を切り落としていた）。
      */
     fun fullCover(
         art: Bitmap?,
@@ -928,35 +934,50 @@ object WidgetBackground {
         heightDp: Float,
         shape: String,
         scrim: Boolean,
-        surface: Int = 0xFF202124.toInt()
+        surface: Int = 0xFF202124.toInt(),
+        fitAll: Boolean = false
     ): Bitmap {
         val width = (widthDp * 3f).toInt().coerceIn(240, 1400)
         val perDp = width / widthDp.coerceAtLeast(1f)
         val height = (heightDp * perDp).toInt().coerceAtLeast(120)
         val normalized = WidgetShapes.normalize(shape)
+        val aspect = artAspect(art)
         val key = "fc|${art?.let { fingerprint(it) } ?: "none"}|$widthDp|$heightDp|" +
-            "$normalized|$scrim|$surface"
+            "$normalized|$scrim|$surface|$fitAll|$aspect"
         cacheGet(key)?.let { return it }
 
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
+        // v3.3: 枠で切り抜かないときは、形のパスを作らず、ジャケットを
+        // fitCenter で収める矩形（[fitRect]）だけを決める。
+        val fit = if (fitAll) fitRect(w, h, aspect) else null
         // v3.3-beta2: 形は短辺基準で当てはめる（長方形系は全面、等比の形は
         // 中央の正方形）。以前は形のパスをセルの幅・高さへ引き伸ばしていたため、
         // 横長セルで円が横長の楕円（ラグビーボール型）になっていた。
-        val frame = WidgetShapes.coverFrame(normalized, w, h)
-        canvas.clipPath(frame.path)
+        val frame = if (fit == null) WidgetShapes.coverFrame(normalized, w, h) else null
+        if (frame != null) canvas.clipPath(frame.path)
 
         if (art != null) {
-            drawCover(canvas, art, w, h, smooth = true)
+            if (fit != null) {
+                // fitCenter: 元の絵をそのまま（角まで真四角に）欠けずに描く。
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(art, null, fit, paint)
+            } else {
+                drawCover(canvas, art, w, h, smooth = true)
+            }
         } else {
-            canvas.drawColor(surface)
+            if (fit != null) {
+                canvas.drawRect(fit, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surface })
+            } else {
+                canvas.drawColor(surface)
+            }
         }
 
         if (scrim) {
-            // 幕は曲名の帯の後ろに敷く（形の内側に収まる位置）。
-            val band = frame.titleBand
+            // 幕は曲名の帯の後ろに敷く（形の内側＝またはジャケットの実描画領域に収まる位置）。
+            val band = frame?.titleBand ?: fit?.let { titleBandOf(it) } ?: RectF(0f, 0f, w, h)
             val top = (band.top - band.height() * 0.15f).coerceAtLeast(0f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
@@ -966,7 +987,7 @@ object WidgetBackground {
                 )
             }
             // 下端まで敷く（最後の数 px だけ幕が切れて明るく見えるのを防ぐ）。
-            canvas.drawRect(0f, top, w, h, paint)
+            canvas.drawRect(band.left, top, band.right, band.bottom, paint)
         }
 
         cachePut(key, output)
@@ -974,18 +995,75 @@ object WidgetBackground {
     }
 
     /**
+     * v3.3: ジャケットを「欠けずに収める」矩形（fitCenter）。
+     *
+     * 縦横比 [aspect]（幅 / 高さ）の絵を、セル [width]×[height] の中央に、
+     * はみ出さず・切り落とさず置いたときの矩形を返す。ジャケットが無い／
+     * 壊れた値のときは正方形（1.0）とみなす。
+     */
+    internal fun fitRect(width: Float, height: Float, aspect: Float): RectF {
+        val w = width.coerceAtLeast(1f)
+        val h = height.coerceAtLeast(1f)
+        val a = if (aspect.isFinite() && aspect > 0f) aspect else 1f
+        val destW: Float
+        val destH: Float
+        if (w / h > a) {
+            // セルのほうが横長 → 高さいっぱい、左右に余白。
+            destH = h
+            destW = h * a
+        } else {
+            // セルのほうが縦長 → 幅いっぱい、上下に余白。
+            destW = w
+            destH = w / a
+        }
+        val left = (w - destW) / 2f
+        val top = (h - destH) / 2f
+        return RectF(left, top, left + destW, top + destH)
+    }
+
+    /** v3.3: ジャケットの縦横比（幅 / 高さ）。無いときは正方形。 */
+    internal fun artAspect(art: Bitmap?): Float {
+        val aw = art?.width ?: return 1f
+        val ah = art?.height ?: return 1f
+        return if (aw > 0 && ah > 0) aw.toFloat() / ah.toFloat() else 1f
+    }
+
+    /** v3.3: fitCenter で描いたジャケットの、下 30% の帯（幕と曲名の位置）。 */
+    private fun titleBandOf(fit: RectF): RectF {
+        val side = minOf(fit.width(), fit.height())
+        val bandH = side * 0.30f
+        return RectF(fit.left, fit.bottom - bandH, fit.right, fit.bottom)
+    }
+
+    /**
      * v3.3-beta2: 全面ジャケットの曲名を置く余白（dp）。
      *
      * 形の内側に収まる帯（[WidgetShapes.coverFrame] の `titleBand`）から、
      * TextView に付ける左右・下の余白を求める。曲名は中央寄せで置く。
+     *
+     * v3.3: [fitAll]（枠で切り抜かない）のときは、形の帯ではなく **実際に
+     * 描いたジャケットの矩形**（[fitRect]）の内側に置く。横長・縦長のセルでは
+     * 左右・上下に透過の余白があるので、その分を余白として戻す。
      */
     fun fullCoverTitleInsetDp(
         widthDp: Float,
         heightDp: Float,
-        shape: String
+        shape: String,
+        fitAll: Boolean = false,
+        artAspect: Float = 1f
     ): FullCoverTitleInset {
         val w = widthDp.coerceAtLeast(1f)
         val h = heightDp.coerceAtLeast(1f)
+        if (fitAll) {
+            val fit = fitRect(w, h, artAspect)
+            // ジャケットの短辺の 4% を内側へ（ジャケットの縁に文字を付けない）。
+            val pad = minOf(fit.width(), fit.height()) * 0.04f
+            return FullCoverTitleInset(
+                left = (fit.left + pad).coerceIn(0f, w / 2f),
+                right = (w - fit.right + pad).coerceIn(0f, w / 2f),
+                bottom = (h - fit.bottom).coerceIn(0f, h)
+            )
+        }
         val frame = WidgetShapes.coverFrame(shape, w, h)
         val band = frame.titleBand
         // 帯の端ちょうどで折り返すと1文字ぶん足りず「…」だけになることがあるので、

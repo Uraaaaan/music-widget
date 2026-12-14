@@ -306,7 +306,7 @@ class WidgetV32Test {
 
     @Test
     fun thePrivacyPolicyIsTheNewOne() {
-        assertEquals("最終更新日：2026年12月13日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月14日", context.getString(R.string.privacy_updated))
         assertEquals("プライバシーポリシー", context.getString(R.string.privacy_title))
         assertEquals("扱うデータ・保存先・外部送信", context.getString(R.string.privacy_subtitle))
         val body = context.getString(R.string.privacy_body)
@@ -346,8 +346,8 @@ class WidgetV32Test {
     fun theReadmeFollowsTheNewPolicy() {
         val readme = File("../README.md").readText()
         // v3.3-beta1 の版番号と、強制アップデートを使わない方針。
-        assertTrue(readme.contains("versionCode = 58"))
-        assertTrue(readme.contains("3.3-beta4"))
+        assertTrue(readme.contains("versionCode = 59"))
+        assertTrue(readme.contains("3.3-beta5"))
         // 30日の自動削除は「次回の起動時」と正確に書く。
         assertTrue(
             readme.contains("保存から30日を経過した後、次回のアプリ起動時に自動削除されます")
@@ -611,8 +611,8 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(58, BuildConfig.VERSION_CODE)
-        assertEquals("3.3-beta4", BuildConfig.VERSION_NAME)
+        assertEquals(59, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
         assertEquals(
             "MusicWidget/" + BuildConfig.VERSION_NAME + " (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()
