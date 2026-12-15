@@ -222,6 +222,36 @@ class WidgetV33B6RenderTest {
         activity.finish()
     }
 
+    /**
+     * 全面ジャケットの設定カード（曲名・位置・全体表示・「少し小さくする」）。
+     */
+    @Test
+    fun theFullCoverSettingsCardWithTheShrinkSwitch() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        setUpPlaying(activity)
+        WidgetPrefs.setM3Design(activity, M3Design.FULL_COVER)
+        WidgetPrefs.setFullCoverTitle(activity, true)
+        WidgetPrefs.setShowArtist(activity, true)
+        WidgetPrefs.setFullCoverShrink(activity, false)
+        val state = AppState(activity)
+        state.selectTab(MainTab.DESIGN)
+        state.chooseStyle(WidgetUpdater.Style.M3)
+        state.setSize(3)
+        state.expandedCards = setOf("m3design")
+        renderScreen(activity, state, "ui-fullcover-shrink-off.png", 1.9f)
+        WidgetPrefs.setFullCoverShrink(activity, true)
+        renderScreen(
+            activity,
+            AppState(activity).also {
+                it.selectTab(MainTab.DESIGN); it.chooseStyle(WidgetUpdater.Style.M3)
+                it.setSize(3); it.expandedCards = setOf("m3design")
+            },
+            "ui-fullcover-shrink-on.png",
+            1.9f
+        )
+        activity.finish()
+    }
+
     // ------------------------------------------------------ 全面ジャケット --//
 
     /** 2行の曲名＋アーティスト名と、幕の高さ。 */
