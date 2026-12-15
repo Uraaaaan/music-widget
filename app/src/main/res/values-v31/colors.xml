@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ (Material You): the Material 3 widget follows the wallpaper
-     palette chosen in the system settings. -->
 <resources>
-    <color name="m3_surface">@android:color/system_surface_container_light</color>
-    <color name="m3_on_surface">@android:color/system_on_surface_light</color>
-    <color name="m3_on_surface_variant">@android:color/system_on_surface_variant_light</color>
-    <color name="m3_accent">@android:color/system_primary_container_light</color>
-    <color name="m3_on_accent">@android:color/system_on_primary_container_light</color>
+    <!-- Android 12-13 fallback. Android 14+ uses the system palette in values-v34. -->
+    <color name="m3_surface">#FFFBFE</color>
+    <color name="m3_on_surface">#1C1B1F</color>
+    <color name="m3_on_surface_variant">#49454F</color>
+    <color name="m3_accent">#EADDFF</color>
+    <color name="m3_on_accent">#21005D</color>
 </resources>

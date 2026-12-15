@@ -1,5 +1,6 @@
 package com.musicwidget.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -750,6 +751,10 @@ fun SettingsTab(state: AppState) {
         ) { state.open(Route.MISC) }
 
         if (confirmInquiry) {
+            // v3.3-beta7: ダイアログを出したまま戻るジェスチャーをすると、シートごと
+            // 閉じてホーム画面に戻ってしまっていた。ダイアログを出している間は、
+            // 戻るをここで受けてダイアログだけを閉じる。
+            BackHandler { confirmInquiry = false }
             AlertDialog(
                 onDismissRequest = { confirmInquiry = false },
                 title = { Text(stringRes(R.string.inquiry_title)) },

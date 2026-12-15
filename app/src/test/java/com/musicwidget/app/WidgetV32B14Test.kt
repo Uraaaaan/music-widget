@@ -318,17 +318,21 @@ class WidgetV32B14Test {
         val reset = src.substringAfter("fun fullReset()")
             .substringBefore("private fun ")
         for (expected in listOf(
+            "val trackClear = NowPlaying.resetAndClearLastTrack(activity)",
             "WidgetPrefs.reset(activity)",
             "AppTheme.reset(activity)",
             "MusicNowRepository.clear(activity)",
             "LyricsRepository.clearCache(activity)",
-            "LastTrack.clear(activity)",
             "ShareCard.clear(activity)",
-            "CrashStore.delete(activity)",
-            "NowPlaying.reset()"
+            "CrashStore.delete(activity)"
         )) {
             assertTrue("完全初期化に $expected が無い", reset.contains(expected))
         }
+        // NowPlayingのメモリ初期化とLastTrack削除は同じロック内で行う。
+        val nowPlaying = source("NowPlaying.kt")
+        val resetAndClear = nowPlaying.substringAfter("fun resetAndClearLastTrack(context: Context)")
+            .substringBefore("private fun resetLocked()")
+        assertTrue("完全初期化に世代付きLastTrack削除がない", resetAndClear.contains("LastTrack.clear(context)"))
         // OS 側のものは消さない（コメントで明記）。
         assertTrue(src.contains("通知へのアクセス権限"))
         assertTrue(src.contains("ウィジェットの配置"))
@@ -472,9 +476,12 @@ class WidgetV32B14Test {
         assertTrue("画面 ON で再生位置を合わせていない", screen.contains("NowPlaying.syncPosition("))
         assertTrue("画面 ON で歌詞を取り直していない", screen.contains("LyricsRepository.ensure("))
         assertTrue("画面 ON でティッカーを戻していない", screen.contains("syncProgressTicker()"))
-        val read = src.substringAfter("private fun readNow()")
+        val read = src.substringAfter("private fun readNow(expectedEpoch: Long)")
             .substringBefore("override fun onConfigurationChanged(")
-        assertTrue("再接続で再生位置を合わせていない", read.contains("NowPlaying.syncPosition(current.playbackState)"))
+        assertTrue(
+            "再接続で世代を確認して再生位置を合わせていない",
+            read.contains("NowPlaying.syncPosition(current.playbackState, expectedEpoch)")
+        )
     }
 
     @Test

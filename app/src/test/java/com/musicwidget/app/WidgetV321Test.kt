@@ -149,7 +149,8 @@ class WidgetV321Test {
         assertFalse("間奏の設定を保存している", lab.contains("state.setInterludeDetection"))
         assertTrue("ベータ版のカードが無い", lab.contains("ToggleSheetItem("))
         assertTrue("ベータ版の設定を保存していない", lab.contains("state.setBetaChannel"))
-        assertTrue("外部設定の行が無い", lab.contains("Route.REMOTE_CONFIG"))
+        // v3.3-beta7: 外部設定は標準機能になったので、ラボから専用画面への導線は無い。
+        assertFalse("外部設定の行が残っている", lab.contains("Route.REMOTE_CONFIG"))
         // 設定 > その他 > ラボ の行き先が用意されている。
         assertTrue(source("AppState.kt").contains("LAB(2)"))
     }

@@ -14,6 +14,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -288,16 +290,21 @@ class WidgetV33RenderTest {
         activity.finish()
     }
 
+    /**
+     * v3.3-beta7: 外部設定は標準機能になった（専用画面・ON/OFF は廃止）。
+     *
+     * 以前は `Route.REMOTE_CONFIG` の画面を描いて確かめていたが、その画面ごと
+     * 無くなったので、配信ファイルを当てたときに **画面を開かなくても**
+     * 設定が有効になることを確かめる。
+     */
     @Test
-    fun theRemoteSettingsScreenShowsOffThenTheShippedConfig() {
+    fun theShippedRemoteConfigIsActiveWithoutASettingsScreen() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         WidgetPrefs.reset(activity)
         RemoteConfigManager.clear(activity)
-        val state = AppState(activity)
-        renderSettings(activity, state, Route.REMOTE_CONFIG, "settings-remote-off.png", 1.25f)
+        // 標準機能なので、以前の「利用する」の保存値が無くても有効。
+        assertTrue(RemoteConfigManager.isEnabled(activity))
 
-        // リポジトリの配信ファイル（本番鍵で署名済み）を実際に適用して、
-        // プリセットが出る状態も描く。
         val configDir = listOf(File("remote-config"), File("../remote-config"))
             .firstOrNull { File(it, "config.json").exists() }
         if (configDir != null) {
@@ -305,7 +312,6 @@ class WidgetV33RenderTest {
                 RemoteConfigSignatureVerifier.PRODUCTION_PUBLIC_KEYS.mapNotNull {
                     RemoteConfigSignatureVerifier.parseKey(it)
                 }
-            WidgetPrefs.setRemoteConfigEnabled(activity, true)
             RemoteConfigManager.updateNow(
                 activity,
                 object : RemoteConfigRepository.Fetcher {
@@ -321,8 +327,7 @@ class WidgetV33RenderTest {
                 }
             )
             RemoteConfigManager.verificationKeys = null
-            val applied = AppState(activity)
-            renderSettings(activity, applied, Route.REMOTE_CONFIG, "settings-remote-on.png", 1.6f)
+            assertNotNull("配信した設定が有効になっていない", RemoteConfigManager.active(activity))
         }
         activity.finish()
     }

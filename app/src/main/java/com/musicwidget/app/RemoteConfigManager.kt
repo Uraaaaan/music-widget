@@ -117,19 +117,51 @@ object RemoteConfigManager {
 
     data class UpdateOutcome(val status: String, val state: RemoteConfigState)
 
-    fun isEnabled(context: Context): Boolean = WidgetPrefs.remoteConfigEnabled(context)
+    /**
+     * v3.3-beta7: 自動取得の間隔（6時間）。
+     *
+     * アプリの起動時（バージョン確認と同時）と、開いている間の定期確認で使う。
+     * 何度も起動しても通信が増えないよう、前回の試行からこの時間が経つまで
+     * 取りに行かない。
+     */
+    const val AUTO_CHECK_INTERVAL_MS: Long = 6L * 60L * 60L * 1000L
 
-    fun setEnabled(context: Context, enabled: Boolean) {
-        WidgetPrefs.setRemoteConfigEnabled(context, enabled)
-        if (!enabled) {
-            // OFF: 以降は参照しない（標準設定に戻す）。ファイルは消さず、
-            // 次に ON にしたときオフラインでも同じ設定を使えるようにする。
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.DISABLED)
-            cached = null
-            cachedStamp = ""
-            RemoteWidgetEngine.clearCache()
-            M3Canvas.clearSurfaceCache()
+    /**
+     * v3.3-beta7: 外部設定は「標準機能」になった。
+     *
+     * 以前は専用画面の「外部設定を利用する」（初期 OFF）で切り替えていたが、
+     * その画面・スイッチを廃止した。以前の保存値が OFF（未設定を含む）でも、
+     * 取得した設定（署名・期限・内容を検証したもの）を使う。
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun isEnabled(context: Context): Boolean = true
+
+    /**
+     * v3.3-beta7: 裏の自動取得。前回の試行から [AUTO_CHECK_INTERVAL_MS] 以内なら
+     * 何もしない（通信の回数を増やさない）。
+     *
+     * 見つかった設定が前回と同じ（configVersion も内容も同じ）でも、保存と検証は
+     * 行う（`OK` を返す）。失敗しても今の設定は壊れない。
+     *
+     * @return 新しい設定を保存できたら true
+     */
+    fun autoCheck(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+        fetcher: RemoteConfigRepository.Fetcher = RemoteConfigRepository.defaultFetcher(),
+        keys: List<PublicKey> = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
+    ): Boolean {
+        val last = WidgetPrefs.remoteConfigLastAttempt(context)
+        if (last > 0L && now >= last && now - last < AUTO_CHECK_INTERVAL_MS) return false
+        // 試行したことを先に残す（失敗しても、起動のたびに再通信しない）。
+        WidgetPrefs.setRemoteConfigLastAttempt(context, now)
+        val outcome = try {
+            updateNow(context, fetcher, now, keys)
+        } catch (t: Throwable) {
+            Log.i(TAG, "auto check failed: ${t.javaClass.simpleName}")
+            return false
         }
+        return outcome.status == RemoteConfigStatus.OK
     }
 
     /** いまの状態（設定画面の表示用）。 */
@@ -191,7 +223,10 @@ object RemoteConfigManager {
     }
 
     /**
-     * 手動更新。「今すぐ更新」からだけ呼ぶ（自動更新・起動時通信は行わない）。
+     * 設定を取得・検証して保存する。
+     *
+     * v3.3-beta7: 呼び出すのは裏の自動取得（[autoCheck]）だけ。以前の
+     * 「今すぐ更新」（設定画面のボタン）は廃止した。
      */
     fun updateNow(
         context: Context,
@@ -280,6 +315,7 @@ object RemoteConfigManager {
         WidgetPrefs.setRemoteConfigFetchedAt(context, 0L)
         WidgetPrefs.setRemoteConfigDigest(context, "")
         WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.NONE)
+        WidgetPrefs.setRemoteConfigLastAttempt(context, 0L)
         WidgetPrefs.setRemoteColorPreset(context, "")
         WidgetPrefs.setRemoteWidgetPreset(context, "")
         cached = null

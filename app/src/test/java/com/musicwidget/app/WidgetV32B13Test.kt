@@ -362,19 +362,30 @@ class WidgetV32B13Test {
     }
 
     @Test
-    fun lyricsMovedIntoTheTitleCardForBothStyles() {
+    fun lyricsHaveTheirOwnCardForBothStyles() {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
-        assertFalse("独立した歌詞カードが残っている", src.contains("private fun LyricsCard("))
+        // v3.3-beta7: 本人の指定で、独立した「歌詞」カードを復活させた。
+        assertTrue("独立した歌詞カードが無い", src.contains("private fun LyricsCard("))
         val title = src.substringAfter("private fun TitleCard(")
-            .substringBefore("private fun TransitionCard(")
-        assertTrue("表示カードに歌詞が入っていない", title.contains("LyricsControls(state, look)"))
+            .substringBefore("private fun LyricsCard(")
+        assertFalse("表示カードに歌詞が残っている", title.contains("LyricsControls(state, look)"))
         val oneUi = src.substringAfter("if (style == WidgetUpdater.Style.ONE_UI) {")
             .substringBefore("} else {")
-        assertTrue("One UI の表示カードに歌詞が無い", oneUi.contains("lyrics = true"))
+        assertTrue("One UI に歌詞カードが無い", oneUi.contains("LyricsCard("))
         val m3 = src.substringAfter("if (style == WidgetUpdater.Style.ONE_UI) {")
             .substringAfter("} else {")
             .substringBefore("Spacer(Modifier.height(8.dp))")
-        assertTrue("M3 の表示カードに歌詞が無い", m3.contains("lyrics = true"))
+        assertTrue("M3 に歌詞カードが無い", m3.contains("LyricsCard("))
+        // カードの中に、以前「表示」にあった4項目（表示・微調整・取り直し・指定）を入れる。
+        val card = src.substringAfter("private fun LyricsCard(")
+            .substringBefore("private fun LyricsControls(")
+        assertTrue("歌詞カードが歌詞の設定を入れていない", card.contains("LyricsControls(state, look)"))
+        val controls = src.substringAfter("private fun LyricsControls(")
+            .substringBefore("private fun LyricsPinRow(")
+        assertTrue("歌詞を表示が無い", controls.contains("setShowLyrics"))
+        assertTrue("タイミング微調整が無い", controls.contains("setLyricOffset"))
+        assertTrue("取り直しが無い", controls.contains("state.reloadLyrics()"))
+        assertTrue("歌詞の指定が無い", controls.contains("LyricsPinRow(state)"))
         // v3.3-beta5: フェード切り替えは「表示」カードの中（独立カードは廃止）。
         assertFalse("M3 に独立したアニメーションが残っている", m3.contains("TransitionCard("))
         assertTrue("表示カードにフェードが入っていない", title.contains("setFadeEnabled"))

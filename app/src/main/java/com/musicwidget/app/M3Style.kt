@@ -85,8 +85,8 @@ object M3Style {
     )
 
     /**
-     * ダイナミック reads the theme-aware resources (values-v31 / values-night), so
-     * it follows both the wallpaper palette and light/dark. ダーク and ライト are
+     * ダイナミック reads the theme-aware resources (values-v34 / values-night-v34), so
+     * it follows the wallpaper palette on Android 14+; Android 12-13 use compatible static fallbacks. ダーク and ライト are
      * fixed M3 baselines and stay the same whatever the system theme is.
      * ジャケ写 derives every role from [art] and falls back to ダーク when there is
      * no artwork (or the cover is basically grayscale).

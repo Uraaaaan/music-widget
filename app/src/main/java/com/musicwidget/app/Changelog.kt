@@ -1,0 +1,32 @@
+package com.musicwidget.app
+
+/**
+ * v3.3-beta7: いまの版の変更点（リソース）を1か所で決める。
+ *
+ * 起動したときのお知らせ（`UpdateNoticeDialog`）と、「設定 > その他 > 更新履歴」
+ * （`UpdatesDetail`）は、以前はそれぞれが文字列を直接指していた。更新履歴だけが
+ * `update_322_changes`（v3.2.2）を指したままになっていて、いまの版を入れても
+ * 古い内容が出ていた（本人の指摘）。
+ *
+ * 版ごとの文面は `update_33_changes` 以降の `update_33b*_changes` にある。
+ * 新しい版を出すときは、この `when` に1行足すだけで、両方に反映される。
+ */
+object Changelog {
+
+    /** 安定版 v3.3 系の文面（個別の beta が無いとき）。 */
+    val FALLBACK_RES: Int = R.string.update_33_changes
+
+    /**
+     * `versionName` に対応する変更点。判別できない版では v3.3 系の文面を返す
+     * （空の文面は出さない）。
+     */
+    fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        versionName.contains("beta7") -> R.string.update_33b7_changes
+        versionName.contains("beta6") -> R.string.update_33b6_changes
+        versionName.contains("beta5") -> R.string.update_33b5_changes
+        versionName.contains("beta4") -> R.string.update_33b4_changes
+        versionName.contains("beta3") -> R.string.update_33b3_changes
+        versionName.contains("beta2") -> R.string.update_33b2_changes
+        else -> FALLBACK_RES
+    }
+}

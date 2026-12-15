@@ -2,7 +2,7 @@
 
 Android のホーム画面から音楽アプリを操作するウィジェットアプリです。Samsung One UI をイメージした **One UI** と、Material Design 3 をベースにした **Material 3** の2種類のデザインを用意しています。
 
-本READMEは、`v3.3-beta6`（`versionCode = 60` / `versionName = "3.3-beta6"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
+本READMEは、`v3.3-beta7`（`versionCode = 61` / `versionName = "3.3-beta7"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
 ## 配布先とアプリ識別子
 
 | 項目 | 内容 |
@@ -12,14 +12,14 @@ Android のホーム画面から音楽アプリを操作するウィジェット
 
 APKは [Uraaaaan/music-widget](https://github.com/Uraaaaan/music-widget) のGitHub Releasesから配布しています。更新の確認先も同じリポジトリです。
 
-- **対象バージョン**: `v3.3-beta6`（プレリリース）
-- **versionName**: `3.3-beta6`
-- **versionCode**: `60`
+- **対象バージョン**: `v3.3-beta7`（プレリリース候補）
+- **versionName**: `3.3-beta7`
+- **versionCode**: `61`
 - **署名証明書**: 既存の署名鍵（証明書のCN: `Uraaaaan-629`）を維持します。
 
-**リリース状況（2026-12-15 時点）**: `v3.3-beta6` は **プレリリース**（GitHub Release の `prerelease: true`）として公開します。`releases/latest` は安定版 `v3.2.2` のままで、通常の更新のお知らせには出ません。プレリリースを受け取るには、アプリの「設定 > その他 > ラボ > ベータ版に切り替え」を ON にします。`[必須]` も `[min: ...]` も付けません（`[必須]` を付けると「新しい版があるすべての旧版」が強制対象になるため）。**アプリ側の `[必須]` の認識は、旧リリースとの互換性のために残しています**。
+**リリース状況（2026-12-15 時点）**: `v3.3-beta7` は検証中のプレリリース候補です。CI・Release署名・実機での最終確認が完了するまで、GitHub Release には公開しません。公開する場合は `prerelease: true` とし、`releases/latest` は安定版 `v3.2.2` のまま維持します。プレリリースを受け取るには、アプリの「設定 > その他 > ラボ > ベータ版に切り替え」を ON にします。`[必須]` も `[min: ...]` も付けません。**アプリ側の `[必須]` の認識は、旧リリースとの互換性のために残しています**。
 
-`v3.3-beta6` は、`v3.3-beta5` のうえに、本人の実機フィードバック4点（テーマカラーを濃くしたときの見づらさ、全面ジャケットの幕の高さ・アーティスト名・「少し小さくする」）と、ChatGPT の「v3.3-beta5 総合不具合修正指示」の全項目（完全初期化の削除漏れ・ジャケット画像の競合・失敗時の再試行・タップの実行時再検証・API レベル判定の一元化・Lint/CI・プライバシーポリシー）を反映した版です。背景の形が崩れていた原因（横長のセルを無理に埋める「スタジアム」方式と、縦横別々の倍率での拡大）を廃止し、三角形の途中に出ていた四角い帯・五角形が「家」の形になる問題・星や多角形の縦横の潰れを修正しました（`v3.3-beta4`）。等比の形はどのサイズでもセル中央の正方形に等比で収まり、長方形系は短辺基準の角丸でセルいっぱいに描きます。`v3.3` では、枠が円・星などの形でも曲名・歌詞を通常の位置（左寄せ）に固定し、全面ジャケットの「曲名の位置」を横並び3択に、全面ジャケットに「ジャケット全体を表示（枠で切り抜かない）」を追加しました。あわせて「アニメーション」カードを廃止して「表示」カードへ統合し、「歌詞の指定」をラボから通常機能（表示 > 歌詞の設定）へ移しています。
+`v3.3-beta7` は `v3.3-beta6` の機能を維持したうえで、完全初期化と MediaSession callback の競合を世代管理・共通ロック・callback再登録で防ぎ、Receiverからの音楽アプリ起動も `PlayerOpenActivity` の実行時再検証に統一する修正版です。Android 14（API 34）専用のシステムカラー参照を `values-v34` / `values-night-v34` に分離し、Android 12〜13には互換色を使います。あわせて、本人の指定による設定画面の整理（独立した「歌詞」カード・全面ジャケットの項目整理・「その他」の並び・更新履歴の修正・テーマカラーの見やすさ・表示モード切替で画面が戻る問題・ポップアップの戻る操作・at Music の白いカード）と、外部設定の標準化（専用画面と ON/OFF を廃止して自動取得）を入れています。これらはまだビルド・テスト・実機確認が完了していないため、beta7は検証候補として扱います。beta6までの機能と仕様は以下のバージョン履歴を参照してください。
 
 ---
 
@@ -40,7 +40,7 @@ APKは [Uraaaaan/music-widget](https://github.com/Uraaaaan/music-widget) のGitH
 - Material 3 の「形」24種類（角丸・スクワークル・ピル・アーチ・多角形・花・星・ピクセルなど）を、ウィジェット枠・ジャケット・ボタンに適用（設定 > デザイン > 形 の5列グリッド）
 - **全面ジャケット（試験的機能）**: ジャケット写真だけを全面に敷くデザイン。曲名の表示は設定で ON / OFF（初期値は OFF）、位置は左下 / 中央 / 右下の横並び3択、「ジャケット全体を表示（枠で切り抜かない）」（初期値 OFF）でジャケットを欠けずに真四角のまま表示
 - **ベータ版に切り替え**（設定 > その他 > ラボ、初期値 OFF）: ON のときだけ、プレリリース版も更新のお知らせに含める
-- **外部設定（任意・初期値 OFF）**: GitHub の署名済み JSON から、カラープリセット・ラボの調整値・Tips・対応アプリ・補正ルール・デザインテンプレートを取得（手動更新のみ）
+- **外部設定（標準機能）**: GitHub の署名済み JSON から、カラープリセット・ラボの調整値・Tips・対応アプリ・補正ルール・デザインテンプレートを取得（v3.3-beta7 からは専用画面・ON/OFF を廃止し、バージョン確認と同時に自動で取得）
 
 ウィジェットはAndroidのMediaSessionから再生情報を取得します。音楽アプリ側がMediaSessionを提供していること、および本アプリでそのアプリを有効にしていることが必要です。
 
@@ -191,7 +191,7 @@ GitHub Releasesの最新情報を確認し、新しいバージョンが公開�
 |---|---|---|
 | LRCLIB | 歌詞検索 | 曲名、アーティスト名、取得可能な場合はアルバム名・曲の長さ。通常の通信情報としてIPアドレスやUser-Agentも伝わる場合があります。 |
 | GitHub API | 最新リリースの確認（ベータ版に切り替えが ON のときはリリース一覧） | リリース情報を取得するGET通信。曲名・再生履歴・ウィジェット設定は更新確認のために送信しません。 |
-| GitHub（raw） | 外部設定の取得（利用者が「外部設定を利用する」を ON にし、「今すぐ更新」を実行したときだけ） | 固定URLへのGET通信で `config.json` と `config.sig` だけを取得します。曲名・再生履歴・端末ID・Cookie・認証情報は送りません。 |
+| GitHub（raw） | 外部設定の取得（起動時のバージョン確認と同時、およびアプリを開いている間の6時間おき） | 固定URLへのGET通信で `config.json` と `config.sig` だけを取得します。曲名・再生履歴・端末ID・Cookie・認証情報は送りません。 |
 | Google Forms | バグ報告・お問い合わせ | 利用者が問い合わせ画面を開くと、アプリのバージョン、端末の製造元・機種名、AndroidのバージョンをフォームのURLに事前入力します。回答を送信するかは利用者が判断します。 |
 | 利用者が選択した共有先 | at Musicの共有画像 | 利用者がAndroidの共有画面で選択した場合に限り、共有画像を渡します。共有画像にアルバムアートは含まれません。 |
 
@@ -201,14 +201,18 @@ GitHub Releasesの最新情報を確認し、新しいバージョンが公開�
 
 ## 外部設定（署名付きJSON・任意）
 
-APK を更新しなくても、開発者が GitHub 上の **署名済みJSON** を更新するだけで、既存機能の設定・動作ルール・デザインバリエーションを安全に拡張できるようにする仕組みです。**初期状態は OFF** で、利用者が「設定 > その他 > ラボ > 外部設定」で ON にした場合だけ使います。
+APK を更新しなくても、開発者が GitHub 上の **署名済みJSON** を更新するだけで、既存機能の設定・動作ルール・デザインバリエーションを安全に拡張できるようにする仕組みです。
+
+v3.3-beta7 から **標準機能** として扱います。以前の「設定 > その他 > ラボ > 外部設定」画面と「外部設定を利用する」の ON/OFF、「今すぐ更新」ボタンは廃止しました。アプリの起動時（バージョン確認と同時）と、開いている間の6時間おきに、裏で取得・検証します（前回の試行から6時間以内は通信しません）。
+
+> **注意（プライバシーポリシーの文面）**: アプリ内のプライバシーポリシー（`privacy_body`）には、外部設定について「利用者が有効にし、更新を実行したときだけ取得する」「自動的な定期取得は行いません」という **以前の文面** が残っています。今回の実装（自動取得）と矛盾するため、文面の書き換えは本人（ChatGPT）が行う予定です。**この版の公開前に、`privacy_body` の 2-4 節を自動取得の説明に合わせて更新してください**（このリポジトリのコード変更では文面を書き換えていません）。
 
 - 取得先は APK 側で固定: `https://raw.githubusercontent.com/Uraaaaan/music-widget/main/remote-config/config.json` と `config.sig`（HTTPSのみ・GETのみ・リダイレクト先も GitHub 関連ホストに限定）
-- **自動更新は行いません**。利用者が「今すぐ更新」を押したときだけ取得します（起動時・再生中・履歴更新をきっかけに通信しません）
+- **取得のタイミング**: 起動時（バージョン確認と同時）と、開いている間の6時間おき。前回の試行から6時間以内は通信しません（失敗も記録し、起動のたびに再通信しません）
 - **電子署名（ECDSA P-256 + SHA-256）** を `config.json` の正確なバイト列に対して検証し、検証に成功するまで JSON を解析しません
 - JSON はスキーマ・型・値域・件数・重複ID・色コード・パッケージ名・日時・入れ子の深さを検証し、1つでも必須の不整合があれば **設定全体を拒否** します
 - `configVersion` の巻き戻しと、同一バージョンで内容が違う配信を拒否します。`expiresAt` を過ぎた設定は使いません
-- 失敗しても **前回の正常な設定を壊しません**。外部設定が OFF・期限切れ・不正のときは、APK 内の標準設定で動きます
+- 失敗しても **前回の正常な設定を壊しません**。未取得・期限切れ・不正のときは、APK 内の標準設定で動きます
 - 実行コード（DEX / APK / JAR / JavaScript / スクリプト / XMLレイアウト）は取得・実行しません。設定データだけを扱います
 - 外部設定で変更できるのは、APK に実装済みの機能のパラメータと、汎用エンジンが対応するデータ表現だけです。新しい機能そのもの・新しい画面・新しいAPI・新しい権限・新しいView・新しい描画命令・新しいアニメーション・新しい操作は **APK の更新が必要** です
 
@@ -285,9 +289,9 @@ v3.2では、アプリの用途に必要な範囲に権限を限定し、Manifes
 依存ライブラリの自動更新・脆弱性検査・チェックサム検証は、次の状態で導入済みです。
 
 - **Dependabot**（`.github/dependabot.yml`）: Gradle の依存関係と GitHub Actions を週1回確認します。パッチ／マイナー更新は1つの PR にまとめ、メジャー更新は別の PR にします。既知の脆弱性に対する自動 PR（Dependabot alerts / security updates）は、リポジトリの Settings > Code security and analysis で有効にします。
-- **OWASP Dependency-Check**（`app/build.gradle.kts`）: `releaseRuntimeClasspath` と `debugRuntimeClasspath` を対象に、HTML と JSON のレポートを `app/build/reports/dependency-check/` へ出力します。テスト専用の依存（JUnit・Robolectric）と Gradle プラグイン自体は対象外です。脆弱性を検出しただけでは通常のビルドは失敗させません（`failBuildOnCVSS = 11`）。ただし Dependency-Check の**実行エラー**（NVD の DB 取得失敗・ツールのクラッシュ等）は CI の失敗になります。NVD の API キーは環境変数 `NVD_API_KEY`（GitHub Actions では Secrets）から読み、ソースには記載しません。
+- **OWASP Dependency-Check**（`app/build.gradle.kts`）: `releaseRuntimeClasspath` と `debugRuntimeClasspath` を対象に、HTML と JSON のレポートを `app/build/reports/dependency-check/` へ出力します。テスト専用の依存（JUnit・Robolectric）と Gradle プラグイン自体は対象外です。脆弱性を検出しただけでは通常のビルドは失敗させません（`failBuildOnCVSS = 11`）。ただし Dependency-Check の**実行エラー**（NVD の DB 取得失敗・ツールのクラッシュ等）は CI の失敗になります。NVD の API キーは環境変数 `NVD_API_KEY`（GitHub Actions では Secrets）から読み、ソースには記載しません。**v3.3-beta7 の確認で分かったこと**: `NVD_API_KEY` が未設定（空文字）だと、依存する open-vulnerability-client が「Invalid API Key, length of 0」で NVD の更新に失敗し、スキャンを完了できません（脆弱性ゼロではありません）。CI でこのステップを通すには **Repository Secret `NVD_API_KEY` の登録が必要**です。
 - **Gradle Dependency Verification**（`gradle/verification-metadata.xml`）: 依存関係の **SHA-256 とメタデータの検証は有効**、**署名の検証は無効**（`verify-signatures=false`）です。チェックサム・メタデータの検証と、PGP 署名の検証は別の仕組みです。
-- **GitHub Actions**（`.github/workflows/build.yml`）: v3.2.1 で追加しました。push / pull_request と週1回の定期実行で、ユニットテスト・Lint・Debug APK・Dependency-Check を実行し、レポートを Artifact に残します。権限は `contents: read` だけで、署名用 Secrets を使った Release の作成や APK の公開は行いません（Release APK も作りません）。NVD の API キーは Secrets の `NVD_API_KEY` から渡し（未設定でも動くが遅くなる）、Dependency-Check のスキャン実行エラーは CI の失敗として検出します。
+- **GitHub Actions**（`.github/workflows/build.yml`）: v3.2.1 で追加しました。push / pull_request と週1回の定期実行で、ユニットテスト・Lint・Debug APK・Dependency-Check を実行し、レポートを Artifact に残します。権限は `contents: read` だけで、署名用 Secrets を使った Release の作成や APK の公開は行いません（Release APK も作りません）。NVD の API キーは Secrets の `NVD_API_KEY` から渡し（**未設定だと NVD の更新に失敗するため、Secrets の登録が必要**）、Dependency-Check のスキャン実行エラーは CI の失敗として検出します。
 
 ---
 
@@ -369,7 +373,7 @@ LRCLIBのApp IDを設定する場合は、Gradle設定の `LRCLIB_APP_ID` に指
 5. `./gradlew dependencyCheckAnalyze`（脆弱性を検出しただけでは失敗しない。スキャン自体の実行エラーはCIの失敗になる）
 6. `app/build/reports/dependency-check/` を Artifact として保存（14日間）
 
-権限は `contents: read` のみで、署名用 Secrets を使った Release の作成や APK の公開は行いません（Release APK は作りません）。NVD の API キーは GitHub Secrets の `NVD_API_KEY` から環境変数で渡します（未設定でも動きますが、NVD の取得が遅くなります）。Dependency-Check は脆弱性の検出だけでは失敗せず、DB取得失敗やクラッシュなどの**スキャン実行エラーは CI の失敗**として検出します。レポートは失敗時も `if: always()` で保存します。
+権限は `contents: read` のみで、署名用 Secrets を使った Release の作成や APK の公開は行いません（Release APK は作りません）。NVD の API キーは GitHub Secrets の `NVD_API_KEY` から環境変数で渡します（**未設定だと NVD の更新が「Invalid API Key」で失敗するため、登録が必要**です。ローカルの v3.3-beta7 検証では未登録だったため、スキャンは未取得でした）。Dependency-Check は脆弱性の検出だけでは失敗せず、DB取得失敗やクラッシュなどの**スキャン実行エラーは CI の失敗**として検出します。レポートは失敗時も `if: always()` で保存します。
 
 ---
 
@@ -418,6 +422,31 @@ LRCLIBのApp IDを設定する場合は、Gradle設定の `LRCLIB_APP_ID` に指
 ---
 
 ## バージョン履歴
+
+### v3.3-beta7（versionCode 61・プレリリース候補）
+
+**設定画面（本人の指定 9点）**
+
+- 全面ジャケット: 「曲名を表示」「ジャケット全体を表示」「少し小さく表示する」の説明文を削除。ラベルを「少し小さくする（角を尖らせる）」→「少し小さく表示する」に変更し、「ジャケット全体を表示」が ON のときだけ出す
+- デザイン画面に「デザイン」「形」「表示」と並ぶ独立した「歌詞」カードを新設し、「歌詞を表示」「タイミング微調整」「この曲の歌詞を取り直す」「歌詞の指定」を「表示」から移した（One UI / M3 共通）
+- 「テーマカラーを濃くする」ON のライトモードで、選択中の行（`secondaryContainer`）が非選択の行（`surfaceContainerHighest`）より明るく薄くなって逆転していた問題を修正。選択中はテーマ色で濃く（明度 0.73・彩度を上げる）、文字とのコントラスト比は WCAG 4.5:1 以上を確保
+- 「バグ報告・お問い合わせ」などのポップアップ表示中に戻るジェスチャーをすると、画面（Activity）ごと閉じてホームへ戻っていた問題を修正（ダイアログ表示中は `BackHandler` で戻るを受け、ダイアログだけを閉じる。強制アップデートと処理中のダイアログは閉じない）
+- 外部設定の専用画面（`Route.REMOTE_CONFIG`）・ON/OFF スイッチ・ラボの導線を削除し、標準機能としてバージョン確認と同時（＋6時間おき）に自動取得
+- 「全面ジャケット」「形の5列グリッド」の「（試験的機能）」の表記を削除して標準機能に
+- 「その他」の並びを 使い方 → ラボ → 更新履歴 → プライバシーポリシー → リセット に変更
+- 「更新履歴」画面と「その他」のサブタイトルが v3.2.2 の文面固定だった問題を修正。`Changelog.latestRes()` に一元化し、起動時ダイアログと同じ「いまの版の変更点」を出す
+- at Music「聴いた曲を集計」のカードを、下の「引き継ぎ」と同じ白いカード（`surfaceContainerLowest`）に統一
+- 表示モード（自動 / ライト / ダーク）の切替で `activity.recreate()` したあと、デザインタブへ戻ってしまう問題を修正（`onSaveInstanceState` にタブ・ルート・戻る履歴を保存し、復元）
+
+**初期化・再生監視・起動経路（ChatGPT 指示）**
+
+- 完全初期化と MediaSession callback の競合対策を強化: `NowPlaying` にセッション世代番号と共通ロックを追加し、世代更新・メモリ状態の初期化・`LastTrack.clear()` を同一ロック内で実行
+- 通知リスナーの callback を登録時の世代番号・`MediaSession.Token`・登録IDで識別。完全初期化前に登録された callback / キュー済みイベントは破棄し、初期化後は新しい callback を登録し直す
+- `NowPlaying.refresh()` もセッション取得開始時の世代を保持し、取得中に初期化された古い結果を保存しない
+- ウィジェット操作がセッションを失ったときの Receiver フォールバックを変更。`PlayerLaunch.open()` は音楽アプリを直接起動せず、`PlayerOpenActivity` を起動し、`openVerified()` で実行時に対応・有効状態を再検証する
+- Android 14（API 34）専用の `@android:color/system_*` を `values-v34` / `values-night-v34` へ移動。Android 12〜13（API 31〜33）は互換性のある固定色を使用
+- 初期化前の世代のメタデータを拒否する回帰テストと、新しい世代のメタデータ保存テストを追加
+- **確認状況（2026-12-15 / この作業環境）**: ローカルで `testDebugUnitTest`（907件・失敗0）・`lintDebug` / `lintRelease`（エラーは既知の5件のみをベースラインで除外）・`assembleDebug` / `assembleRelease`（既存の署名鍵）・`--dependency-verification=strict` は成功。**GitHub Actions は未実行**（push していない）、**実機確認も未実施**。OWASP Dependency-Check は NVD の API キー未設定で DB を更新できず **未取得**（脆弱性ゼロではない）
 
 ### v3.3-beta6（versionCode 60・プレリリース）
 

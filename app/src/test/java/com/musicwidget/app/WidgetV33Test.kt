@@ -208,13 +208,19 @@ class WidgetV33Test {
         assertEquals(RemoteConfigStatus.TOO_LARGE, pair.status)
     }
 
+    /**
+     * v3.3-beta7: 「利用する」の ON/OFF を廃止したので、外部設定は常に有効。
+     * 以前の保存値が OFF でも取得する（旧仕様の「OFF なら通信しない」は無い）。
+     */
     @Test
-    fun disabledConfigNeverFetches() {
+    fun aLegacyOffValueNoLongerStopsTheFetch() {
         WidgetPrefs.setRemoteConfigEnabled(context, false)
+        assertTrue(RemoteConfigManager.isEnabled(context))
         val fetcher = FakeFetcher(emptyMap())
         val outcome = RemoteConfigManager.updateNow(context, fetcher, now, listOf(keys.public))
-        assertEquals(RemoteConfigStatus.DISABLED, outcome.status)
-        assertEquals(0, fetcher.calls)
+        // 取得先が空なので失敗するが、「止めた」わけではない。
+        assertEquals(RemoteConfigStatus.FETCH_FAILED, outcome.status)
+        assertEquals("取得を試みていない", 1, fetcher.calls)
     }
 
     // --------------------------------------------------------------- 署名 --//
@@ -645,21 +651,65 @@ class WidgetV33Test {
     }
 
     @Test
-    fun remoteConfigIsOnlyFetchedByTheManualButton() {
-        // 起動時・ウィジェット更新・曲送りから通信しない（手動更新の1か所だけ）。
+    fun remoteConfigIsFetchedAutomaticallyInsteadOfFromASettingsScreen() {
+        // v3.3-beta7: 専用画面・ON/OFF・「今すぐ更新」を廃止し、標準機能として
+        // バージョン確認と同時に裏で取得する。
         val sources = File("src/main/java/com/musicwidget/app").listFiles().orEmpty()
             .filter { it.extension == "kt" }
-        var calls = 0
-        for (file in sources) {
-            calls += Regex("RemoteConfigManager\\.updateNow").findAll(file.readText()).count()
-        }
-        assertEquals(1, calls)
+        assertFalse(
+            "外部設定の専用画面が残っている",
+            sources.any { it.name == "RemoteConfigScreen.kt" }
+        )
         val appState = File("src/main/java/com/musicwidget/app/AppState.kt").readText()
-        assertTrue(appState.contains("fun updateRemoteConfig()"))
-        // WorkManager などの定期実行は追加しない。
+        assertFalse("手動更新が残っている", appState.contains("fun updateRemoteConfig()"))
+        assertFalse("ON/OFF の切り替えが残っている", appState.contains("fun setRemoteConfigEnabled("))
+        assertTrue("自動取得を呼んでいない", appState.contains("RemoteConfigManager.autoCheck(activity)"))
+        val routes = File("src/main/java/com/musicwidget/app/AppState.kt").readText()
+        assertFalse("REMOTE_CONFIG ルートが残っている", routes.contains("REMOTE_CONFIG"))
+        // WorkManager などの定期実行は追加しない（起動時と、開いている間の6時間おき）。
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.contains("WorkManager"))
         assertFalse(manifest.contains("REMOTE_CONFIG"))
+    }
+
+    /**
+     * v3.3-beta7: 自動取得は前回の試行から6時間は通信しない。
+     * 失敗しても記録し、起動のたびに再通信しないことも確かめる。
+     */
+    @Test
+    fun theAutomaticRemoteConfigCheckIsThrottled() {
+        RemoteConfigManager.clear(context)
+        val json = configJson(7)
+        val fetcher = FakeFetcher(
+            mapOf(
+                RemoteConfigRepository.CONFIG_URL to json,
+                RemoteConfigRepository.SIGNATURE_URL to sign(json)
+            )
+        )
+        val t0 = now
+        assertTrue(
+            "最初の自動取得が走らない",
+            RemoteConfigManager.autoCheck(context, t0, fetcher, listOf(keys.public))
+        )
+        assertEquals("最初の取得で2回読んでいる", 2, fetcher.calls)
+        // 6時間以内は通信しない。
+        assertFalse(
+            "間隔を空けずに再取得している",
+            RemoteConfigManager.autoCheck(
+                context, t0 + RemoteConfigManager.AUTO_CHECK_INTERVAL_MS - 1, fetcher,
+                listOf(keys.public)
+            )
+        )
+        assertEquals("間隔内に通信している", 2, fetcher.calls)
+        // 6時間経てば取得する。
+        assertTrue(
+            "6時間経っても取得しない",
+            RemoteConfigManager.autoCheck(
+                context, t0 + RemoteConfigManager.AUTO_CHECK_INTERVAL_MS, fetcher,
+                listOf(keys.public)
+            )
+        )
+        assertEquals(4, fetcher.calls)
     }
 
     @Test

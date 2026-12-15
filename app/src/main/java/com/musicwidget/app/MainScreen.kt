@@ -141,8 +141,13 @@ private fun DesignTab(state: AppState) {
                     OneUiGlassCard(state, look, expanded = "glass" in expanded) {
                         toggle("glass")
                     }
-                    TitleCard(state, look, expanded = "text" in expanded, lyrics = true) {
+                    TitleCard(state, look, expanded = "text" in expanded) {
                         toggle("text")
+                    }
+                    // v3.3-beta7: 「表示」から歌詞を切り離し、独立した「歌詞」カードにした
+                    // （本人の指定。デザイン → 形 → 表示 と並ぶ4枚目）。
+                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
+                        toggle("lyrics")
                     }
                 }
             } else {
@@ -170,9 +175,12 @@ private fun DesignTab(state: AppState) {
                     }
                     TitleCard(
                         state, look, expanded = "text" in expanded,
-                        lyrics = true,
                         onToggle = { toggle("text") }
                     )
+                    // v3.3-beta7: One UI と同じく、独立した「歌詞」カードを並べる。
+                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
+                        toggle("lyrics")
+                    }
                 }
             }
         }
@@ -704,8 +712,6 @@ private fun TitleCard(
     state: AppState,
     look: Look,
     expanded: Boolean,
-    /** v3.2-bate13: 歌詞の設定をこの「表示」カードの中に入れる（One UI / M3 共通）。 */
-    lyrics: Boolean = false,
     onToggle: () -> Unit
 ) {
     val lines = if (look.lines == 2) stringRes(R.string.title_lines_2) else stringRes(R.string.title_lines_1)
@@ -775,8 +781,7 @@ private fun TitleCard(
         )
         // v3.2-bate14: フェード切り替えは、One UI と同じ独立した「アニメーション」
         // カードへ戻した（この「表示」カードの中には置かない）。
-        // v3.2-bate13: 独立した「歌詞」カードを廃止し、この「表示」の中へ移動。
-        if (lyrics) LyricsControls(state, look)
+        // v3.3-beta7: 歌詞の設定は独立した「歌詞」カード（[LyricsCard]）へ移した。
         // v3.3: 「アニメーション」カードは廃止した（本人の指定）。フェード切り替えは
         // この「表示」カードの最後に、見出し付きで置く。
         TransitionControls(state, look)
@@ -806,11 +811,43 @@ private fun TransitionControls(state: AppState, look: Look) {
 }
 
 /**
- * v3.2-bate13: 「表示」カードの中の歌詞の設定。
+ * v3.3-beta7: 独立した「歌詞」カード（本人の指定）。
  *
- * 独立した「歌詞」カードは廃止した（本人の指定）。説明文も削り、
- * 「歌詞を表示」の ON/OFF、タイミング微調整、「この曲の歌詞を取り直す」だけを
- * 置く。1×2〜1×4 の案内文（旧 lyrics_one_row_note）も削除。
+ * 「デザイン」「形」「表示」と並ぶ折りたたみカードとして置き、以前「表示」の
+ * 中にあった「歌詞を表示」「タイミング微調整」「この曲の歌詞を取り直す」
+ * 「歌詞の指定」をすべてここへ移した。閉じているときのまとめには、歌詞の
+ * ON / OFF と「歌詞の指定」の件数を出す。
+ */
+@Composable
+private fun LyricsCard(
+    state: AppState,
+    look: Look,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val context = LocalContext.current
+    // 件数は画面へ戻ってきたときに数え直す（スクロールのたびには読まない）。
+    val pins = remember(state.route, state.revision) { LyricsPin.all(context) }
+    val enabled = stringRes(
+        if (look.lyrics) R.string.lyrics_card_summary_on else R.string.lyrics_card_summary_off
+    )
+    ExpandableCard(
+        title = stringRes(R.string.lyrics_card_title),
+        summary = "$enabled ・ " + stringRes(R.string.lyrics_card_summary_pins, pins.size),
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = Modifier.padding(top = 10.dp)
+    ) {
+        LyricsControls(state, look)
+    }
+}
+
+/**
+ * v3.2-bate13: 歌詞の設定。
+ *
+ * v3.3-beta7: 「表示」カードの中から独立した「歌詞」カード（[LyricsCard]）へ移した。
+ * 説明文は削らず、「歌詞を表示」の ON/OFF、タイミング微調整、「この曲の歌詞を
+ * 取り直す」、「歌詞の指定」を置く。
  */
 @Composable
 private fun LyricsControls(state: AppState, look: Look) {
@@ -1154,8 +1191,7 @@ internal fun M3DesignCard(
             SwitchRow(
                 label = stringRes(R.string.full_cover_title_label),
                 checked = look.fullCoverTitle,
-                onCheckedChange = { state.setFullCoverTitle(it) },
-                hint = stringRes(R.string.full_cover_title_hint)
+                onCheckedChange = { state.setFullCoverTitle(it) }
             )
             // v3.3-beta3: 曲名の位置（左下 / 中央 / 右下）。曲名を出すときだけ。
             // v3.3: 縦並びの [SegmentGroup] から、「文字色（自動 / 白 / 黒）」と
@@ -1178,22 +1214,26 @@ internal fun M3DesignCard(
                 )
             }
             // v3.3: 枠で切り抜かず、ジャケット全体を表示する（既定 OFF）。
+            // v3.3-beta7: 説明文は削除（本人の指定）。
             Spacer(Modifier.height(10.dp))
             SwitchRow(
                 label = stringRes(R.string.full_cover_fit_all_label),
                 checked = look.fullCoverFitAll,
-                onCheckedChange = { state.setFullCoverFitAll(it) },
-                hint = stringRes(R.string.full_cover_fit_all_hint)
+                onCheckedChange = { state.setFullCoverFitAll(it) }
             )
             // v3.3-beta6: 四隅に少し透明な余白を入れて、ホーム画面の角丸で
             // 四角の角が丸められないようにする（既定 OFF）。
-            Spacer(Modifier.height(10.dp))
-            SwitchRow(
-                label = stringRes(R.string.full_cover_shrink_label),
-                checked = look.fullCoverShrink,
-                onCheckedChange = { state.setFullCoverShrink(it) },
-                hint = stringRes(R.string.full_cover_shrink_hint)
-            )
+            // v3.3-beta7: ラベルを「少し小さく表示する」に変更し、説明文を削除。
+            // 「ジャケット全体を表示」を ON にしたときだけ出す（枠で切り抜く設定では
+            // 四隅の余白が意味を持たないため）。
+            if (look.fullCoverFitAll) {
+                Spacer(Modifier.height(10.dp))
+                SwitchRow(
+                    label = stringRes(R.string.full_cover_shrink_label),
+                    checked = look.fullCoverShrink,
+                    onCheckedChange = { state.setFullCoverShrink(it) }
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         M3SectionLabel(stringRes(R.string.m3_color_label))

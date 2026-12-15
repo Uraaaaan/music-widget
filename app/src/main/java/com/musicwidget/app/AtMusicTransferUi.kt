@@ -2,6 +2,7 @@
 
 package com.musicwidget.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -226,6 +227,8 @@ internal fun BackupTransferDialogs(state: AppState) {
         null -> Unit
 
         is AppState.BackupDialog.Working -> {
+            // v3.3-beta7: 処理中は戻るでも閉じない（画面ごと閉じないよう受け止める）。
+            BackHandler { }
             AlertDialog(
                 onDismissRequest = { /* 処理中は閉じない */ },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
@@ -242,6 +245,8 @@ internal fun BackupTransferDialogs(state: AppState) {
 
         is AppState.BackupDialog.Password -> {
             var password by remember(dialog.file.name, dialog.error) { mutableStateOf("") }
+            // v3.3-beta7: 戻るでこのダイアログだけを閉じる（ホーム画面に戻らない）。
+            BackHandler { state.dismissBackupDialog() }
             AlertDialog(
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_receive_password_title)) },
@@ -296,6 +301,7 @@ internal fun BackupTransferDialogs(state: AppState) {
         }
 
         is AppState.BackupDialog.Confirm -> {
+            BackHandler { state.dismissBackupDialog() }
             AlertDialog(
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
@@ -317,6 +323,7 @@ internal fun BackupTransferDialogs(state: AppState) {
         }
 
         is AppState.BackupDialog.Message -> {
+            BackHandler { state.dismissBackupDialog() }
             AlertDialog(
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },

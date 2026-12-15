@@ -137,6 +137,7 @@ object WidgetPrefs {
 
     /** v3.3-beta1: 外部設定（署名済み JSON）の利用と状態。 */
     private const val KEY_REMOTE_ENABLED = "remote_config_enabled"
+    private const val KEY_REMOTE_LAST_ATTEMPT = "remote_config_last_attempt"
     private const val KEY_REMOTE_VERSION = "remote_config_version"
     private const val KEY_REMOTE_FETCHED_AT = "remote_config_fetched_at"
     private const val KEY_REMOTE_STATUS = "remote_config_status"
@@ -544,12 +545,36 @@ object WidgetPrefs {
 
     // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
 
-    /** 外部設定（GitHub の署名済み JSON）を使うか。既定 OFF。 */
+    /**
+     * 外部設定（GitHub の署名済み JSON）を使うか（旧バージョンの保存値）。
+     *
+     * v3.3-beta7: 標準機能になったため参照しない（[RemoteConfigManager.isEnabled]）。
+     * キー自体は残し、完全初期化で false に戻す（以前の版から更新した端末でも
+     * 読めるようにしてある）。
+     */
     fun remoteConfigEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_REMOTE_ENABLED, false)
 
+    /**
+     * v3.3-beta7: 外部設定は標準機能になり、この切り替えは使わない。
+     *
+     * 以前の版から更新した端末のテスト（旧仕様の前提を確かめるもの）が
+     * そのまま動くよう、値の読み書きだけは残してある。
+     * [RemoteConfigManager.isEnabled] はこの値を参照しない。
+     */
     fun setRemoteConfigEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_REMOTE_ENABLED, enabled).apply()
+    }
+
+    /**
+     * v3.3-beta7: 最後に **試行** した日時（Unix ミリ秒。0 = 未試行）。
+     * 失敗を含めて記録し、起動のたびに通信しないようにする。
+     */
+    fun remoteConfigLastAttempt(context: Context): Long =
+        prefs(context).getLong(KEY_REMOTE_LAST_ATTEMPT, 0L)
+
+    fun setRemoteConfigLastAttempt(context: Context, at: Long) {
+        prefs(context).edit().putLong(KEY_REMOTE_LAST_ATTEMPT, at).apply()
     }
 
     /** 最後に正常に取得・適用した設定の configVersion（巻き戻し検知に使う）。 */

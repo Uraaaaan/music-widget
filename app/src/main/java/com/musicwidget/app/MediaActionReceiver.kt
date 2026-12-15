@@ -88,11 +88,10 @@ class MediaActionReceiver : BroadcastReceiver() {
     /**
      * タスクキルでセッションごと消えている場合の最後の手段。
      *
-     * v3.3-beta4: 開く先の決め方は [NowPlaying.startPackage]（①再生中のセッション
-     * →②最後に使ったアプリ→③安全なフォールバック）。実際の起動は [PlayerLaunch] が
-     * 行う（API 33+ は可視性の制限を受けない IntentSender、既存 9 アプリは
-     * ランチャーの Intent、どちらも無ければセッションの画面）。
-     * ユーザーがオフにしたアプリは開かない。
+     * 開く先の決め方は [NowPlaying.startPackage]（①再生中のセッション
+     * →②最後に使ったアプリ→③安全なフォールバック）。実際の起動は [PlayerLaunch.open]
+     * が PendingIntent で [PlayerOpenActivity] を起動し、音楽アプリを開く直前に
+     * 対応・有効状態をもう一度確認する。ユーザーがオフにしたアプリは開かない。
      */
     private fun wakeUpLastPlayer(context: Context) {
         val packageName = NowPlaying.startPackage(context)

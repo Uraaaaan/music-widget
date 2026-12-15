@@ -78,8 +78,8 @@ object LastTrack {
      *    もの）は、世代番号が変わるので捨てられる。
      *  - **リセット後に届いた再生情報**（新しい観測）は、ふつうに保存される。
      *    音楽が鳴っていれば、その曲が次回の「最後の曲」になる（これは正しい）。
-     *    古いコールバックがそのまま呼ばれた場合も同じ（呼ばれた時点が「今」の
-     *    観測だから）。消したいときはもう一度完全初期化する。
+     *    ただし LastTrack 自体は callback の新旧を判定できないため、呼び出し側
+     *    （NowPlaying / MusicNotificationListener）で世代を検証してから save する。
      */
     fun save(context: Context, title: String, artist: String, art: Bitmap?, packageName: String? = null) {
         if (title.isBlank()) return

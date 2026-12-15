@@ -87,14 +87,14 @@ class WidgetV32B10Test {
         val src = File("src/main/java/com/musicwidget/app/SettingsScreens.kt").readText()
         val other = src.substringAfter("private fun MiscDetail(")
             .substringBefore("// -------------------------------------------------- プライバシーポリシー --")
-        // v3.2.2（本人指定）: プライバシーポリシー / 使い方 / ラボ / 更新履歴 / リセット。
+        // v3.3-beta7（本人指定）: 使い方 / ラボ / 更新履歴 / プライバシーポリシー / リセット。
         // 未許可のときだけ「準備」が先頭に残る。
         val order = listOf(
             "R.string.section_prepare" to "Route.PREPARE",
-            "R.string.privacy_title" to "Route.PRIVACY",
             "R.string.steps_title" to "Route.USAGE",
             "R.string.lab_title" to "Route.LAB",
             "R.string.updates_title" to "Route.UPDATES",
+            "R.string.privacy_title" to "Route.PRIVACY",
             "R.string.reset_title" to "Route.RESET"
         )
         var last = -1
@@ -228,14 +228,18 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("3.3-beta6", BuildConfig.VERSION_NAME)
-        assertEquals(60, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta7", BuildConfig.VERSION_NAME)
+        assertEquals(61, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))
         assertTrue(body.contains("新機能"))
         assertTrue(body.contains("プライバシー"))
-        assertTrue(context.getString(R.string.updates_subtitle).contains("3.2"))
+        // v3.3-beta7: 更新履歴のサブタイトルは、いまの版を出す（固定の 3.2.2 をやめた）。
+        assertEquals(
+            "v" + BuildConfig.VERSION_NAME + " の変更点",
+            context.getString(R.string.updates_subtitle, BuildConfig.VERSION_NAME)
+        )
         assertTrue(context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME).contains("v" + BuildConfig.VERSION_NAME))
     }
 

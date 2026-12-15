@@ -238,6 +238,19 @@ object AppTheme {
              * 明度だけで調整していたため、行とほぼ同じ灰色の帯に見えていた。
              * テーマ色の色相を活かして、彩度を上げ・明度を少し下げる。
              */
+            /**
+             * v3.3-beta7: 選択中の行（選択肢の [SegmentGroup] や形のグリッド）は
+             * `secondaryContainer` / `onSecondaryContainer` を使う。
+             *
+             * 以前は明度 0.91（淡い色）で、非選択行の `surfaceContainerHighest`
+             * （明度 0.820）より **明るく薄い** ため、濃くすると選択中が背景に
+             * 埋もれて見えなくなっていた（本人の指摘）。
+             * 選択中はいちばん下の段より暗く、彩度を上げたテーマ色にする
+             * （モノクロのテーマでは primary の彩度が低いので、灰色のまま段だけで
+             * 区別できる）。文字は同じ色相の濃い色で、
+             * `ColorMath.contrastRatio` が 4.5:1 以上になる値にしてある
+             * （`WidgetV33B7UiTest` でテーマ色ごとに確かめる）。
+             */
             fun accent(sat: Float, lightness: Float): Int =
                 hsl(hue, (chroma * sat).coerceIn(0f, 0.60f), lightness)
             Scheme(
@@ -245,8 +258,8 @@ object AppTheme {
                 onPrimary = inkFor(primary),
                 primaryContainer = accent(0.48f, 0.90f),
                 onPrimaryContainer = accent(0.62f, 0.18f),
-                secondaryContainer = accent(0.30f, 0.91f),
-                onSecondaryContainer = accent(0.45f, 0.20f),
+                secondaryContainer = accent(0.90f, 0.73f),
+                onSecondaryContainer = accent(1.00f, 0.12f),
                 surface = deepLightSurface(primary),
                 surfaceContainer = levels[2],
                 surfaceContainerHigh = levels[3],
@@ -265,7 +278,10 @@ object AppTheme {
                 // （カード・行・選択中の位置が View 側と Compose 側でずれない）。
                 primaryContainer = tone(base.primaryContainer, 0.32f, 1.3f),
                 onPrimaryContainer = tone(base.onPrimaryContainer, 0.92f, 1.0f),
-                secondaryContainer = tone(base.secondaryContainer, 0.24f, 1.3f),
+                // v3.3-beta7: 選択中の行（SegmentGroup）が、非選択の行
+                // （surfaceContainerHighest 0.215）と同じ明るさで色味だけの差に
+                // なっていた。少し明るくして、テーマ色の帯として分かるようにする。
+                secondaryContainer = tone(base.secondaryContainer, 0.34f, 1.3f),
                 onSecondaryContainer = tone(base.onSecondaryContainer, 0.90f, 1.0f),
                 surface = tone(base.surface, 0.055f, 1.6f),
                 surfaceContainer = tone(base.surfaceContainer, 0.115f, 1.6f),

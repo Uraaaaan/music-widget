@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 14+ dark theme: wallpaper-derived system tones. -->
+    <color name="m3_surface">@android:color/system_surface_container_dark</color>
+    <color name="m3_on_surface">@android:color/system_on_surface_dark</color>
+    <color name="m3_on_surface_variant">@android:color/system_on_surface_variant_dark</color>
+    <color name="m3_accent">@android:color/system_primary_container_dark</color>
+    <color name="m3_on_accent">@android:color/system_on_primary_container_dark</color>
+</resources>

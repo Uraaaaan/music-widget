@@ -211,11 +211,12 @@ class AtMusicBackupPrivacyTest {
     fun miscItemsAreInTheSpecifiedOrder() {
         val settings = source("SettingsScreens.kt")
         val misc = settings.substringAfter("private fun MiscDetail").substringBefore("private fun PrivacyDetail")
+        // v3.3-beta7: 本人の指定で 使い方 → ラボ → 更新履歴 → プライバシーポリシー → リセット。
         val order = listOf(
-            "R.string.privacy_title",
             "R.string.steps_title",
             "R.string.lab_title",
             "R.string.updates_title",
+            "R.string.privacy_title",
             "R.string.reset_title"
         ).map { misc.indexOf(it) }
         assertTrue("「その他」の項目が欠けている: $order", order.all { it >= 0 })
@@ -295,13 +296,12 @@ class AtMusicBackupPrivacyTest {
 
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
-        // v3.3-beta1: 更新のお知らせは現在の版の内容。
-        assertEquals("3.3-beta6", BuildConfig.VERSION_NAME)
-        assertEquals(60, BuildConfig.VERSION_CODE)
-        val changes = context.getString(R.string.update_33_changes)
-        assertTrue(changes.contains("全面ジャケット"))
-        assertTrue(changes.contains("ベータ版への切替機能"))
-        assertTrue(changes.contains("at Musicの自動バックアップ"))
+        // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
+        assertEquals("3.3-beta7", BuildConfig.VERSION_NAME)
+        assertEquals(61, BuildConfig.VERSION_CODE)
+        val changes = context.getString(Changelog.latestRes())
+        assertTrue(changes.contains("歌詞"))
+        assertTrue(changes.contains("外部設定"))
         assertFalse("必須指定が付いている", changes.contains("[必須]"))
         assertFalse(changes.contains("[min:"))
         assertEquals(

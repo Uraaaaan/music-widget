@@ -190,33 +190,26 @@ object PlayerLaunch {
     }
 
     /**
-     * バックグラウンド（受信側）からそのアプリを開く。
-     *
-     * ウィジェットのボタン・タップから呼ばれる想定。Android 10+ のバックグラウンド
-     * 起動制限で拒否されることがあるので、失敗しても例外は投げない。
+     * BroadcastReceiver など、ウィジェット操作のフォールバックから呼ぶ。
+     * 実際の音楽アプリ起動は必ず PlayerOpenActivity に委ね、起動直前の
+     * mayOpenNow() 再検証を通す。receiver からランチャー Intent / IntentSender /
+     * sessionActivity を直接実行する経路を残さない。
      */
     fun open(context: Context, packageName: String?): Boolean {
         val pkg = safe(packageName) ?: return false
-        launchIntent(context, pkg)?.let { intent ->
-            if (startSafely(context, intent)) return true
+        if (!mayOpenNow(context, pkg)) return false
+        val pending = activityIntent(
+            context,
+            PlayerOpenActivity.intent(context, pkg, allowStore = false),
+            requestCode = WidgetUpdater.RC_OPEN + 1
+        ) ?: return false
+        return try {
+            pending.send()
+            true
+        } catch (t: Throwable) {
+            Log.i(TAG, "revalidation activity failed: ${t.javaClass.simpleName}")
+            false
         }
-        intentSender(context, pkg)?.let { sender ->
-            try {
-                context.startIntentSender(sender, null, 0, 0, 0)
-                return true
-            } catch (t: Throwable) {
-                Log.i(TAG, "startIntentSender failed: ${t.javaClass.simpleName}")
-            }
-        }
-        sessionActivity(context, pkg)?.let { pending ->
-            try {
-                pending.send()
-                return true
-            } catch (t: Throwable) {
-                Log.i(TAG, "sessionActivity failed: ${t.javaClass.simpleName}")
-            }
-        }
-        return false
     }
 
     /** Play ストアの詳細ページ。ストアが無い端末ではブラウザ。 */

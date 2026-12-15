@@ -27,7 +27,14 @@ import android.service.notification.StatusBarNotification
  */
 class MusicNotificationListener : NotificationListenerService() {
 
+    @Volatile
     private var controller: MediaController? = null
+    @Volatile
+    private var callback: MediaController.Callback? = null
+    @Volatile
+    private var callbackEpoch: Long? = null
+    @Volatile
+    private var callbackRegistrationId: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -69,10 +76,14 @@ class MusicNotificationListener : NotificationListenerService() {
                     return
                 }
                 // 毎ティック、本物の再生位置へ合わせる（ドリフト防止）。
-                NowPlaying.syncPosition(controller?.playbackState)
-                // v3.2-bate6: Music Now は、ウィジェットの設定（バー・歌詞）に
-                // 関係なく、再生中は1秒ごとに集計する。
-                observeAtMusic()
+                // fullReset と直列化し、初期化後に古い tick が at Music を再保存しない。
+                val tickEpoch = NowPlaying.sessionEpoch()
+                if (callbackEpoch == tickEpoch) {
+                    NowPlaying.runIfSessionEpochCurrent(tickEpoch) {
+                        NowPlaying.syncPosition(controller?.playbackState, tickEpoch)
+                        observeAtMusicUnchecked()
+                    }
+                }
                 val app = this@MusicNotificationListener
                 // v3.2-bate15: 画面 OFF 中（や、バー・歌詞が両方 OFF のとき）は
                 // 描き直さないが、at Music の集計のため 1秒ティックは続ける。
@@ -165,7 +176,8 @@ class MusicNotificationListener : NotificationListenerService() {
      * 設定 > at Music が OFF のときは [MusicNowRepository.observe] を呼ばない
      * （集計を止める）。保存済みの集計には触らない。
      */
-    private fun observeAtMusic() {
+    /** 呼び出し側が sessionStateLock を保持しているときに実行する。 */
+    private fun observeAtMusicUnchecked() {
         if (!WidgetPrefs.atMusicEnabled(this)) return
         try {
             // v3.2: 集計は NowPlaying が補正した位置ではなく、セッションが返す
@@ -214,7 +226,10 @@ class MusicNotificationListener : NotificationListenerService() {
                     // ティッカーを回す（以前は基準が古いままで、歌詞の行が
                     // 進まない・止まったように見えることがあった）。
                     val service = this@MusicNotificationListener
-                    NowPlaying.syncPosition(controller?.playbackState)
+                    val epoch = NowPlaying.sessionEpoch()
+                    if (callbackEpoch == epoch) {
+                        NowPlaying.syncPosition(controller?.playbackState, epoch)
+                    }
                     // プロセスが回収されていれば歌詞も消えている。取り直す。
                     try {
                         LyricsRepository.ensure(service)
@@ -232,7 +247,10 @@ class MusicNotificationListener : NotificationListenerService() {
                     val saving = power?.isPowerSaveMode ?: false
                     Log.i(TAG, "power save mode changed: on=$saving")
                     // 省電力中は位置の更新が遅れることがある。実値に合わせ直す。
-                    NowPlaying.syncPosition(controller?.playbackState)
+                    val epoch = NowPlaying.sessionEpoch()
+                    if (callbackEpoch == epoch) {
+                        NowPlaying.syncPosition(controller?.playbackState, epoch)
+                    }
                     try {
                         LyricsRepository.ensure(this@MusicNotificationListener)
                     } catch (t: Throwable) {
@@ -288,6 +306,9 @@ class MusicNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        // fullReset() clears NowPlaying's application Context. Reattach it when this
+        // long-lived service is recreated so fresh, post-reset metadata can be saved.
+        NowPlaying.attach(this)
         Log.i(TAG, "service created")
         destroyed = false
         // v2.1-beta5: グレースピリオドの末にジャケ写が本当に無くなったら、
@@ -347,53 +368,80 @@ class MusicNotificationListener : NotificationListenerService() {
         }
     }
 
-    private val callback = object : MediaController.Callback() {
+    /**
+     * 登録時点の reset 世代・MediaSession token・登録 ID を捕捉する。
+     * fullReset 後に古い callback が遅れて届いても、現在の購読ではないため破棄する。
+     */
+    private fun createSessionCallback(
+        expectedEpoch: Long,
+        expectedToken: android.media.session.MediaSession.Token,
+        registrationId: Long
+    ): MediaController.Callback = object : MediaController.Callback() {
+
+        private fun isCurrent(): Boolean =
+            !destroyed &&
+                callbackRegistrationId == registrationId &&
+                callbackEpoch == expectedEpoch &&
+                NowPlaying.sessionEpoch() == expectedEpoch &&
+                controller?.sessionToken == expectedToken
+
         override fun onMetadataChanged(metadata: MediaMetadata?) {
-            NowPlaying.hasSession = true
-            NowPlaying.applyMetadata(metadata)
-            // v3.2-bate6: 曲が変わったら、Music Now のセッションを切り替える。
-            // v3.2-bate13: at Music が OFF のときは何もしない。
-            if (WidgetPrefs.atMusicEnabled(this@MusicNotificationListener)) {
-                try {
-                    // v3.2-bate15: 直前の曲の最後の端数（0〜1秒）は、この中で
-                    // 曲を切り替える前に足す（画面 OFF 中でも取りこぼさない）。
-                    MusicNowRepository.onTrackChanged(
-                        this@MusicNotificationListener,
-                        NowPlaying.title,
-                        NowPlaying.artist,
-                        NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist),
-                        NowPlaying.durationMs
-                    )
-                } catch (t: Throwable) {
-                    // 集計の失敗で再生監視を止めない。
+            if (!isCurrent()) return
+            val accepted = NowPlaying.runIfSessionEpochCurrent(expectedEpoch) {
+                if (!isCurrent()) return@runIfSessionEpochCurrent
+                NowPlaying.hasSession = true
+                if (!NowPlaying.applyMetadata(metadata, expectedEpoch)) return@runIfSessionEpochCurrent
+                // fullReset と直列化したまま at Music の曲切替処理まで完了させる。
+                if (WidgetPrefs.atMusicEnabled(this@MusicNotificationListener)) {
+                    try {
+                        MusicNowRepository.onTrackChanged(
+                            this@MusicNotificationListener,
+                            NowPlaying.title,
+                            NowPlaying.artist,
+                            NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist),
+                            NowPlaying.durationMs
+                        )
+                    } catch (t: Throwable) {
+                        // 集計の失敗で再生監視を止めない。
+                    }
                 }
             }
+            if (!accepted || !isCurrent()) return
             pushUpdate()
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            NowPlaying.hasSession = true
-            NowPlaying.applyPlaybackState(state)
-            // v3.2-bate6: 一時停止した時点で、Music Now の位置の基準を捨てる。
-            observeAtMusic()
+            if (!isCurrent()) return
+            val accepted = NowPlaying.runIfSessionEpochCurrent(expectedEpoch) {
+                if (!isCurrent()) return@runIfSessionEpochCurrent
+                NowPlaying.hasSession = true
+                if (!NowPlaying.applyPlaybackState(state, expectedEpoch)) {
+                    return@runIfSessionEpochCurrent
+                }
+                observeAtMusicUnchecked()
+            }
+            if (!accepted || !isCurrent()) return
             pushUpdate()
-            // v3.1-beta1: 再生が始まったら1秒更新を開始、止まったら即停止。
             syncProgressTicker()
         }
 
         override fun onSessionDestroyed() {
-            detach()
-            // v3.2: セッションが消えたら、最後に観測できた位置までで締める。
-            // それ以上は足さない（読めない時間を推測して水増ししない）。
-            if (WidgetPrefs.atMusicEnabled(this@MusicNotificationListener)) {
-                try {
-                    MusicNowRepository.onSessionLost(this@MusicNotificationListener)
-                } catch (t: Throwable) {
-                    // 集計の失敗で再生監視を止めない。
+            if (!isCurrent()) return
+            var processed = false
+            val accepted = NowPlaying.runIfSessionEpochCurrent(expectedEpoch) {
+                if (!isCurrent()) return@runIfSessionEpochCurrent
+                processed = true
+                detach()
+                if (WidgetPrefs.atMusicEnabled(this@MusicNotificationListener)) {
+                    try {
+                        MusicNowRepository.onSessionLost(this@MusicNotificationListener)
+                    } catch (t: Throwable) {
+                        // 集計の失敗で再生監視を止めない。
+                    }
                 }
+                NowPlaying.clear(expectedEpoch)
             }
-            NowPlaying.clear()
-            pushUpdate()
+            if (accepted && processed) pushUpdate()
         }
     }
 
@@ -429,10 +477,11 @@ class MusicNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (!NowPlaying.isEnabled(this, sbn?.packageName)) return
-        if (controller == null) {
+        val epoch = NowPlaying.sessionEpoch()
+        if (controller == null || callbackEpoch != epoch) {
             bindController()
         } else {
-            readNow()
+            readNow(epoch)
         }
     }
 
@@ -445,56 +494,74 @@ class MusicNotificationListener : NotificationListenerService() {
     }
 
     private fun bindController() {
+        // The service may already be alive when fullReset() clears appContext.
+        // Reattach before reading a fresh session in the new epoch.
+        NowPlaying.attach(this)
+        val epoch = NowPlaying.sessionEpoch()
         val fresh = SessionAccess.activeController(this)
         if (fresh == null) {
             detach()
-            NowPlaying.hasSession = false
+            NowPlaying.runIfSessionEpochCurrent(epoch) {
+                NowPlaying.hasSession = false
+            }
             pushUpdate()
             return
         }
-        NowPlaying.packageName = fresh.packageName
         val sameSession = controller?.sessionToken == fresh.sessionToken
-        if (!sameSession) {
-            Log.i(TAG, "session rebound: ${fresh.packageName}")
+        val sameEpoch = callbackEpoch == epoch && callback != null
+        if (!sameSession || !sameEpoch) {
             detach()
             controller = fresh
+            val registrationId = ++callbackRegistrationId
+            val newCallback = createSessionCallback(epoch, fresh.sessionToken, registrationId)
+            callback = newCallback
+            callbackEpoch = epoch
             try {
-                fresh.registerCallback(callback, mainHandler)
+                fresh.registerCallback(newCallback, mainHandler)
             } catch (e: Exception) {
-                // Session died between lookup and registration.
+                // Session died between lookup and registration. A later session change retries.
             }
         }
-        readNow()
+        readNow(epoch)
     }
 
-    private fun readNow() {
+    private fun readNow(expectedEpoch: Long) {
+        if (expectedEpoch != NowPlaying.sessionEpoch() || callbackEpoch != expectedEpoch) return
         val current = controller ?: return
+        val registrationId = callbackRegistrationId
+        val expectedToken = current.sessionToken
         // v2.0-beta3: オフにされたアプリのセッションは読まない（選び直す）。
         if (!NowPlaying.isEnabled(this, current.packageName)) {
             detach()
             bindController()
             return
         }
-        NowPlaying.hasSession = true
-        NowPlaying.packageName = current.packageName
-        // v2.0-beta3: 実際に鳴っているアプリだけを「最後に使ったアプリ」として覚える。
-        // （止まっているセッションで上書きすると、Apple Music を落としたときに
-        //   Amazon Music を選んでしまう。）
-        if (NowPlaying.isPlayingState(current.playbackState?.state)) {
-            WidgetPrefs.setLastMusicPackage(this, current.packageName)
+        var applied = false
+        val accepted = NowPlaying.runIfSessionEpochCurrent(expectedEpoch) {
+            // bindController()/detach() が並行して購読先を変えていたら、取得済みの
+            // 古いcontroller情報は新しい購読のデータとして保存しない。
+            if (registrationId != callbackRegistrationId ||
+                callbackEpoch != expectedEpoch || controller?.sessionToken != expectedToken
+            ) return@runIfSessionEpochCurrent
+            NowPlaying.hasSession = true
+            NowPlaying.packageName = current.packageName
+            // 実際に鳴っているアプリだけを「最後に使ったアプリ」として覚える。
+            if (NowPlaying.isPlayingState(current.playbackState?.state)) {
+                WidgetPrefs.setLastMusicPackage(this, current.packageName)
+            }
+            applied = NowPlaying.applyMetadata(current.metadata, expectedEpoch) &&
+                NowPlaying.applyPlaybackState(current.playbackState, expectedEpoch)
+            if (applied) {
+                NowPlaying.syncPosition(current.playbackState, expectedEpoch)
+                observeAtMusicUnchecked()
+            }
         }
-        NowPlaying.applyMetadata(current.metadata)
-        NowPlaying.applyPlaybackState(current.playbackState)
-        // v3.2-bate14: セッションに再接続した直後は、再生位置の基準を実値へ
-        // 合わせ直す（前のセッションの基準のままだと、歌詞の行がずれたまま）。
-        NowPlaying.syncPosition(current.playbackState)
+        if (!accepted || !applied) return
         try {
             LyricsRepository.ensure(this)
         } catch (t: Throwable) {
             // 歌詞の取り直しに失敗しても、再生監視は続ける。
         }
-        // v3.2-bate6: 画面を開いたとき・通知が来たときに、Music Now の状態も1回見る。
-        observeAtMusic()
         pushUpdate()
     }
 
@@ -517,12 +584,20 @@ class MusicNotificationListener : NotificationListenerService() {
     }
 
     private fun detach() {
+        val oldController = controller
+        val oldCallback = callback
+        // 登録解除前でも、キュー済みの古いイベントが実行されないよう先に無効化。
+        callbackRegistrationId++
+        callback = null
+        callbackEpoch = null
+        controller = null
         try {
-            controller?.unregisterCallback(callback)
+            if (oldController != null && oldCallback != null) {
+                oldController.unregisterCallback(oldCallback)
+            }
         } catch (e: Exception) {
             // Ignore.
         }
-        controller = null
     }
 
     private fun pushUpdate() {
@@ -538,6 +613,18 @@ class MusicNotificationListener : NotificationListenerService() {
 
         /** v3.1-beta8: ウィジェット設置時に 1秒更新を開始してもらうアクション。 */
         const val ACTION_SYNC_PROGRESS = "com.musicwidget.app.action.SYNC_PROGRESS"
+
+        /** 完全初期化後、現在の MediaSession を新しい世代で購読し直す。 */
+        fun requestRebind(context: Context) {
+            try {
+                context.startService(
+                    Intent(context, MusicNotificationListener::class.java)
+                        .setAction(ACTION_REBIND)
+                )
+            } catch (e: Exception) {
+                // 通知アクセスが無い・バックグラウンド制限などでは次回接続時に再購読する。
+            }
+        }
 
         /** ウィジェットが置かれたら、リスナーに再生バーの1秒更新を始めさせる。 */
         fun requestProgressSync(context: Context) {

@@ -56,7 +56,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val state = remember { AppState(this) }
+            // v3.3-beta7: 作り直し（表示モードの切替など）では、開いていたタブ・画面を
+            // 保存値から戻す（以前はデザインタブへ戻ってしまっていた）。
+            val state = remember { AppState(this, savedInstanceState) }
             appState = state
             // 曲の取り直しやウィジェット更新で失敗しても、画面は落とさない。
             LaunchedEffect(Unit) {
@@ -86,6 +88,15 @@ class MainActivity : ComponentActivity() {
         NotificationPermission.markAsked(this)
         runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
             .onFailure { Log.w("MainActivity", "permission request failed", it) }
+    }
+
+    /**
+     * v3.3-beta7: 表示モードの切替・完全初期化の `recreate()` で、開いていた画面を
+     * 失わないようにタブ・ルートを保存する。
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        appState?.saveUiState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {

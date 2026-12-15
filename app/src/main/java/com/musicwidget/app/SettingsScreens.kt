@@ -210,6 +210,9 @@ fun SettingsSheet(state: AppState) {
             }
 
             if (confirmInquiry) {
+                // v3.3-beta7: ダイアログ表示中の戻るジェスチャーで、シートごと閉じて
+                // ホーム画面に戻らないよう、戻るはここで受ける（ダイアログだけ閉じる）。
+                BackHandler { confirmInquiry = false }
                 AlertDialog(
                     onDismissRequest = { confirmInquiry = false },
                     title = { Text(stringRes(R.string.inquiry_title)) },
@@ -471,7 +474,6 @@ fun SettingsScreen(state: AppState, route: Route) {
         Route.PRIVACY -> stringRes(R.string.privacy_title)
         Route.UPDATES -> stringRes(R.string.updates_title)
         Route.LAB -> stringRes(R.string.lab_title)
-        Route.REMOTE_CONFIG -> stringRes(R.string.remote_title)
         Route.LYRICS_PIN -> stringRes(R.string.lyrics_pin_title)
         Route.RESET -> stringRes(R.string.reset_title)
         Route.MAIN -> stringRes(R.string.settings_title)
@@ -494,7 +496,6 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.PRIVACY -> PrivacyDetail()
             Route.UPDATES -> UpdatesDetail()
             Route.LAB -> LabDetail(state)
-            Route.REMOTE_CONFIG -> RemoteConfigDetail(state)
             Route.LYRICS_PIN -> LyricsPinDetail(state)
             Route.RESET -> ResetDetail(state)
             Route.MAIN -> Unit
@@ -942,9 +943,11 @@ private fun AtMusicDetail(state: AppState) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp)
     )
+    // v3.3-beta7: 下の「引き継ぎ」（SheetItem・白いカード）と揃えて、白にする
+    // （以前は surfaceContainerLow で、同じ画面のカードなのに色が違っていた）。
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             SwitchRow(
@@ -1024,15 +1027,9 @@ private fun LabDetail(state: AppState) {
         onCheckedChange = { state.setBetaChannel(it) },
         index = 0
     )
-    // v3.3-beta1: 外部設定（署名済み JSON の取得）。
-    SheetItem(
-        iconRes = R.drawable.ic_update_download,
-        title = stringRes(R.string.lab_remote_label),
-        subtitle = stringRes(R.string.lab_remote_subtitle),
-        badge = SheetBadge.Updates,
-        index = 1
-    ) { state.open(Route.REMOTE_CONFIG) }
-    // v3.3: 「歌詞の指定」は通常機能にし、デザインタブの「表示」カード（歌詞の設定）へ
+    // v3.3-beta7: 外部設定は標準機能になり、専用画面と ON/OFF を廃止した。
+    // ラボに残るのは「ベータ版に切り替え」だけ。
+    // v3.3: 「歌詞の指定」は通常機能にし、デザインタブの独立した「歌詞」カードへ
     // 移した。ラボには残さない（本人の指定）。
 }
 
@@ -1401,15 +1398,8 @@ private fun MiscDetail(state: AppState) {
         ) { state.open(Route.PREPARE) }
     }
 
-    // v3.2.2: 上から プライバシーポリシー → 使い方 → ラボ → 更新履歴 → リセット。
-    SheetItem(
-        iconRes = R.drawable.ic_shield,
-        title = stringRes(R.string.privacy_title),
-        subtitle = stringRes(R.string.privacy_subtitle),
-        badge = SheetBadge.Privacy,
-        index = index++
-    ) { state.open(Route.PRIVACY) }
-
+    // v3.3-beta7: 上から 使い方 → ラボ → 更新履歴 → プライバシーポリシー → リセット
+    // （本人の指定）。リセットは取り返せない操作なので、いちばん下に置く。
     SheetItem(
         iconRes = R.drawable.ic_book,
         title = stringRes(R.string.steps_title),
@@ -1418,7 +1408,7 @@ private fun MiscDetail(state: AppState) {
         index = index++
     ) { state.open(Route.USAGE) }
 
-    // v3.2.1: 試験的な機能は「ラボ」にまとめる（いまは間奏の自動検知だけ）。
+    // v3.2.1: 試験的な機能は「ラボ」にまとめる（いまはベータ版の切替だけ）。
     SheetItem(
         iconRes = R.drawable.ic_lab,
         title = stringRes(R.string.lab_title),
@@ -1430,10 +1420,19 @@ private fun MiscDetail(state: AppState) {
     SheetItem(
         iconRes = R.drawable.ic_history,
         title = stringRes(R.string.updates_title),
-        subtitle = stringRes(R.string.updates_subtitle),
+        // v3.3-beta7: 「v3.2.2 の変更点」の固定をやめ、いまの版を出す。
+        subtitle = stringRes(R.string.updates_subtitle, BuildConfig.VERSION_NAME),
         badge = SheetBadge.Updates,
         index = index++
     ) { state.open(Route.UPDATES) }
+
+    SheetItem(
+        iconRes = R.drawable.ic_shield,
+        title = stringRes(R.string.privacy_title),
+        subtitle = stringRes(R.string.privacy_subtitle),
+        badge = SheetBadge.Privacy,
+        index = index++
+    ) { state.open(Route.PRIVACY) }
 
     // リセットは取り返せない操作なので、いちばん下に置く（誤タップしにくくする）。
     SheetItem(
@@ -1496,8 +1495,9 @@ private fun UpdatesDetail() {
             Spacer(Modifier.height(10.dp))
             Text(
                 // v3.2: **太字** を安全に太字表示にする。
-                // v3.2.2: いまの版の変更点を出す。
-                BoldText.annotated(stringRes(R.string.update_322_changes)),
+                // v3.3-beta7: 起動時のお知らせと同じ [Changelog] から取る
+                // （以前は v3.2.2 の文面が固定で入っていた）。
+                BoldText.annotated(stringRes(Changelog.latestRes())),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
@@ -1639,6 +1639,8 @@ private fun ResetDetail(state: AppState) {
     }
 
     if (confirmMusicNow) {
+        // v3.3-beta7: ポップアップ中の戻るで画面（Activity）ごと閉じない。
+        BackHandler { confirmMusicNow = false }
         AlertDialog(
             onDismissRequest = { confirmMusicNow = false },
             title = { Text(stringRes(R.string.reset_music_now_title)) },
@@ -1663,6 +1665,7 @@ private fun ResetDetail(state: AppState) {
     }
 
     if (confirmCrash) {
+        BackHandler { confirmCrash = false }
         AlertDialog(
             onDismissRequest = { confirmCrash = false },
             title = { Text(stringRes(R.string.reset_crash_title)) },
@@ -1687,6 +1690,7 @@ private fun ResetDetail(state: AppState) {
     }
 
     if (confirmFull) {
+        BackHandler { confirmFull = false }
         AlertDialog(
             onDismissRequest = { confirmFull = false },
             title = { Text(stringRes(R.string.reset_full_title)) },
@@ -1725,6 +1729,8 @@ internal fun ResetFailureDialog(state: AppState) {
     if (items.isEmpty() || state.resetFailureDismissed) return
     val labels = items.mapNotNull { ResetCleanup.labelRes(it) }
         .map { stringRes(it) }
+    // v3.3-beta7: 戻るジェスチャーでは、この案内だけを閉じる。
+    BackHandler { state.dismissResetFailure() }
     AlertDialog(
         onDismissRequest = { state.dismissResetFailure() },
         title = { Text(stringRes(R.string.reset_full_partial_title)) },

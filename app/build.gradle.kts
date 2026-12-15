@@ -237,8 +237,13 @@ android {
         //  - 完全初期化: last_music_package の削除漏れ・LastTrack.clear() の結果と再試行。
         //  - ウィジェットのタップを PlayerOpenActivity での実行時再検証に統一。
         //  - API レベル判定の一元化、Lint / CI の失敗条件、プライバシーポリシー・README。
-        versionCode = 60
-        versionName = "3.3-beta6"
+        // v3.3-beta7（2026-12-15）:
+        //  - fullReset と MediaSession metadata callback を同一ロック・世代番号で直列化。
+        //  - callback を世代 / SessionToken / 登録IDで識別し、初期化前のイベントを拒否。
+        //  - Receiver のフォールバック起動も PlayerOpenActivity の実行時再検証へ統一。
+        //  - API 34 専用 system_* 色を values-v34 / values-night-v34 へ分離。
+        versionCode = 61
+        versionName = "3.3-beta7"
     }
 
     signingConfigs {

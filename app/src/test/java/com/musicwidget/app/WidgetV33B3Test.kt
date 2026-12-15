@@ -417,10 +417,13 @@ class WidgetV33B3Test {
     }
 
     @Test
-    fun aDisabledRemoteConfigLeavesOnlyTheBuiltInPlayers() {
+    fun aClearedRemoteConfigLeavesOnlyTheBuiltInPlayers() {
         val extra = "com.example.music"
         applyRemoteConfig(preset("x", Color.BLACK), supportedApp = extra)
-        WidgetPrefs.setRemoteConfigEnabled(context, false)
+        assertTrue("外部設定のアプリが対応一覧に入っていない", NowPlaying.supportedPackages(context).contains(extra))
+        // v3.3-beta7: 「利用する」の ON/OFF を廃止したので、代わりに設定を消した状態
+        // （未取得・期限切れ・検証失敗と同じ扱い）で確かめる。
+        RemoteConfigManager.clear(context)
         val packages = NowPlaying.supportedPackages(context)
         assertEquals(NowPlaying.SUPPORTED_PACKAGES, packages)
         assertFalse(packages.contains(extra))

@@ -422,8 +422,16 @@ class WidgetV33B6Test {
         val appState = source("AppState.kt")
         val reset = appState.substringAfter("fun fullReset()").substringBefore("private fun ")
         assertTrue(
-            "完全初期化が LastTrack.clear の結果を受け取っていない",
-            reset.contains("val trackClear = LastTrack.clear(activity)")
+            "完全初期化が世代更新とLastTrack.clearの結果をまとめて受け取っていない",
+            reset.contains("val trackClear = NowPlaying.resetAndClearLastTrack(activity)")
+        )
+        val nowPlaying = source("NowPlaying.kt")
+        assertTrue(
+            "世代更新とLastTrack.clearが同一ロック内にない",
+            nowPlaying.contains("fun resetAndClearLastTrack(context: Context)") &&
+                nowPlaying.substringAfter("fun resetAndClearLastTrack(context: Context)")
+                    .substringBefore("private fun resetLocked()")
+                    .contains("LastTrack.clear(context)")
         )
         assertTrue(reset.contains("resetFailureItems = trackClear.failed"))
         assertTrue(reset.contains("ResetCleanup.record("))

@@ -3,6 +3,7 @@ package com.musicwidget.app
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -83,6 +84,8 @@ fun UpdateNoticeDialog() {
     }
 
     if (!show) return
+    // v3.3-beta7: 戻るジェスチャーでは、このお知らせだけを閉じる。
+    BackHandler { show = false }
     AlertDialog(
         onDismissRequest = { show = false },
         title = {
@@ -96,14 +99,8 @@ fun UpdateNoticeDialog() {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // v3.2: update_dialog_body は空（表示しない）。変更点だけを出す。
                 // v3.3-beta2: この版の変更点を出す（beta2 以降は専用の文面）。
-                val notesRes = when {
-                    BuildConfig.VERSION_NAME.contains("beta6") -> R.string.update_33b6_changes
-                    BuildConfig.VERSION_NAME.contains("beta5") -> R.string.update_33b5_changes
-                    BuildConfig.VERSION_NAME.contains("beta4") -> R.string.update_33b4_changes
-                    BuildConfig.VERSION_NAME.contains("beta3") -> R.string.update_33b3_changes
-                    BuildConfig.VERSION_NAME.contains("beta2") -> R.string.update_33b2_changes
-                    else -> R.string.update_33_changes
-                }
+                // v3.3-beta7: 「更新履歴」と同じ [Changelog] を見る（片方だけ古くならない）。
+                val notesRes = Changelog.latestRes()
                 Text(
                     BoldText.annotated(stringRes(notesRes)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -130,6 +127,8 @@ fun UpdateAvailableDialog(
 ) {
     val context = LocalContext.current
     val summary = remember(update.body) { UpdateChecker.summary(update.body) }
+    // v3.3-beta7: 戻るジェスチャーでは、このダイアログだけを閉じる。
+    BackHandler { onDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -193,6 +192,8 @@ fun VersionInfoDialog(
         return
     }
     val checking = state.updateChecking
+    // v3.3-beta7: 戻るジェスチャーでは、このダイアログだけを閉じる。
+    BackHandler { onDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -239,6 +240,9 @@ fun VersionInfoDialog(
 fun ForcedUpdateDialog(state: AppState) {
     val context = LocalContext.current
     val forced = state.forcedUpdate ?: return
+    // v3.3-beta7: 閉じる道を作らない（タップ外・戻るキーとも無効）。
+    // 戻るジェスチャーで画面（Activity）ごと閉じてしまわないよう、ここで受け止める。
+    BackHandler { }
     AlertDialog(
         // 閉じる道を作らない（タップ外・戻るキーとも無効）。
         onDismissRequest = { },

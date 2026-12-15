@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -46,8 +47,7 @@ enum class Route(val depth: Int) {
     /** v3.2.2: 「at Music > 引き継ぎ」（別の端末へ再生履歴を移す）。 */
     AT_MUSIC_TRANSFER(2),
 
-    /** v3.3-beta1: 「その他 > ラボ > 外部設定」（署名付き JSON の取得）。 */
-    REMOTE_CONFIG(3),
+    // v3.3-beta7: 「その他 > ラボ > 外部設定」は廃止した（標準機能として裏で取得する）。
 
     /** v3.3-beta2: 「その他 > ラボ > 歌詞の指定」（曲ごとに LRCLIB のトラックを固定）。 */
     LYRICS_PIN(3)
@@ -68,13 +68,22 @@ enum class MainTab { DESIGN, MUSIC_NOW, SETTINGS }
  * 1つ進めて、画面が [Look] を読み直す（＝プレビューもウィジェットも更新する）。
  */
 @Stable
-class AppState(val activity: MainActivity) {
+class AppState(
+    val activity: MainActivity,
+    /**
+     * v3.3-beta7: `activity.recreate()` の前後で、開いていた画面（タブ・ルート）を
+     * 戻すための保存値。表示モード（自動 / ライト / ダーク）を切り替えると
+     * 画面を作り直すため、これが無いとデザインタブへ戻ってしまっていた。
+     * 新規起動（null）ではこれまでどおりデザインタブから始まる。
+     */
+    restored: Bundle? = null
+) {
 
-    var route by mutableStateOf(Route.MAIN)
+    var route by mutableStateOf(restoredRoute(restored))
         private set
 
     /** v3.2-bate6: 下部バーの選択中タブ（メイン画面だけ）。 */
-    var tab by mutableStateOf(MainTab.DESIGN)
+    var tab by mutableStateOf(restoredTab(restored))
         private set
 
     /** v3.2-bate6: Music Now で見ている期間（今月 / 過去の月 / 年間まとめ）。 */
@@ -84,7 +93,23 @@ class AppState(val activity: MainActivity) {
         private set
 
     /** v3.2-bate10: 戻る先の履歴（「その他」の子項目から親へ戻るため）。 */
-    private val history = ArrayDeque<Route>()
+    private val history = ArrayDeque<Route>().apply {
+        restored?.getStringArrayList(KEY_HISTORY)?.forEach { name ->
+            restoredRouteName(name)?.let { addLast(it) }
+        }
+    }
+
+    /**
+     * v3.3-beta7: 開いているタブとルートを、Activity の作り直しに渡す。
+     *
+     * 表示モードの切り替え（[setThemeMode]）と完全初期化の `recreate()` では
+     * `onSaveInstanceState` が呼ばれるので、そこでこれを書き出す。
+     */
+    fun saveUiState(outState: Bundle) {
+        outState.putString(KEY_TAB, tab.name)
+        outState.putString(KEY_ROUTE, route.name)
+        outState.putStringArrayList(KEY_HISTORY, ArrayList(history.map { it.name }))
+    }
 
     var sheetOpen by mutableStateOf(false)
     var style by mutableStateOf(WidgetUpdater.Style.ONE_UI)
@@ -170,6 +195,9 @@ class AppState(val activity: MainActivity) {
     fun checkForUpdates() {
         if (updateChecking) return
         updateChecking = true
+        // v3.3-beta7: 外部設定は標準機能。バージョン確認と同時に裏で取得する
+        // （前回の取得から間隔が空いているときだけ通信する）。
+        fetchRemoteConfigInBackground()
         Thread({
             val result = try {
                 UpdateState.checkNow(activity, BuildConfig.VERSION_NAME)
@@ -279,6 +307,8 @@ class AppState(val activity: MainActivity) {
         if (!updateCheckStarted) {
             updateCheckStarted = true
             checkForUpdates()
+            // v3.3-beta7: 開いている間は、一定間隔でも外部設定を見に行く。
+            scheduleRemoteConfigChecks()
         }
     }
 
@@ -522,9 +552,6 @@ class AppState(val activity: MainActivity) {
     var remoteVersion by mutableIntStateOf(0)
         private set
 
-    var remoteUpdating by mutableStateOf(false)
-        private set
-
     fun remoteState(): RemoteConfigState = RemoteConfigManager.state(activity)
 
     fun remoteColorPresets(): List<RemoteColorPreset> = RemoteConfigApplier.colorPresets(activity)
@@ -533,11 +560,52 @@ class AppState(val activity: MainActivity) {
 
     fun remoteTips(): List<RemoteTip> = RemoteConfigApplier.tips(activity)
 
-    fun setRemoteConfigEnabled(enabled: Boolean) {
-        RemoteConfigManager.setEnabled(activity, enabled)
-        remoteVersion++
-        push()
-        scheduleWidgetUpdate()
+    // v3.3-beta7: 外部設定の専用画面・ON/OFF スイッチ・「今すぐ更新」は廃止した。
+    // バージョン確認と同じ裏の処理で、間隔を空けて自動で取得する（[checkForUpdates]）。
+
+    /**
+     * v3.3-beta7: 外部設定の自動取得（タスクキーが押されたとき・定期）。
+     *
+     * 通信は裏のスレッドで行う。新しい設定が入ったときだけ画面とウィジェットを
+     * 塗り直す（失敗しても今の設定は壊れないので、何も知らせない）。
+     */
+    private fun fetchRemoteConfigInBackground() {
+        if (remoteFetching) return
+        remoteFetching = true
+        Thread({
+            val applied = try {
+                RemoteConfigManager.autoCheck(activity)
+            } catch (t: Throwable) {
+                false
+            }
+            updateCheckHandler.post {
+                remoteFetching = false
+                if (!applied) return@post
+                remoteVersion++
+                push()
+                scheduleWidgetUpdate()
+            }
+        }, "remote-config-auto").apply { isDaemon = true }.start()
+    }
+
+    /** 自動取得の多重実行を防ぐ。 */
+    @Volatile
+    private var remoteFetching = false
+
+    /** v3.3-beta7: 外部設定の定期取得の間隔と、その予約。 */
+    private val remoteCheckHandler = Handler(Looper.getMainLooper())
+    private val remoteCheckTask = object : Runnable {
+        override fun run() {
+            if (activity.isDestroyed || activity.isFinishing) return
+            fetchRemoteConfigInBackground()
+            remoteCheckHandler.postDelayed(this, RemoteConfigManager.AUTO_CHECK_INTERVAL_MS)
+        }
+    }
+
+    /** アプリが開いている間、一定間隔で外部設定を見に行く（6時間おき）。 */
+    private fun scheduleRemoteConfigChecks() {
+        remoteCheckHandler.removeCallbacks(remoteCheckTask)
+        remoteCheckHandler.postDelayed(remoteCheckTask, RemoteConfigManager.AUTO_CHECK_INTERVAL_MS)
     }
 
     fun setRemoteColorPreset(id: String) {
@@ -552,34 +620,6 @@ class AppState(val activity: MainActivity) {
         remoteVersion++
         push()
         scheduleWidgetUpdate()
-    }
-
-    /**
-     * 「今すぐ更新」。連続タップによる多重通信を防ぐため、実行中は何もしない。
-     * 通信は裏のスレッドで行い、結果だけを画面へ返す。
-     */
-    fun updateRemoteConfig() {
-        if (remoteUpdating) return
-        remoteUpdating = true
-        Thread({
-            val outcome = try {
-                RemoteConfigManager.updateNow(activity)
-            } catch (t: Throwable) {
-                null
-            }
-            activity.runOnUiThread {
-                remoteUpdating = false
-                remoteVersion++
-                val message = when (outcome?.status) {
-                    RemoteConfigStatus.OK -> R.string.remote_update_success
-                    RemoteConfigStatus.SIGNATURE_FAILED -> R.string.remote_update_signature_failed
-                    else -> R.string.remote_update_failed
-                }
-                toast(activity.getString(message))
-                push()
-                scheduleWidgetUpdate()
-            }
-        }, "remote-config-update").apply { isDaemon = true }.start()
     }
 
     // ------------------------------- v3.2.1 One UI 2×2 の下部グラデ --//
@@ -875,22 +915,21 @@ class AppState(val activity: MainActivity) {
      * at Music の初期値は OFF（新規インストールと同じ）になる。
      */
     fun fullReset() {
+        // 先に世代を更新して callback / tick を無効化し、LastTrack を同じロック内で削除。
+        // その後に他の保存領域を消すことで、古い at Music callback の書き戻しも防ぐ。
+        val trackClear = NowPlaying.resetAndClearLastTrack(activity)
         WidgetPrefs.reset(activity)
         // v3.3-beta1: 外部設定の保存ファイルと状態も消す（初期状態 OFF）。
         RemoteConfigManager.clear(activity)
         AppTheme.reset(activity)
         MusicNowRepository.clear(activity)
         LyricsRepository.clearCache(activity)
-        // v3.3-beta6（指示書 1-3）: 削除の結果を受け取る。失敗した項目があれば
-        // 成功扱いにせず、項目を名指しして再試行の入口を出す。
-        val trackClear = LastTrack.clear(activity)
         // v3.2-bate14: 共有画像のキャッシュと、クラッシュの診断情報も消す。
         ShareCard.clear(activity)
         CrashStore.delete(activity)
         crashLogPresent = false
         resetFailureItems = trackClear.failed
         ResetCleanup.record(activity, trackClear.failed)
-        NowPlaying.reset()
         musicNowPeriod = MusicNowRepository.currentPeriod()
         style = WidgetUpdater.Style.ONE_UI
         // v3.2.1: デザイン画面のアコーディオンは、起動直後と同じ「全部閉じた」状態へ。
@@ -901,6 +940,8 @@ class AppState(val activity: MainActivity) {
         revision++
         themeVersion++
         scheduleWidgetUpdate()
+        // 世代が更新されたので、既存 callback を破棄して現在の MediaSession を再購読する。
+        MusicNotificationListener.requestRebind(activity)
         // テーマ（ライト/ダーク・配色）も初期値に戻るので、画面ごと作り直す。
         try {
             activity.recreate()
@@ -1272,6 +1313,25 @@ class AppState(val activity: MainActivity) {
             else -> R.string.color_dynamic
         }
     )
+
+    companion object {
+        /** v3.3-beta7: 画面の保存キー（[saveUiState] と MainActivity の保存で共有）。 */
+        private const val KEY_TAB = "com.musicwidget.app.ui.TAB"
+        private const val KEY_ROUTE = "com.musicwidget.app.ui.ROUTE"
+        private const val KEY_HISTORY = "com.musicwidget.app.ui.HISTORY"
+
+        /** 保存値の名前からルートを戻す（未知の名前は無視）。 */
+        private fun restoredRouteName(name: String?): Route? =
+            Route.values().firstOrNull { it.name == name }
+
+        private fun restoredRoute(restored: Bundle?): Route =
+            restoredRouteName(restored?.getString(KEY_ROUTE)) ?: Route.MAIN
+
+        private fun restoredTab(restored: Bundle?): MainTab {
+            val name = restored?.getString(KEY_TAB) ?: return MainTab.DESIGN
+            return MainTab.values().firstOrNull { it.name == name } ?: MainTab.DESIGN
+        }
+    }
 }
 
 /**

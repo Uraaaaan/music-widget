@@ -209,19 +209,24 @@ object NowPlaying {
      * していたのが、再生中に歌詞が同じ行で固まる原因だった
      * （毎秒、時間がその瞬間に巻き戻っていた）。
      */
-    fun syncPosition(state: PlaybackState?) {
-        if (state == null) {
-            playbackSpeed = 0f
-            return
+    fun syncPosition(state: PlaybackState?, expectedEpoch: Long? = null): Boolean =
+        synchronized(sessionStateLock) {
+            if (expectedEpoch != null && sessionEpochCounter.get() != expectedEpoch) {
+                return@synchronized false
+            }
+            if (state == null) {
+                playbackSpeed = 0f
+                return@synchronized true
+            }
+            val now = SystemClock.elapsedRealtime()
+            positionMs = state.position.coerceAtLeast(0L)
+            positionAtElapsed = ProgressSync.positionBase(now, state.lastPositionUpdateTime)
+            playbackSpeed = ProgressSync.speedFor(
+                ProgressSync.isPlayingState(state.state),
+                state.playbackSpeed
+            )
+            true
         }
-        val now = SystemClock.elapsedRealtime()
-        positionMs = state.position.coerceAtLeast(0L)
-        positionAtElapsed = ProgressSync.positionBase(now, state.lastPositionUpdateTime)
-        playbackSpeed = ProgressSync.speedFor(
-            ProgressSync.isPlayingState(state.state),
-            state.playbackSpeed
-        )
-    }
 
     /**
      * v2.1-beta3.0.4: 最後に聴いた曲を残すための Context。
@@ -231,20 +236,42 @@ object NowPlaying {
     @Volatile
     private var appContext: Context? = null
 
+    /**
+     * 初期化と MediaSession 由来のメタデータ反映を直列化するロック。
+     * fullReset が LastTrack.clear() を完了するまで、古い callback の保存を通さない。
+     */
+    private val sessionStateLock = Any()
+    private val sessionEpochCounter = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** MediaSession callback の登録時に取得し、初期化後の古いイベントを拒否する世代。 */
+    fun sessionEpoch(): Long = sessionEpochCounter.get()
+
+    /** expectedEpoch が現在の世代なら、処理全体を初期化と直列化して実行する。 */
+    fun runIfSessionEpochCurrent(expectedEpoch: Long, block: () -> Unit): Boolean =
+        synchronized(sessionStateLock) {
+            if (sessionEpochCounter.get() != expectedEpoch) return@synchronized false
+            block()
+            true
+        }
+
     fun attach(context: Context) {
-        if (appContext == null) appContext = context.applicationContext
+        synchronized(sessionStateLock) {
+            if (appContext == null) appContext = context.applicationContext
+        }
     }
 
     /** メモリが空（プロセスが切り替わった）のときだけ、最後の曲を戻す。 */
     fun restoreLast(context: Context) {
-        attach(context)
-        if (title.isBlank() && albumArt == null) {
-            LastTrack.restore(context)
-            // v3.3-beta4: 曲だけでなく **開く先のアプリ** も戻す（指示書 5 章）。
-            // 以前はここで既定の Apple Music のままになっていて、Spotify だけを
-            // 使っている人が、セッションの切れたあとにウィジェットをタップすると
-            // Apple Music（未インストールならストア）が開いていた。
-            packageName = startPackage(context)
+        synchronized(sessionStateLock) {
+            attach(context)
+            if (title.isBlank() && albumArt == null) {
+                LastTrack.restore(context)
+                // v3.3-beta4: 曲だけでなく **開く先のアプリ** も戻す（指示書 5 章）。
+                // 以前はここで既定の Apple Music のままになっていて、Spotify だけを
+                // 使っている人が、セッションの切れたあとにウィジェットをタップすると
+                // Apple Music（未インストールならストア）が開いていた。
+                packageName = startPackage(context)
+            }
         }
     }
 
@@ -353,19 +380,43 @@ object NowPlaying {
      * 戻る、という食い違いが起きていた。再生状態だけ false にして、
      * 「同期している」見た目を保つ。
      */
-    fun clear() {
+    fun clear(expectedEpoch: Long? = null): Boolean = synchronized(sessionStateLock) {
+        if (expectedEpoch != null && sessionEpochCounter.get() != expectedEpoch) {
+            return@synchronized false
+        }
         hasSession = false
         isPlaying = false
         optimisticUntilMs = 0L
         playbackSpeed = 0f
+        true
     }
 
     /** 完全に空にする（リセット用。通常のセッション終了では使わない）。 */
     fun reset() {
-        clear()
+        synchronized(sessionStateLock) {
+            resetLocked()
+        }
+    }
+
+    /**
+     * 完全初期化専用。世代更新・メモリ状態の初期化・LastTrack.clear() を同じロックで
+     * 実行する。古い callback が先に保存中なら、その完了後に削除し、削除後なら
+     * callback 側の expectedEpoch 判定で保存を拒否する。
+     */
+    fun resetAndClearLastTrack(context: Context): LastTrack.ClearResult =
+        synchronized(sessionStateLock) {
+            resetLocked()
+            LastTrack.clear(context)
+        }
+
+    private fun resetLocked() {
+        sessionEpochCounter.incrementAndGet()
+        hasSession = false
+        isPlaying = false
+        optimisticUntilMs = 0L
+        playbackSpeed = 0f
         artToken++
-        // v3.2.1（追加レビュー）: 古い Application への参照も捨てる
-        // （テストや作り直しで、別の Context のファイルに書かないように）。
+        // 古い Application への参照も捨てる。
         appContext = null
         packageName = APPLE_MUSIC_PACKAGE
         title = ""
@@ -388,7 +439,11 @@ object NowPlaying {
     }
 
     @Suppress("DEPRECATION")
-    fun applyMetadata(metadata: MediaMetadata?) {
+    fun applyMetadata(metadata: MediaMetadata?, expectedEpoch: Long? = null): Boolean =
+        synchronized(sessionStateLock) {
+        if (expectedEpoch != null && sessionEpochCounter.get() != expectedEpoch) {
+            return@synchronized false
+        }
         if (metadata == null) {
             // セッションそのものが消えたときは、曲送りではないので即座に空にする。
             artToken++
@@ -398,7 +453,7 @@ object NowPlaying {
             durationMs = 0L
             albumArt = null
             artTrackKey = null
-            return
+            return@synchronized true
         }
         title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -441,13 +496,18 @@ object NowPlaying {
             val sat = appContext?.let { WidgetPrefs.saturationFactor(WidgetPrefs.bgSaturationPercent(it)) }
             WidgetBackground.prewarmAlbumBlur(art, sat ?: 1.56f)
         }
+        true
     }
 
     /**
      * セッションの再生状態を反映する。ただしタップ直後のホールド中は、
      * 「鳴っている側」の状態だけを受け取り、PAUSED / NONE のような揺れは捨てる。
      */
-    fun applyPlaybackState(state: PlaybackState?) {
+    fun applyPlaybackState(state: PlaybackState?, expectedEpoch: Long? = null): Boolean =
+        synchronized(sessionStateLock) {
+        if (expectedEpoch != null && sessionEpochCounter.get() != expectedEpoch) {
+            return@synchronized false
+        }
         val s = state?.state
         // v2.1-beta5: プログレスバー用に、位置・速度・その時刻を覚える。
         if (state != null) {
@@ -474,9 +534,10 @@ object NowPlaying {
                 }
             }
             // 一時停止を押した直後の古い PLAYING / PAUSED は無視する。
-            return
+            return@synchronized true
         }
         isPlaying = isPlayingState(s)
+        true
     }
 
     /**
@@ -497,11 +558,16 @@ object NowPlaying {
      */
     fun refresh(context: Context): Boolean {
         attach(context)
+        // セッション取得中に fullReset が走った場合、取得前の世代の結果を保存しない。
+        val expectedEpoch = sessionEpoch()
         val controller = SessionAccess.activeController(context) ?: return false
-        hasSession = true
-        packageName = controller.packageName
-        applyMetadata(controller.metadata)
-        applyPlaybackState(controller.playbackState)
+        val accepted = runIfSessionEpochCurrent(expectedEpoch) {
+            hasSession = true
+            packageName = controller.packageName
+        }
+        if (!accepted) return false
+        if (!applyMetadata(controller.metadata, expectedEpoch)) return false
+        if (!applyPlaybackState(controller.playbackState, expectedEpoch)) return false
         return true
     }
 
