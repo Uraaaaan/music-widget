@@ -1710,3 +1710,38 @@ private fun ResetDetail(state: AppState) {
         )
     }
 }
+
+/**
+ * v3.3-beta6（指示書 1-3）: 完全初期化で消せなかったものの案内と再試行。
+ *
+ * 以前は `LastTrack.clear()` の戻り値を捨て、文件名指しもせずに成功扱いに
+ * していた。今は消せなかった項目を並べ、「再試行」で同じ削除をもう一度行う。
+ * 全部消せたらこの案内は消える。*** どうしても消せない**（端末側がファイルを
+ * 開いている等）限りは残るので、またアプリを開いたときに再び出す。
+ */
+@Composable
+internal fun ResetFailureDialog(state: AppState) {
+    val items = state.resetFailureItems
+    if (items.isEmpty() || state.resetFailureDismissed) return
+    val labels = items.mapNotNull { ResetCleanup.labelRes(it) }
+        .map { stringRes(it) }
+    AlertDialog(
+        onDismissRequest = { state.dismissResetFailure() },
+        title = { Text(stringRes(R.string.reset_full_partial_title)) },
+        text = {
+            Text(
+                stringRes(R.string.reset_full_partial_message, labels.joinToString("\n・"))
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { state.retryResetCleanup() }) {
+                Text(stringRes(R.string.reset_full_partial_retry))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { state.dismissResetFailure() }) {
+                Text(stringRes(R.string.reset_full_partial_later))
+            }
+        }
+    )
+}

@@ -109,6 +109,15 @@ object WidgetPrefs {
      */
     private const val KEY_FULL_COVER_FIT_ALL = "full_cover_fit_all"
 
+    /**
+     * v3.3-beta6: 全面ジャケットを「少し小さくする（角を尖らせる）」（既定 OFF）。
+     *
+     * ON のときは、1枚絵の四隅に数dp（[WidgetBackground.FULL_COVER_CORNER_INSET_DP]）の
+     * 透明な余白を入れて、ランチャー（One UI Home 等）の自動の角丸クリップに
+     * 四角の角を丸められないようにする。
+     */
+    private const val KEY_FULL_COVER_SHRINK = "full_cover_shrink"
+
     const val FULL_COVER_TITLE_LEFT = "left"
     const val FULL_COVER_TITLE_CENTER = "center"
     const val FULL_COVER_TITLE_RIGHT = "right"
@@ -520,6 +529,19 @@ object WidgetPrefs {
         prefs(context).edit().putBoolean(KEY_FULL_COVER_FIT_ALL, fitAll).apply()
     }
 
+    /**
+     * v3.3-beta6: 全面ジャケットを「少し小さくする（角を尖らせる）」（既定 OFF）。
+     *
+     * ON のときは、写真の四隅に 5〜6dp の透明な余白を入れて、ランチャーの角丸
+     * クリップの内側に四角の角が残るようにする（[WidgetBackground.fullCover]）。
+     */
+    fun fullCoverShrink(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FULL_COVER_SHRINK, false)
+
+    fun setFullCoverShrink(context: Context, shrink: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FULL_COVER_SHRINK, shrink).apply()
+    }
+
     // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
 
     /** 外部設定（GitHub の署名済み JSON）を使うか。既定 OFF。 */
@@ -819,6 +841,7 @@ object WidgetPrefs {
             .putBoolean(KEY_FULL_COVER_TITLE, false)
             .putString(KEY_FULL_COVER_TITLE_ALIGN, FULL_COVER_TITLE_CENTER)
             .putBoolean(KEY_FULL_COVER_FIT_ALL, false)
+            .putBoolean(KEY_FULL_COVER_SHRINK, false)
             .putBoolean(KEY_BETA_CHANNEL, false)
             .putBoolean(KEY_REMOTE_ENABLED, false)
             .putInt(KEY_REMOTE_VERSION, 0)
@@ -841,6 +864,10 @@ object WidgetPrefs {
             .putInt(KEY_FADE_MS, FADE_DEFAULT_MS)
             .remove(KEY_ENABLED_PLAYERS)
             .remove(KEY_DISABLED_PLAYERS)
+            // v3.3-beta6（指示書 1-1）: 最後に使った音楽アプリ（last_music_package）も
+            // 消す。残すと、完全初期化のあとに過去のアプリが復元されてしまう
+            // （[lastMusicPackage] が保存値を優先するため）。
+            .remove(KEY_LAST_MUSIC_APP)
             // v3.3-beta2: 「歌詞の指定」も全部消す（widget_prefs）。
             .remove("lyrics_pins")
             .apply()

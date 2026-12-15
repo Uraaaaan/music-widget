@@ -2658,6 +2658,18 @@ object WidgetUpdater {
     }
 
     /**
+     * v3.3-beta6: 全面ジャケットのアーティスト名の大きさ（sp）。
+     *
+     * 曲名の下に出すので、曲名より 2〜3sp 小さくする（[fullCoverTitleSp] と
+     * 同じ段で決める。2×2 は 12sp、1行は 10sp）。
+     */
+    internal fun fullCoverArtistSp(heightDp: Float): Float = when {
+        heightDp >= 200f -> 14f
+        heightDp >= 120f -> 12f
+        else -> 10f
+    }
+
+    /**
      * v3.3-beta1: 「全面ジャケット」（試験的機能）の組み立て。
      *
      * セルいっぱいのジャケット写真1枚だけを置く。ボタン・シークバー・アーティスト名は
@@ -2682,6 +2694,8 @@ object WidgetUpdater {
         // v3.3: 「枠で切り抜かない（ジャケット全体を表示）」が ON なら、形では
         // 切り抜かず、ジャケットを欠けずに収める（余白は透過）。
         val fitAll = WidgetPrefs.fullCoverFitAll(context)
+        // v3.3-beta6: 「少し小さくする（角を尖らせる）」。四隅の透明な余白。
+        val shrink = WidgetPrefs.fullCoverShrink(context)
         views.setImageViewBitmap(
             R.id.widget_art,
             WidgetBackground.fullCover(
@@ -2691,7 +2705,8 @@ object WidgetUpdater {
                 shape = artShape,
                 scrim = showTitle,
                 surface = palette.surface,
-                fitAll = fitAll
+                fitAll = fitAll,
+                shrink = shrink
             )
         )
         val title = NowPlaying.title.ifBlank { context.getString(R.string.widget_idle_title) }
@@ -2711,30 +2726,49 @@ object WidgetUpdater {
                 fullCoverTitleSp(hDp)
             )
             views.setInt(R.id.widget_title, "setMaxLines", if (hDp >= 120f) 2 else 1)
+            /**
+             * v3.3-beta6: 曲名の下にアーティスト名（表示設定の「アーティスト名を
+             * 表示」が ON のときだけ）。曲名が GONE のときは、帯ごと出さない。
+             */
+            val showArtist = WidgetPrefs.showArtist(context) && artist.isNotBlank()
+            if (showArtist) {
+                views.setViewVisibility(R.id.widget_artist, View.VISIBLE)
+                views.setTextViewText(R.id.widget_artist, artist)
+                views.setTextColor(R.id.widget_artist, 0xE6FFFFFF.toInt())
+                views.setTextViewTextSize(
+                    R.id.widget_artist,
+                    android.util.TypedValue.COMPLEX_UNIT_SP,
+                    fullCoverArtistSp(hDp)
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_artist, View.GONE)
+            }
             // v3.3-beta2: 曲名は、選んだ形の内側（枠で切り抜かないときは、実際に
             // 描いたジャケットの内側）に収まる帯へ。円・星などの形でも、文字が
             // 切り抜きの外へはみ出さない。
             val inset = WidgetBackground.fullCoverTitleInsetDp(
-                wDp, hDp, artShape, fitAll = fitAll, artAspect = WidgetBackground.artAspect(art)
+                wDp, hDp, artShape, fitAll = fitAll,
+                artAspect = WidgetBackground.artAspect(art), shrink = shrink
             )
             val density = context.resources.displayMetrics.density
+            // v3.3-beta6: 余白は曲名とアーティスト名の入れ物（縦並び）に付ける
+            // （曲名だけに付けると、アーティスト名が帯の外へ出る）。
             views.setViewPadding(
-                R.id.widget_title,
+                R.id.widget_full_cover_text,
                 (inset.left * density).toInt(),
                 0,
                 (inset.right * density).toInt(),
                 (inset.bottom * density).toInt()
             )
+            views.setViewPadding(R.id.widget_title, 0, 0, 0, 0)
             // v3.3-beta3: 曲名の位置（左下 / 中央 / 右下）を設定から選べる。
-            // 余白は形の内側に収まる帯のままなので、どの位置でも切り抜きから
-            // 文字がはみ出さない。
-            views.setInt(
-                R.id.widget_title,
-                "setGravity",
-                fullCoverTitleGravity(WidgetPrefs.fullCoverTitleAlign(context))
-            )
+            // v3.3-beta6: アーティスト名も同じ揃えにする（曲名と行の軸が揃う）。
+            val gravity = fullCoverTitleGravity(WidgetPrefs.fullCoverTitleAlign(context))
+            views.setInt(R.id.widget_title, "setGravity", gravity)
+            views.setInt(R.id.widget_artist, "setGravity", gravity)
         } else {
             views.setViewVisibility(R.id.widget_title, View.GONE)
+            views.setViewVisibility(R.id.widget_artist, View.GONE)
         }
         openIntent(context)?.let { open ->
             views.setOnClickPendingIntent(R.id.widget_art, open)

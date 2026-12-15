@@ -231,8 +231,14 @@ android {
         //  - LastTrack.clear() の非同期競合（last_art.png の復活）を修正。
         //  - 起動先パッケージの復元順を整理（OFF・期限切れを除外）。
         //  - プライバシーポリシー（last_track_package・API 別のバックアップ・追記の統合）。
-        versionCode = 59
-        versionName = "3.3-beta5"
+        // v3.3-beta6（2026-12-15 の本人指定と ChatGPT「v3.3-beta5 総合不具合修正指示」1〜11 章）:
+        //  - テーマカラーを濃くする（ライト）の段の作り直し（見づらさの修正）。
+        //  - 全面ジャケット: 幕の高さ・アーティスト名・「少し小さくする（角を尖らせる）」。
+        //  - 完全初期化: last_music_package の削除漏れ・LastTrack.clear() の結果と再試行。
+        //  - ウィジェットのタップを PlayerOpenActivity での実行時再検証に統一。
+        //  - API レベル判定の一元化、Lint / CI の失敗条件、プライバシーポリシー・README。
+        versionCode = 60
+        versionName = "3.3-beta6"
     }
 
     signingConfigs {
@@ -304,9 +310,35 @@ android {
 
     // 2コア / 4GB のビルド環境では lintVital が R8 と同時に走ると
     // デーモンごと落ちるので、リリースビルドでは lint を別扱いにする。
+    //
+    // v3.3-beta6（指示書 1-7）: 以前は `abortOnError = false` で、CI の lint が
+    // エラーを出しても成功扱いになっていた。いまは **エラーがあれば失敗** する。
+    // Debug / Release の両方を CI で個別に走らせる（`.github/workflows/build.yml`
+    // の「Lint (Debug)」「Lint (Release)」）ので、`checkReleaseBuilds` は false の
+    // ままでよい（APK の組み立てと lintVital を同時に走らせない＝デーモン落ちを
+    // 避ける）。警告はビルドを止めない（既存の警告と新規の誤りを混ぜないため）。
     lint {
         checkReleaseBuilds = false
-        abortOnError = false
+        abortOnError = true
+        warningsAsErrors = false
+        // 既存の警告を「消す」ために無根拠な抑制を入れない。新しい警告は
+        // `./gradlew :app:lintDebug` のレポートで確認できるようにしておく。
+        checkDependencies = false
+        /**
+         * v3.3-beta6（指示書 1-7）: 既存のエラー15件だけをベースラインに記録し、
+         * **新しく増えたエラーでは CI を失敗**させる。
+         *
+         * 15件の中身（すべて beta6 より前から同じ。今回の変更では増減なし）:
+         *  - `WidgetUpdater.kt` の `RemoteViews(map)`（API 31。実行時に API を
+         *    見て分岐しており、lint が追えていない）
+         *  - `values-v31` / `values-night-v31` の `@android:color/system_*`
+         *    （本来は API 34 の色。v34 のフォルダへ移すのが正しい直し方で、
+         *    別の版で対応する）
+         *  - `styles.xml` の `android:windowLightNavigationBar`（API 27）
+         *  - `widget_locked*.xml` の `android:tint`（`app:tint` 推奨）
+         * `./gradlew :app:updateLintBaseline` で作り直せる。
+         */
+        baseline = file("lint-baseline.xml")
     }
 
     // v3.1-beta4: Robolectric で本物のレイアウトを描いて PNG に出す

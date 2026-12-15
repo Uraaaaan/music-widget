@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<issues format="6" by="lint 8.13.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.13.2)" variant="all" version="8.13.2">
+
+    <issue id="NewApi" message="Call requires API level 31 (current min is 26): `android.widget.RemoteViews()`" errorLine1="        return RemoteViews(map)" errorLine2="               ~~~~~~~~~~~">
+        <location file="src/main/java/com/musicwidget/app/WidgetUpdater.kt" line="1909" column="16" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_surface_container_dark` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_surface&quot;&gt;@android:color/system_surface_container_dark&lt;/color&gt;" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-night-v31/colors.xml" line="4" column="30" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_surface_dark` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_surface&quot;&gt;@android:color/system_on_surface_dark&lt;/color&gt;" errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-night-v31/colors.xml" line="5" column="33" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_surface_container_light` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_surface&quot;&gt;@android:color/system_surface_container_light&lt;/color&gt;" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-v31/colors.xml" line="5" column="30" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_surface_light` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_surface&quot;&gt;@android:color/system_on_surface_light&lt;/color&gt;" errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-v31/colors.xml" line="6" column="33" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_surface_variant_dark` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_surface_variant&quot;&gt;@android:color/system_on_surface_variant_dark&lt;/color&gt;" errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-night-v31/colors.xml" line="6" column="41" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_surface_variant_light` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_surface_variant&quot;&gt;@android:color/system_on_surface_variant_light&lt;/color&gt;" errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-v31/colors.xml" line="7" column="41" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_primary_container_dark` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_accent&quot;&gt;@android:color/system_primary_container_dark&lt;/color&gt;" errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-night-v31/colors.xml" line="7" column="29" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_primary_container_dark` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_accent&quot;&gt;@android:color/system_on_primary_container_dark&lt;/color&gt;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-night-v31/colors.xml" line="8" column="32" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_primary_container_light` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_accent&quot;&gt;@android:color/system_primary_container_light&lt;/color&gt;" errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-v31/colors.xml" line="8" column="29" />
+    </issue>
+
+    <issue id="NewApi" message="`@android:color/system_on_primary_container_light` requires API level 34 (current min is 26)" errorLine1="    &lt;color name=&quot;m3_on_accent&quot;&gt;@android:color/system_on_primary_container_light&lt;/color&gt;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values-v31/colors.xml" line="9" column="32" />
+    </issue>
+
+    <issue id="NewApi" message="`android:windowLightNavigationBar` requires API level 27 (current min is 26)" errorLine1="        &lt;item name=&quot;android:windowLightNavigationBar&quot;&gt;@bool/light_system_bars&lt;/item&gt;" errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values/styles.xml" line="30" column="15" />
+    </issue>
+
+    <issue id="NewApi" message="`android:windowLightNavigationBar` requires API level 27 (current min is 26)" errorLine1="        &lt;item name=&quot;android:windowLightNavigationBar&quot;&gt;true&lt;/item&gt;" errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/values/styles.xml" line="42" column="15" />
+    </issue>
+
+    <issue id="UseAppTint" message="Must use `app:tint` instead of `android:tint`" errorLine1="            android:tint=&quot;@color/widget_lock_accent&quot; /&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/layout/widget_locked.xml" line="33" column="13" />
+    </issue>
+
+    <issue id="UseAppTint" message="Must use `app:tint` instead of `android:tint`" errorLine1="            android:tint=&quot;@color/widget_lock_accent&quot; /&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/main/res/layout/widget_locked_wide.xml" line="29" column="13" />
+    </issue>
+
+    </issues>

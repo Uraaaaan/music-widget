@@ -264,7 +264,15 @@ object RemoteConfigManager {
     /** 完全初期化（設定のリセット）で呼ぶ。保存した設定と状態を消す。 */
     fun clear(context: Context) {
         try {
-            fileOps.delete(directory(context))
+            val dir = directory(context)
+            /**
+             * v3.3-beta6（指示書 1-4 の点検で見つかった不具合）: 世代ごとの
+             * サブディレクトリ（`gen-*`）の中身が残っていて、
+             * `dir.delete()` が失敗していた（完全初期化のあとも外部設定の
+             * ファイルが端末に残り、`active()` が古い設定を読むことがあった）。
+             * 中から順に消す。
+             */
+            if (fileOps.exists(dir)) deleteTree(dir)
         } catch (t: Throwable) {
             Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
         }
@@ -283,6 +291,14 @@ object RemoteConfigManager {
     // ------------------------------------------------------------ 保存 --//
 
     private fun directory(context: Context) = File(context.filesDir, DIR)
+
+    /** v3.3-beta6: 中身から順に消す（ディレクトリは中が空でないと消せない）。 */
+    private fun deleteTree(dir: File) {
+        for (child in fileOps.list(dir)) {
+            if (fileOps.list(child).isNotEmpty()) deleteTree(child) else fileOps.delete(child)
+        }
+        fileOps.delete(dir)
+    }
 
     private fun configFile(context: Context) = File(directory(context), FILE_CONFIG)
 

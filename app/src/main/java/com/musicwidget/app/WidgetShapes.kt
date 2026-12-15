@@ -608,8 +608,17 @@ object WidgetShapes {
         bleed: Boolean
     ): RectF {
         val side = minOf(frame.width(), frame.height())
-        val bandH = (side * 0.30f).coerceAtMost(frame.height() * 0.34f)
         if (bleed) {
+            /**
+             * v3.3-beta6: 帯の高さを 0.30 → 0.52 に広げた。
+             *
+             * 幕（[WidgetBackground.fullCover] のグラデーション）はこの帯の
+             * 下端を基準に上へ伸びるので、2行の曲名＋アーティスト名でも
+             * 文字の上端まで暗くなる（以前は 0.30 で、1行目が明るい写真の上で
+             * 読めなかった）。長方形系は左右・下の余白を別に決めているので、
+             * 帯を高くしても文字の位置はずれない。
+             */
+            val bandH = (side * 0.52f).coerceAtMost(frame.height() * 0.58f)
             // 角丸の分だけ左右を内側へ。ピルは左右の丸みが大きい。
             val inset = if (id == PILL) side * 0.22f else side * 0.10f
             val bottom = 0.10f * side
@@ -620,6 +629,12 @@ object WidgetShapes {
                 frame.bottom - bottom
             )
         }
+        /**
+         * 等比の形（円・星・多角形など）の帯は、形の内側に収まる高さのままにする
+         * （高くすると内側に入る幅が狭くなり、文字が小さくなる）。幕は
+         * [WidgetBackground.fullCover] がセルの高さの 45〜52% まで別に広げる。
+         */
+        val bandH = (side * 0.30f).coerceAtMost(frame.height() * 0.34f)
         // 等比の形: 下寄り〜中央の候補のうち、形の内側に完全に入る
         // **いちばん広い帯** を選ぶ（下寄りを少し優先）。円のように下が狭い形は、
         // 中央の広い位置に文字が来る。

@@ -144,7 +144,15 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
                 // カスタムテーマでコンポーネントの色が合わない問題の修正）。
                 val secondary = AppTheme.secondaryOf(core, dark)
                 val tertiary = AppTheme.tertiaryOf(core, dark)
-                val levels = AppTheme.surfaceLevels(core, dark)
+                // v3.3-beta6: 「テーマカラーを濃くする」のライトは、背景から段を
+                // 作り直さず、[AppTheme.deepen] が決めた段（背景・カード・行）を
+                // そのまま使う（以前は行と背景の明度差が消えて見づらかった）。
+                val levels = AppTheme.surfaceLevels(core, dark, deep)
+                val tertiaryContainer = AppTheme.hsl(
+                    AppTheme.hueOf(tertiary),
+                    if (deep) 0.42f else 0.30f,
+                    if (dark) 0.30f else if (deep) 0.86f else 0.90f
+                )
                 base.copy(
                     primary = Color(core.primary),
                     onPrimary = Color(core.onPrimary),
@@ -156,14 +164,11 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
                     onSecondaryContainer = Color(core.onSecondaryContainer),
                     tertiary = Color(tertiary),
                     onTertiary = Color(AppTheme.inkFor(tertiary)),
-                    tertiaryContainer = Color(
-                        AppTheme.hsl(
-                            AppTheme.hueOf(tertiary),
-                            0.30f,
-                            if (dark) 0.30f else 0.90f
-                        )
+                    tertiaryContainer = Color(tertiaryContainer),
+                    onTertiaryContainer = Color(
+                        if (deep) AppTheme.inkFor(tertiaryContainer)
+                        else AppTheme.inkFor(core.secondaryContainer)
                     ),
-                    onTertiaryContainer = Color(AppTheme.inkFor(core.secondaryContainer)),
                     background = Color(core.surface),
                     onBackground = Color(core.onSurface),
                     surface = Color(core.surface),

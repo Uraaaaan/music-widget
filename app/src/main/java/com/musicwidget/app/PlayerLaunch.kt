@@ -60,15 +60,21 @@ object PlayerLaunch {
     /**
      * API 33+ の起動口。パッケージが見えない（`<queries>` に無い）アプリでも、
      * ランチャーがあれば IntentSender が返る。API 32 以下は null。
+     *
+     * v3.3-beta6（指示書 1-4）: API の判定を **この1か所** にそろえた。
+     * 以前は先に `Build.VERSION.SDK_INT` だけを見ていたので、テストが
+     * [apiLevelOverride] を 29 にしても実機の SDK（Robolectric は 34）で
+     * 33 以上の道を通ってしまい、「29 では使わない」ことを確かめられなかった。
+     * いまは「実機の SDK が 33 以上」かつ「（テストの）[apiLevel] が 33 以上」
+     * の両方が真のときだけ IntentSender を使う。
      */
     fun intentSender(context: Context, packageName: String?): IntentSender? {
         val pkg = safe(packageName) ?: return null
-        // 本番: Build.VERSION を直接見る（lint の NewApi 判定のため）。
-        if (Build.VERSION.SDK_INT >= 33) return launchSender(context, pkg)
-        // テスト用の差し替え口（apiLevelOverride）を 33 以上にしたときだけ通る。
-        // lint は独自の判定を追えないので、この1か所だけ NewApi を抑える。
-        @Suppress("NewApi")
-        return if (apiLevel >= 33) launchSender(context, pkg) else null
+        // 実機側の下限（lint の NewApi 判定もこの1行で満たす）。
+        if (Build.VERSION.SDK_INT < 33) return null
+        // テスト用の差し替え口（apiLevelOverride）でも 33 未満なら使わない。
+        if (apiLevel < 33) return null
+        return launchSender(context, pkg)
     }
 
     @androidx.annotation.RequiresApi(33)
@@ -92,42 +98,95 @@ object PlayerLaunch {
     /**
      * ウィジェットのタップに付ける PendingIntent。
      *
-     * 1. ランチャーの Intent（既存 9 アプリは今までと同じ）
-     * 2. API 33+ でパッケージが見えないとき: 透明な起動役 [PlayerOpenActivity] を
-     *    経由して IntentSender で開く（ウィジェットのタップは「ユーザーの操作」なので、
-     *    ここからアプリを開ける）
-     * 3. セッションの `sessionActivity`
-     * 4. Play ストア
+     * v3.3-beta6（指示書 1-4）: **どの道順でも** 透明な起動役 [PlayerOpenActivity]
+     * を経由し、**実行した時点で** もう一度確かめる（[openVerified]）。以前は
+     * タップに付ける時点でランチャーの Intent・ストア・セッションの
+     * PendingIntent を選んでいたため、ウィジェットを置いたままだと設定を
+     * OFF にした後・外部設定のアプリが期限切れになった後・アプリを
+     * アンインストールした後でも、古い PendingIntent がそのまま動いてしまった。
      *
-     * [allowStore] が false のとき（設定で OFF にしたアプリ）は 4 を返さない。
+     * 付ける時点では「開ける見込みがあるか」だけを見る（ストアへ逃げない
+     * 設定で、起動の手段もセッションも無ければ、何も付けない）。
      *
-     * v3.3-beta5（指示書 1-2）: 外部設定で追加したアプリは、`<queries>` に無いため
-     * API 30〜32 では `getLaunchIntentForPackage` が null になる。しかし実際には
-     * 端末に入っていることが多いので、そこで Play ストアを開くと「入っているのに
-     * ストアが出る」誤誘導になる。外部追加アプリではストアを一切使わない
-     * （起動できる手段が無ければ null を返し、何もしない）。
+     * [allowStore] が false のとき（設定で OFF にしたアプリ）は、ストアも含めて
+     * 開かない。
      */
     fun clickIntent(
         context: Context,
         packageName: String?,
         allowStore: Boolean = true
     ): PendingIntent? {
-        val pkg = safe(packageName)
-        if (pkg == null) return storeIntent(context, null)
+        val pkg = safe(packageName) ?: return null
+        if (!allowStore && launchIntent(context, pkg) == null &&
+            intentSender(context, pkg) == null && sessionActivity(context, pkg) == null
+        ) {
+            // 開ける手段が一切無く、ストアにも行かないなら、タップを付けない。
+            return null
+        }
+        return activityIntent(
+            context,
+            PlayerOpenActivity.intent(context, pkg, allowStore)
+        )
+    }
 
+    /**
+     * v3.3-beta6（指示書 1-4）: 実行時点で「このアプリを開いてよいか」。
+     *
+     *  - パッケージ名が不正（[RemoteConfigValidator.validPackage]）→ 開かない
+     *  - 対応アプリでない（外部設定から削除・期限切れ・無効化を含む）→ 開かない
+     *  - 設定で OFF にしたアプリ→ 開かない
+     *
+     * 対応一覧は [NowPlaying.supportedPackages] が、署名検証・期限・有効フラグを
+     * すべて見た結果を返す（判定を 1か所に集めてある）。
+     */
+    fun mayOpenNow(context: Context, packageName: String?): Boolean {
+        val pkg = safe(packageName) ?: return false
+        if (!NowPlaying.isSupported(context, pkg)) return false
+        if (!WidgetPrefs.isPlayerEnabled(context, pkg)) return false
+        return true
+    }
+
+    /**
+     * v3.3-beta6（1-4）: [PlayerOpenActivity] から呼ぶ、実行時点の起動。
+     *
+     * 1. 妥当性・対応・有効を確かめる（[mayOpenNow]）。無効なら **何も起動しない**
+     * 2. ランチャーの Intent（既存 9 アプリはこれ）
+     * 3. API 33+ の IntentSender（見えないパッケージ）
+     * 4. セッションの `sessionActivity`
+     * 5. ここまでで開けないときは、組み込みの 9 アプリだけストアへ（外部設定で
+     *    追加したアプリは、ストアで「入っているのにストアが出る」誤誘導を避けるため行かない）
+     *
+     * @return 何かを開けたら true（ストアを開いた場合も true）
+     */
+    fun openVerified(context: Context, packageName: String?, allowStore: Boolean): Boolean {
+        val pkg = safe(packageName) ?: return false
+        if (!mayOpenNow(context, pkg)) {
+            Log.i(TAG, "open skipped: not allowed now")
+            return false
+        }
         launchIntent(context, pkg)?.let { intent ->
-            activityIntent(context, intent)?.let { return it }
+            if (startSafely(context, intent)) return true
         }
-        // API 33+: 見えないパッケージでも、ランチャーがあれば開ける。
-        if (intentSender(context, pkg) != null) {
-            activityIntent(context, PlayerOpenActivity.intent(context, pkg))?.let { return it }
+        intentSender(context, pkg)?.let { sender ->
+            try {
+                context.startIntentSender(sender, null, 0, 0, 0)
+                return true
+            } catch (t: Throwable) {
+                Log.i(TAG, "startIntentSender failed: ${t.javaClass.simpleName}")
+            }
         }
-        sessionActivity(context, pkg)?.let { return it }
-        // 外部設定で追加したアプリ（対応一覧にあるが既存9アプリではない）はストアへ逃げない。
-        // どの一覧にも無いパッケージは「未インストール」の可能性があるので、従来どおりストアへ。
-        val external = NowPlaying.isSupported(context, pkg) &&
-            !NowPlaying.SUPPORTED_PACKAGES.contains(pkg)
-        return if (allowStore && !external) storeIntent(context, pkg) else null
+        sessionActivity(context, pkg)?.let { pending ->
+            try {
+                pending.send()
+                return true
+            } catch (t: Throwable) {
+                Log.i(TAG, "sessionActivity failed: ${t.javaClass.simpleName}")
+            }
+        }
+        // 外部設定で追加したアプリは、ストアへ逃げない（起動できる手段が無ければ終了）。
+        val external = !NowPlaying.SUPPORTED_PACKAGES.contains(pkg)
+        if (allowStore && !external) return openStore(context, pkg)
+        return false
     }
 
     /**
@@ -163,14 +222,28 @@ object PlayerLaunch {
     /** Play ストアの詳細ページ。ストアが無い端末ではブラウザ。 */
     fun storeIntent(context: Context, packageName: String?): PendingIntent? {
         val pkg = safe(packageName) ?: return null
-        val market = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
+        activityIntent(context, marketIntent(pkg))?.let { return it }
+        return activityIntent(context, webStoreIntent(pkg))
+    }
+
+    private fun marketIntent(pkg: String): Intent =
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        activityIntent(context, market)?.let { return it }
-        val web = Intent(
+
+    private fun webStoreIntent(pkg: String): Intent =
+        Intent(
             Intent.ACTION_VIEW,
             android.net.Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return activityIntent(context, web)
+
+    /**
+     * v3.3-beta6（1-4）: ストアをその場で開く（[openVerified] の最後の逃げ道）。
+     * PendingIntent を経由せず、Activity の中から直接開く。
+     */
+    fun openStore(context: Context, packageName: String?): Boolean {
+        val pkg = safe(packageName) ?: return false
+        if (startSafely(context, marketIntent(pkg))) return true
+        return startSafely(context, webStoreIntent(pkg))
     }
 
     private fun activityIntent(

@@ -508,6 +508,16 @@ class AppState(val activity: MainActivity) {
         scheduleWidgetUpdate()
     }
 
+    /**
+     * v3.3-beta6: 全面ジャケットを「少し小さくする（角を尖らせる）」。
+     * ON / OFF で四隅の透明な余白が変わるので、1枚絵をすぐ塗り直す。
+     */
+    fun setFullCoverShrink(shrink: Boolean) {
+        WidgetPrefs.setFullCoverShrink(activity, shrink)
+        push()
+        scheduleWidgetUpdate()
+    }
+
     /** 外部設定の変更を画面へ知らせるための版番号。 */
     var remoteVersion by mutableIntStateOf(0)
         private set
@@ -871,11 +881,15 @@ class AppState(val activity: MainActivity) {
         AppTheme.reset(activity)
         MusicNowRepository.clear(activity)
         LyricsRepository.clearCache(activity)
-        LastTrack.clear(activity)
+        // v3.3-beta6（指示書 1-3）: 削除の結果を受け取る。失敗した項目があれば
+        // 成功扱いにせず、項目を名指しして再試行の入口を出す。
+        val trackClear = LastTrack.clear(activity)
         // v3.2-bate14: 共有画像のキャッシュと、クラッシュの診断情報も消す。
         ShareCard.clear(activity)
         CrashStore.delete(activity)
         crashLogPresent = false
+        resetFailureItems = trackClear.failed
+        ResetCleanup.record(activity, trackClear.failed)
         NowPlaying.reset()
         musicNowPeriod = MusicNowRepository.currentPeriod()
         style = WidgetUpdater.Style.ONE_UI
@@ -894,6 +908,46 @@ class AppState(val activity: MainActivity) {
             // 作り直せない場面（テストなど）でも、状態はもう初期化済み。
         }
     }
+
+    /**
+     * v3.3-beta6（指示書 1-3）: 完全初期化で消せなかった項目。
+     *
+     * 空でなければ、画面に「一部だけ残っている」ことを出し、[retryResetCleanup]
+     * で再試行できるようにする。Activity を作り直しても消えないよう、記録は
+     * [ResetCleanup] に残し、ここはその写し。
+     */
+    var resetFailureItems by mutableStateOf(ResetCleanup.pending(activity))
+        private set
+
+    /**
+     * v3.3-beta6: 完全初期化で消せなかったものを、もう一度消す。
+     *
+     * 曲名・アーティスト名の設定、ジャケット画像（last_art.png）、書きかけの
+     * 一時ファイル（last_art.png.tmp）をもう一度消す。全部消せたら記録も消す。
+     * また失敗したら、残った項目をそのまま出す（成功扱いにしない）。
+     */
+    fun retryResetCleanup() {
+        val result = LastTrack.clear(activity)
+        resetFailureItems = result.failed
+        ResetCleanup.record(activity, result.failed)
+        toast(
+            activity.getString(
+                if (result.ok) R.string.reset_full_retry_done
+                else R.string.reset_full_retry_failed
+            )
+        )
+        revision++
+        scheduleWidgetUpdate()
+    }
+
+    /** 失敗の案内を閉じる（記録は残すので、アプリを開き直すとまた出る）。 */
+    fun dismissResetFailure() {
+        resetFailureDismissed = true
+    }
+
+    /** v3.3-beta6: 失敗の案内を閉じたか（この画面を開いている間だけ）。 */
+    var resetFailureDismissed by mutableStateOf(false)
+        private set
 
     // ------------------------------------------- v3.2.2 at Music の引き継ぎ --//
 
@@ -1269,6 +1323,8 @@ class Look private constructor(
     val fullCoverTitleAlign: String,
     /** v3.3: 全面ジャケットを枠で切り抜かない（ジャケット全体を表示）。 */
     val fullCoverFitAll: Boolean,
+    /** v3.3-beta6: 全面ジャケットを少し小さくする（角を尖らせる）。 */
+    val fullCoverShrink: Boolean,
     /** v3.3-beta1: 外部設定のカラープリセット（空 = 標準）。 */
     val remoteColorPreset: String
 ) {
@@ -1305,6 +1361,7 @@ class Look private constructor(
             fullCoverTitle = WidgetPrefs.fullCoverTitle(context),
             fullCoverTitleAlign = WidgetPrefs.fullCoverTitleAlign(context),
             fullCoverFitAll = WidgetPrefs.fullCoverFitAll(context),
+            fullCoverShrink = WidgetPrefs.fullCoverShrink(context),
             remoteColorPreset = WidgetPrefs.remoteColorPreset(context)
         )
     }

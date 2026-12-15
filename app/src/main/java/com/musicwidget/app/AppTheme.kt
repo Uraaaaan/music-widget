@@ -205,35 +205,71 @@ object AppTheme {
             return Color.HSVToColor(hsv)
         }
         return if (!dark) {
-            val primary = tone(base.primary, 0.62f, 1.35f)
+            /**
+             * v3.3-beta6: ライトモードの「濃く」を作り直した。
+             *
+             * 以前は背景 0.92 に対してカード 0.98・行 0.82・選択中 0.80 と、
+             * 段の向きが揃っていなかった（カードだけが背景より明るく、行は
+             * 背景とほぼ同じ）。さらに Compose 側は [surfaceLevels] が背景から
+             * 段を作り直していたため、濃くすると行と背景の明度差がほぼ消え、
+             * カードと選択肢の行が見えなくなっていた（「見づらい」の原因）。
+             *
+             * いまは下から順に「背景 → カード → 行 → 選択中」と明度・彩度が
+             * はっきり分かれる値にし、[surfaceLevels] もこの値を使う。
+             */
+            val primary = tone(base.primary, 0.60f, 1.35f)
+            /**
+             * v3.3-beta6: 背景・カード・行は、**テーマ色の色相** で薄く染める。
+             *
+             * 以前は元の色の彩度を掛けるだけだったので、ほぼ無彩色の Surface は
+             * 彩度を上げても灰色のままで、濃くすると画面全体が灰色の泥に見えていた。
+             * いまは primary の色相を使い、濃さに応じた薄い色味を足す
+             * （モノクロのテーマでは primary の彩度が低いので、ほぼ無彩色のまま）。
+             * 段の表は [surfaceLevels]（Compose）と共通の [deepLightLevels] に置く。
+             */
+            val levels = deepLightLevels(primary)
+            val primaryHsv = FloatArray(3)
+            Color.colorToHSV(primary, primaryHsv)
+            val hue = primaryHsv[0]
+            val chroma = primaryHsv[1]
+            /**
+             * v3.3-beta6: 選択中（primaryContainer）は、行と**色味**ではっきり
+             * 分かれるようにする。以前は淡い容器（明度 0.90・彩度ほぼそのまま）を
+             * 明度だけで調整していたため、行とほぼ同じ灰色の帯に見えていた。
+             * テーマ色の色相を活かして、彩度を上げ・明度を少し下げる。
+             */
+            fun accent(sat: Float, lightness: Float): Int =
+                hsl(hue, (chroma * sat).coerceIn(0f, 0.60f), lightness)
             Scheme(
                 primary = primary,
                 onPrimary = inkFor(primary),
-                primaryContainer = tone(base.primaryContainer, 0.80f, 1.5f),
-                onPrimaryContainer = tone(base.onPrimaryContainer, 0.16f, 1.15f),
-                secondaryContainer = tone(base.secondaryContainer, 0.80f, 1.7f),
-                onSecondaryContainer = tone(base.onSecondaryContainer, 0.18f, 1.15f),
-                surface = tone(base.surface, 0.92f, 1.6f),
-                surfaceContainer = tone(base.surfaceContainer, 0.98f, 1.6f),
-                surfaceContainerHigh = tone(base.surfaceContainerHigh, 0.82f, 1.7f),
-                surfaceVariant = tone(base.surfaceVariant, 0.78f, 1.6f),
-                onSurface = tone(base.onSurface, 0.06f, 1.0f),
-                onSurfaceVariant = tone(base.onSurfaceVariant, 0.30f, 1.2f),
-                outline = tone(base.outline, 0.52f, 1.2f),
-                outlineVariant = tone(base.outlineVariant, 0.76f, 1.4f)
+                primaryContainer = accent(0.48f, 0.90f),
+                onPrimaryContainer = accent(0.62f, 0.18f),
+                secondaryContainer = accent(0.30f, 0.91f),
+                onSecondaryContainer = accent(0.45f, 0.20f),
+                surface = deepLightSurface(primary),
+                surfaceContainer = levels[2],
+                surfaceContainerHigh = levels[3],
+                surfaceVariant = deepLightVariant(primary),
+                onSurface = tone(base.onSurface, 0.05f, 1.0f),
+                onSurfaceVariant = tone(base.onSurfaceVariant, 0.28f, 1.20f),
+                outline = tone(base.outline, 0.48f, 1.20f),
+                outlineVariant = tone(base.outlineVariant, 0.72f, 1.40f)
             )
         } else {
             val primary = tone(base.primary, 0.95f, 1.1f)
             Scheme(
                 primary = primary,
                 onPrimary = tone(base.onPrimary, 0.12f, 1.0f),
+                // v3.3-beta6: ダークの段も [surfaceLevels] の値にそろえる
+                // （カード・行・選択中の位置が View 側と Compose 側でずれない）。
                 primaryContainer = tone(base.primaryContainer, 0.32f, 1.3f),
                 onPrimaryContainer = tone(base.onPrimaryContainer, 0.92f, 1.0f),
                 secondaryContainer = tone(base.secondaryContainer, 0.24f, 1.3f),
                 onSecondaryContainer = tone(base.onSecondaryContainer, 0.90f, 1.0f),
                 surface = tone(base.surface, 0.055f, 1.6f),
-                surfaceContainer = tone(base.surfaceContainer, 0.10f, 1.6f),
-                surfaceContainerHigh = tone(base.surfaceContainerHigh, 0.16f, 1.6f),
+                surfaceContainer = tone(base.surfaceContainer, 0.115f, 1.6f),
+                surfaceContainerHigh = tone(base.surfaceContainerHigh, 0.17f, 1.6f),
                 surfaceVariant = tone(base.surfaceVariant, 0.26f, 1.3f),
                 onSurface = tone(base.onSurface, 0.94f, 1.0f),
                 onSurfaceVariant = tone(base.onSurfaceVariant, 0.74f, 1.0f),
@@ -242,6 +278,59 @@ object AppTheme {
             )
         }
     }
+
+    /**
+     * v3.3-beta6: ライトモードの「濃く」の Surface の5段（暗い順）。
+     *
+     * 背景（0.905）よりカード（0.945）が明るく、行（0.875）は背景・カードより
+     * はっきり沈み、選択中（primaryContainer 0.86・彩度を上げた色）は明度と
+     * 色味の両方で分かる（M3 の Surface の段と同じ向き）。
+     * [deepen] と [surfaceLevels] が同じ [deepLightLevels] を使うので、View
+     * （テーマの skin）と Compose のカード・行で段の位置・色味がずれない。
+     */
+    private val LIGHT_DEEP_LEVELS = floatArrayOf(0.985f, 0.965f, 0.945f, 0.875f, 0.820f)
+
+    /** 段ごとの色味の増減（primary の色相に足す彩度）。 */
+    private val LIGHT_DEEP_TINTS = floatArrayOf(0.00f, 0.01f, -0.04f, 0.03f, 0.06f)
+
+    /** 濃くしたときに primary の彩度から作る、Surface の色味の上限。 */
+    private const val DEEP_TINT_FACTOR = 0.32f
+    private const val DEEP_TINT_MAX = 0.16f
+
+    /** primary の色相に合わせた、Surface 用の薄い色味。 */
+    private fun deepTint(primary: Int): Pair<Float, Float> {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(primary, hsv)
+        return hsv[0] to (hsv[1] * DEEP_TINT_FACTOR).coerceIn(0f, DEEP_TINT_MAX)
+    }
+
+    /** v3.3-beta6: ライトの「濃く」の背景・カード・行（Lowest〜Highest の5段）。 */
+    fun deepLightLevels(primary: Int): IntArray {
+        val (hue, tint) = deepTint(primary)
+        return IntArray(5) {
+            hsl(hue, (tint + LIGHT_DEEP_TINTS[it]).coerceIn(0f, 0.24f), LIGHT_DEEP_LEVELS[it])
+        }
+    }
+
+    /** v3.3-beta6: ライトの「濃く」の背景（カードより暗く、行より明るい）。 */
+    fun deepLightSurface(primary: Int): Int {
+        val (hue, tint) = deepTint(primary)
+        return hsl(hue, tint, DEEP_LIGHT_SURFACE)
+    }
+
+    /** v3.3-beta6: ライトの「濃く」の surfaceVariant（スイッチの溝など）。 */
+    fun deepLightVariant(primary: Int): Int {
+        val (hue, tint) = deepTint(primary)
+        return hsl(hue, (tint + 0.06f).coerceIn(0f, 0.24f), 0.855f)
+    }
+
+    /**
+     * v3.3-beta6: ライトの「濃く」の背景（surface）の明度。
+     *
+     * カード（[LIGHT_DEEP_LEVELS] の 0.940）より暗く、行（0.875）より明るい。
+     * この3つが揃って初めて「背景 → カード → 行」の段が見える。
+     */
+    private const val DEEP_LIGHT_SURFACE = 0.905f
 
 
     /**
@@ -485,7 +574,7 @@ object AppTheme {
      * 下へ少しずつ明度をずらして 5 段を作る（文字色とのコントラストは
      * onSurface のまま維持できる幅に収める）。
      */
-    fun surfaceLevels(scheme: Scheme, dark: Boolean): IntArray {
+    fun surfaceLevels(scheme: Scheme, dark: Boolean, deep: Boolean = false): IntArray {
         val hsv = FloatArray(3)
         Color.colorToHSV(scheme.surface, hsv)
         val h = hsv[0]
@@ -498,6 +587,11 @@ object AppTheme {
                 hsl(h, s, 0.165f),
                 hsl(h, s, 0.215f)
             )
+        } else if (deep) {
+            // v3.3-beta6: 「濃くする」ON のライトは、[deepen] が決めた段を
+            // そのまま使う（背景の色から作り直すと、行と背景の差も色味も
+            // 消えていた）。色味は primary の色相から作る。
+            deepLightLevels(scheme.primary)
         } else {
             intArrayOf(
                 hsl(h, s, 1.0f),

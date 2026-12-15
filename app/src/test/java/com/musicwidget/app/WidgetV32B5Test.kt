@@ -48,8 +48,8 @@ class WidgetV32B5Test {
 
     @Test
     fun theVersionAndChangelogAreForTheCurrentBuild() {
-        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
-        assertEquals(59, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta6", BuildConfig.VERSION_NAME)
+        assertEquals(60, BuildConfig.VERSION_CODE)
 
         // v3.2: 現在の更新ダイアログ／更新履歴は v3.2 の内容。
         val body = context.getString(R.string.update_32_changes)

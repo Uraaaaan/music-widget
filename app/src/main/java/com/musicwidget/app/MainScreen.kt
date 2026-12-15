@@ -65,6 +65,9 @@ import kotlin.math.min
  */
 @Composable
 fun MainScreen(state: AppState) {
+    // v3.3-beta6: 完全初期化で消せなかった項目があれば、項目を名指しして
+    // 再試行できるダイアログを出す（どのタブにいても出す）。
+    ResetFailureDialog(state)
     when (state.tab) {
         MainTab.DESIGN -> DesignTab(state)
         MainTab.MUSIC_NOW -> MusicNowScreen(state)
@@ -1181,6 +1184,15 @@ internal fun M3DesignCard(
                 checked = look.fullCoverFitAll,
                 onCheckedChange = { state.setFullCoverFitAll(it) },
                 hint = stringRes(R.string.full_cover_fit_all_hint)
+            )
+            // v3.3-beta6: 四隅に少し透明な余白を入れて、ホーム画面の角丸で
+            // 四角の角が丸められないようにする（既定 OFF）。
+            Spacer(Modifier.height(10.dp))
+            SwitchRow(
+                label = stringRes(R.string.full_cover_shrink_label),
+                checked = look.fullCoverShrink,
+                onCheckedChange = { state.setFullCoverShrink(it) },
+                hint = stringRes(R.string.full_cover_shrink_hint)
             )
         }
         Spacer(Modifier.height(12.dp))

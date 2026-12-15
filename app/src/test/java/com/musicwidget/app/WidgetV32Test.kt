@@ -346,8 +346,8 @@ class WidgetV32Test {
     fun theReadmeFollowsTheNewPolicy() {
         val readme = File("../README.md").readText()
         // v3.3-beta1 の版番号と、強制アップデートを使わない方針。
-        assertTrue(readme.contains("versionCode = 59"))
-        assertTrue(readme.contains("3.3-beta5"))
+        assertTrue(readme.contains("versionCode = 60"))
+        assertTrue(readme.contains("3.3-beta6"))
         // 30日の自動削除は「次回の起動時」と正確に書く。
         assertTrue(
             readme.contains("保存から30日を経過した後、次回のアプリ起動時に自動削除されます")
@@ -611,8 +611,8 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(59, BuildConfig.VERSION_CODE)
-        assertEquals("3.3-beta5", BuildConfig.VERSION_NAME)
+        assertEquals(60, BuildConfig.VERSION_CODE)
+        assertEquals("3.3-beta6", BuildConfig.VERSION_NAME)
         assertEquals(
             "MusicWidget/" + BuildConfig.VERSION_NAME + " (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()

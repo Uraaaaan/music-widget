@@ -935,7 +935,13 @@ object WidgetBackground {
         shape: String,
         scrim: Boolean,
         surface: Int = 0xFF202124.toInt(),
-        fitAll: Boolean = false
+        fitAll: Boolean = false,
+        /**
+         * v3.3-beta6: 「少し小さくする（角を尖らせる）」。ON のときは、絵の四隅に
+         * [FULL_COVER_CORNER_INSET_DP] の透明な余白を入れる（ランチャーの自動の
+         * 角丸クリップで四角の角が丸められないようにする）。
+         */
+        shrink: Boolean = false
     ): Bitmap {
         val width = (widthDp * 3f).toInt().coerceIn(240, 1400)
         val perDp = width / widthDp.coerceAtLeast(1f)
@@ -943,13 +949,18 @@ object WidgetBackground {
         val normalized = WidgetShapes.normalize(shape)
         val aspect = artAspect(art)
         val key = "fc|${art?.let { fingerprint(it) } ?: "none"}|$widthDp|$heightDp|" +
-            "$normalized|$scrim|$surface|$fitAll|$aspect"
+            "$normalized|$scrim|$surface|$fitAll|$shrink|$aspect"
         cacheGet(key)?.let { return it }
 
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val w = width.toFloat()
         val h = height.toFloat()
+        // v3.3-beta6: 「少し小さくする」は、全部の描画を中心へ少し縮めるだけ。
+        // 外側（四隅）は透明のまま残るので、ランチャーの角丸クリップが届かず、
+        // 四角の角がそのまま尖って見える。
+        val scale = fullCoverScale(w, h, perDp, shrink)
+        if (scale < 1f) canvas.scale(scale, scale, w / 2f, h / 2f)
         // v3.3: 枠で切り抜かないときは、形のパスを作らず、ジャケットを
         // fitCenter で収める矩形（[fitRect]）だけを決める。
         val fit = if (fitAll) fitRect(w, h, aspect) else null
@@ -978,11 +989,26 @@ object WidgetBackground {
         if (scrim) {
             // 幕は曲名の帯の後ろに敷く（形の内側＝またはジャケットの実描画領域に収まる位置）。
             val band = frame?.titleBand ?: fit?.let { titleBandOf(it) } ?: RectF(0f, 0f, w, h)
-            val top = (band.top - band.height() * 0.15f).coerceAtLeast(0f)
+            /**
+             * v3.3-beta6: 幕の高さと濃さを作り直した。
+             *
+             * 以前は「帯の上端から 15% 上」までしか敷かず、そこから帯の下端へ
+             * 一様に濃くなるだけだった。そのため、2行の曲名（とアーティスト名）の
+             * 1行目は濃さが 20〜30% ほどしかなく、明るいジャケットでは白文字が
+             * 読めなかった。いまは **セルの高さの 52% 相当**まで上へ広げ、上端は
+             * 完全な透明から始めて、文字の高さあたりで十分な濃さ（目安 40〜55%）に
+             * なるように途中の止め目を置く。下端は写真の下端まで濃いまま。
+             */
+            val bottom = fit?.bottom?.coerceAtMost(h) ?: h
+            val top = (band.bottom - maxOf(band.height(), h * 0.45f)).coerceIn(0f, bottom)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
-                    0f, top, 0f, band.bottom,
-                    0x00000000, 0xA6000000.toInt(),
+                    0f, top, 0f, bottom,
+                    intArrayOf(
+                        0x00000000, 0x4D000000, 0x8C000000.toInt(),
+                        0xB0000000.toInt(), 0xBF000000.toInt()
+                    ),
+                    floatArrayOf(0f, 0.18f, 0.42f, 0.66f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
@@ -991,8 +1017,7 @@ object WidgetBackground {
             // ときだけ、実際に描いたジャケットの幅に合わせる。
             val left = fit?.left ?: 0f
             val right = fit?.right ?: w
-            // 下端まで敷く（最後の数 px だけ幕が切れて明るく見えるのを防ぐ）。
-            canvas.drawRect(left, top, right, band.bottom, paint)
+            canvas.drawRect(left, top, right, bottom, paint)
         }
 
         cachePut(key, output)
@@ -1033,12 +1058,43 @@ object WidgetBackground {
         return if (aw > 0 && ah > 0) aw.toFloat() / ah.toFloat() else 1f
     }
 
-    /** v3.3: fitCenter で描いたジャケットの、下 30% の帯（幕と曲名の位置）。 */
+    /** v3.3: fitCenter で描いたジャケットの、下 52% の帯（幕と曲名の位置）。 */
     private fun titleBandOf(fit: RectF): RectF {
         val side = minOf(fit.width(), fit.height())
-        val bandH = side * 0.30f
+        /**
+         * v3.3-beta6: 0.30 → 0.52。2行の曲名＋アーティスト名が入っても、幕が
+         * 文字の上端まで届く高さにする（[fullCover] の幕はこの帯の下端を基準に
+         * セルの高さの 52% まで塗る）。
+         */
+        val bandH = side * 0.52f
         return RectF(fit.left, fit.bottom - bandH, fit.right, fit.bottom)
     }
+
+    /**
+     * v3.3-beta6: 全面ジャケットを「少し小さくする」ための倍率。
+     *
+     * 四隅に [FULL_COVER_CORNER_INSET_DP] の透明な余白が残るように、セルの
+     * 中心を固定して縮める。幅と高さで必要な倍率が違うので、**小さいほう**を
+     * 使う（どちらの辺でも余白が 5.5dp を下回らない）。
+     */
+    internal fun fullCoverScale(
+        width: Float,
+        height: Float,
+        /** 1dp あたりの画素数（dp で渡すときは 1f）。 */
+        perDp: Float = 1f,
+        shrink: Boolean
+    ): Float {
+        if (!shrink) return 1f
+        val w = width.coerceAtLeast(1f)
+        val h = height.coerceAtLeast(1f)
+        // v3.3-beta6: 余白は dp。ビットマップは px なので、必ず perDp を掛ける
+        // （掛け忘れると 5.5px しか空かず、実寸の 1/3 しか余白ができない）。
+        val inset = FULL_COVER_CORNER_INSET_DP * perDp.coerceAtLeast(0.01f)
+        return minOf((w - inset * 2f) / w, (h - inset * 2f) / h).coerceIn(0.5f, 1f)
+    }
+
+    /** v3.3-beta6: 「少し小さくする」で四隅に残す透明な余白（dp）。 */
+    const val FULL_COVER_CORNER_INSET_DP = 5.5f
 
     /**
      * v3.3-beta2: 全面ジャケットの曲名を置く余白（dp）。
@@ -1055,30 +1111,49 @@ object WidgetBackground {
         heightDp: Float,
         shape: String,
         fitAll: Boolean = false,
-        artAspect: Float = 1f
+        artAspect: Float = 1f,
+        /** v3.3-beta6: 「少し小さくする」ON（縮んだあとの絵に合わせて余白を広げる）。 */
+        shrink: Boolean = false
     ): FullCoverTitleInset {
         val w = widthDp.coerceAtLeast(1f)
         val h = heightDp.coerceAtLeast(1f)
-        if (fitAll) {
+        val base = if (fitAll) {
             val fit = fitRect(w, h, artAspect)
             // ジャケットの短辺の 4% を内側へ（ジャケットの縁に文字を付けない）。
             val pad = minOf(fit.width(), fit.height()) * 0.04f
-            return FullCoverTitleInset(
+            FullCoverTitleInset(
                 left = (fit.left + pad).coerceIn(0f, w / 2f),
                 right = (w - fit.right + pad).coerceIn(0f, w / 2f),
                 bottom = (h - fit.bottom).coerceIn(0f, h)
             )
+        } else {
+            val frame = WidgetShapes.coverFrame(shape, w, h)
+            val band = frame.titleBand
+            // 帯の端ちょうどで折り返すと1文字ぶん足りず「…」だけになることがあるので、
+            // 短辺の 4% だけ外へ広げる（形の内側に残る範囲）。
+            val side = minOf(w, h)
+            val slack = side * 0.04f
+            FullCoverTitleInset(
+                left = (band.left - slack).coerceIn(0f, w / 2f),
+                right = (w - band.right - slack).coerceIn(0f, w / 2f),
+                bottom = (h - band.bottom).coerceIn(0f, h)
+            )
         }
-        val frame = WidgetShapes.coverFrame(shape, w, h)
-        val band = frame.titleBand
-        // 帯の端ちょうどで折り返すと1文字ぶん足りず「…」だけになることがあるので、
-        // 短辺の 4% だけ外へ広げる（形の内側に残る範囲）。
-        val side = minOf(w, h)
-        val slack = side * 0.04f
-        val left = (band.left - slack).coerceIn(0f, w / 2f)
-        val right = (w - band.right - slack).coerceIn(0f, w / 2f)
-        val bottom = (h - band.bottom).coerceIn(0f, h)
-        return FullCoverTitleInset(left, right, bottom)
+        if (!shrink) return base
+        /**
+         * v3.3-beta6: 絵を中心へ縮めた分、余白を広げる。
+         *
+         * 縮小で絵の左端・右端・下端は中心へ寄るので、元の余白に「寄った量」を
+         * 足せば、文字は縮めたあとの絵の内側にちょうど収まる。
+         */
+        val scale = fullCoverScale(w, h, 1f, shrink = true)
+        val padX = (w - w * scale) / 2f
+        val padY = (h - h * scale) / 2f
+        return FullCoverTitleInset(
+            left = base.left * scale + padX,
+            right = base.right * scale + padX,
+            bottom = base.bottom * scale + padY
+        )
     }
 
     /** 全面ジャケットの曲名の余白（dp）。 */

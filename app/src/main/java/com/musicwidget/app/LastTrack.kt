@@ -72,6 +72,14 @@ object LastTrack {
      *
      * v3.3-beta4: [packageName] はその曲を届けたアプリ。省略すると保存しない
      * （古い呼び出し側との互換）。
+     *
+     * v3.3-beta6（指示書 1-2）: リセットとの関係をはっきりさせる。
+     *  - **リセット前に予約された書き込み**（画像の生成待ちで、まだ実行されていない
+     *    もの）は、世代番号が変わるので捨てられる。
+     *  - **リセット後に届いた再生情報**（新しい観測）は、ふつうに保存される。
+     *    音楽が鳴っていれば、その曲が次回の「最後の曲」になる（これは正しい）。
+     *    古いコールバックがそのまま呼ばれた場合も同じ（呼ばれた時点が「今」の
+     *    観測だから）。消したいときはもう一度完全初期化する。
      */
     fun save(context: Context, title: String, artist: String, art: Bitmap?, packageName: String? = null) {
         if (title.isBlank()) return
@@ -120,12 +128,27 @@ object LastTrack {
 
     private var lastArtKey: String = ""
 
+    /**
+     * v3.3-beta6（指示書 1-2）: ジャケット画像の書き込みをテストから止めるための
+     * 関門。本番では null（[writeArt] はその場で実行する）。
+     *
+     * 並行処理を `Thread.sleep` の当て推量で確かめないために置いた。テストは
+     * ここで書き込みを止め、その間に [clear] を実行し、待機を解いて
+     * 「削除のあとに画像が復活しない」ことを **確実な順序** で確かめる。
+     */
+    @Volatile
+    internal var artWriteGate: ((Runnable) -> Unit)? = null
+
     private fun writeArt(context: Context, art: Bitmap, gen: Long) {
-        synchronized(artLock) {
-            // v3.3-beta5: 予約したあとに [clear] されていたら書かない。
-            if (generation.get() != gen) return
-            writeArtLocked(context, art)
+        val task = Runnable {
+            synchronized(artLock) {
+                // v3.3-beta5: 予約したあとに [clear] されていたら書かない。
+                if (generation.get() != gen) return@Runnable
+                writeArtLocked(context, art)
+            }
         }
+        val gate = artWriteGate
+        if (gate != null) gate.invoke(task) else task.run()
     }
 
     private fun writeArtLocked(context: Context, art: Bitmap) {
@@ -192,9 +215,14 @@ object LastTrack {
      * 違えば書き込みを捨てるので、古いコールバック（[MusicNotificationListener] や
      * [AppState.fullReset] の前後）からも復活しない。
      *
-     * @return 設定の削除とファイルの削除が両方できたら true（失敗を成功扱いにしない）
+     * v3.3-beta6（指示書 1-3）: 戻り値を [ClearResult] にした。以前は Boolean で
+     * 「設定・画像・一時ファイルのどれが失敗したか」が分からず、画面でも
+     * 成功扱いにしていた。いまは項目ごとに返し、失敗した項目を
+     * [ResetCleanup] に記録して、設定画面から再試行できるようにする。
+     *
+     * @return 項目ごとの結果（全部消せたときだけ [ClearResult.ok] が true）
      */
-    fun clear(context: Context): Boolean {
+    fun clear(context: Context): ClearResult {
         val app = context.applicationContext
         lastArtKey = ""
         // ここより前に予約された書き込みを、すべて無効にする。
@@ -204,24 +232,61 @@ object LastTrack {
         } catch (t: Throwable) {
             false
         }
-        val filesCleared = synchronized(artLock) { deleteArtFiles(app) }
-        return prefsCleared && filesCleared
+        val files = synchronized(artLock) { deleteArtFiles(app) }
+        return ClearResult(prefsCleared, files.first, files.second)
+    }
+
+    /**
+     * v3.3-beta6: [clear] の結果。失敗した項目を識別できるようにする。
+     *
+     * 失敗は珍しいが（他のプロセスがファイルを開いている・読み取り専用など）、
+     * 起きたときに「成功しました」と出すのは嘘になる。画面はこの値を見て、
+     * 消せなかった項目だけを名指しして再試行を出す。
+     */
+    data class ClearResult(
+        /** 曲名・アーティスト名・アプリ名の設定（widget_prefs）を消せたか。 */
+        val settings: Boolean,
+        /** ジャケット画像（last_art.png）を消せたか。 */
+        val art: Boolean,
+        /** 書きかけの一時ファイル（last_art.png.tmp）を消せたか。 */
+        val temp: Boolean
+    ) {
+        val ok: Boolean get() = settings && art && temp
+
+        /** 消せなかった項目の ID（[ITEMS] の順）。 */
+        val failed: List<String>
+            get() = buildList {
+                if (!settings) add(SETTINGS)
+                if (!art) add(ART)
+                if (!temp) add(TEMP)
+            }
+
+        companion object {
+            const val SETTINGS = "settings"
+            const val ART = "art"
+            const val TEMP = "temp"
+
+            /** 記録できる項目（この順で画面に出す）。 */
+            val ITEMS = listOf(SETTINGS, ART, TEMP)
+        }
     }
 
     /**
      * v3.3-beta5: ジャケット画像と、書きかけの一時ファイルを消す。
      *
-     * @return 2つとも「もう無い」状態になったら true
+     * v3.3-beta6: 項目ごとに返す（どちらが消せなかったかを画面に伝えるため）。
+     *
+     * @return first = ジャケット画像を消せたか、second = 一時ファイルを消せたか
+     *         （どちらも「もう無い」状態なら true）
      */
-    private fun deleteArtFiles(context: Context): Boolean {
-        var ok = true
-        for (file in listOf(artFile(context), File(context.filesDir, "$ART_FILE.tmp"))) {
-            try {
-                if (file.exists() && !file.delete()) ok = false
-            } catch (t: Throwable) {
-                ok = false
-            }
+    private fun deleteArtFiles(context: Context): Pair<Boolean, Boolean> {
+        fun delete(file: File): Boolean = try {
+            !file.exists() || file.delete()
+        } catch (t: Throwable) {
+            false
         }
-        return ok
+        val art = delete(artFile(context))
+        val temp = delete(File(context.filesDir, "$ART_FILE.tmp"))
+        return art to temp
     }
 }

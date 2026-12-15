@@ -15,25 +15,28 @@ import android.util.Log
  * [android.content.IntentSender] で、RemoteViews のタップ（PendingIntent）には
  * 直接入れられない。
  *
- * そこで、タップされたらこの Activity を一瞬だけ開き、その中で IntentSender を
- * 送って目的の音楽アプリへ移る。画面はほぼ描かない（テーマが透明・アニメ無し）ので、
- * 見た目は「タップしたらアプリが開く」だけになる。
+ * そこで、タップされたらこの Activity を一瞬だけ開き、その中で目的の音楽アプリへ移る。
+ * 画面はほぼ描かない（テーマが透明・アニメ無し）ので、見た目は「タップしたら
+ * アプリが開く」だけになる。
  *
  * 外部からは開けない（`exported=false`）。開く先のパッケージ名しか受け取らず、
  * Intent を JSON などから受け取ることはない。
+ *
+ * v3.3-beta6（指示書 1-4）: ウィジェットのタップ（曲名・ジャケット・空き領域）は、
+ * どの道順でもこの Activity を通るようにし、**開く直前に** もう一度確かめる。
+ * ウィジェットを置いたままアプリを OFF にした・外部設定のアプリが削除／期限切れに
+ * なった・アプリをアンインストールした場合、タップに残っている古い PendingIntent が
+ * あっても [PlayerLaunch.openVerified] が何も起動せずに閉じる。
  */
 class PlayerOpenActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val packageName = intent?.getStringExtra(EXTRA_PACKAGE)
+        // 既定は「ストアへ逃げない」（明示的に true が入っているときだけストア可）。
+        val allowStore = intent?.getBooleanExtra(EXTRA_ALLOW_STORE, false) == true
         try {
-            val sender = PlayerLaunch.intentSender(this, packageName)
-            if (sender != null) {
-                startIntentSender(sender, null, 0, 0, 0)
-            } else {
-                PlayerLaunch.launchIntent(this, packageName)?.let { startActivity(it) }
-            }
+            PlayerLaunch.openVerified(this, packageName, allowStore)
         } catch (t: Throwable) {
             // 未インストール・ランチャー無し・起動の制限: 何も起きずに閉じる。
             Log.i(TAG, "open failed: ${t.javaClass.simpleName}")
@@ -45,10 +48,18 @@ class PlayerOpenActivity : Activity() {
     companion object {
         private const val TAG = "PlayerOpenActivity"
         private const val EXTRA_PACKAGE = "com.musicwidget.app.extra.PLAYER_PACKAGE"
+        private const val EXTRA_ALLOW_STORE = "com.musicwidget.app.extra.ALLOW_STORE"
 
-        fun intent(context: Context, packageName: String): Intent =
+        /**
+         * v3.3-beta6: 開く先と「ストアへ逃げてよいか」を渡す。
+         *
+         * @param allowStore 未インストールのときに Play ストアを開いてよいか
+         *        （設定で OFF のアプリは false）
+         */
+        fun intent(context: Context, packageName: String, allowStore: Boolean = true): Intent =
             Intent(context, PlayerOpenActivity::class.java)
                 .putExtra(EXTRA_PACKAGE, packageName)
+                .putExtra(EXTRA_ALLOW_STORE, allowStore)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
     }
 }

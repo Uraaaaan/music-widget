@@ -97,6 +97,7 @@ fun UpdateNoticeDialog() {
                 // v3.2: update_dialog_body は空（表示しない）。変更点だけを出す。
                 // v3.3-beta2: この版の変更点を出す（beta2 以降は専用の文面）。
                 val notesRes = when {
+                    BuildConfig.VERSION_NAME.contains("beta6") -> R.string.update_33b6_changes
                     BuildConfig.VERSION_NAME.contains("beta5") -> R.string.update_33b5_changes
                     BuildConfig.VERSION_NAME.contains("beta4") -> R.string.update_33b4_changes
                     BuildConfig.VERSION_NAME.contains("beta3") -> R.string.update_33b3_changes

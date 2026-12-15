@@ -453,6 +453,8 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             append('|').append(WidgetPrefs.fullCoverTitle(context))
             // v3.3: 「枠で切り抜かない」も再描画の条件に含める。
             append('|').append(WidgetPrefs.fullCoverFitAll(context))
+            // v3.3-beta6: 「少し小さくする（角を尖らせる）」も同じ。
+            append('|').append(WidgetPrefs.fullCoverShrink(context))
             append('|').append(WidgetPrefs.fullCoverTitleAlign(context))
             append('|').append(WidgetPrefs.m3ManualColor(context))
             append('|').append(metrics.artDp).append(metrics.controlsDp).append(metrics.playDp)
@@ -608,7 +610,9 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                     heightDp = i.spec.heightDp,
                     shape = i.artShape,
                     scrim = WidgetPrefs.fullCoverTitle(context),
-                    fitAll = WidgetPrefs.fullCoverFitAll(context)
+                    fitAll = WidgetPrefs.fullCoverFitAll(context),
+                    // v3.3-beta6: 本番（WidgetUpdater）と同じ「少し小さくする」。
+                    shrink = WidgetPrefs.fullCoverShrink(context)
                 )
             )
         }
@@ -786,6 +790,9 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             if (titleView != null) {
                 val showTitle = WidgetPrefs.fullCoverTitle(context)
                 titleView.visibility = if (showTitle) View.VISIBLE else View.GONE
+                if (!showTitle) {
+                    view.findViewById<TextView>(R.id.widget_artist)?.visibility = View.GONE
+                }
                 if (showTitle) {
                     titleView.text = i.title
                     titleView.setTextColor(0xFFFFFFFF.toInt())
@@ -794,25 +801,45 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                         WidgetUpdater.fullCoverTitleSp(i.spec.heightDp)
                     )
                     titleView.maxLines = if (i.spec.heightDp >= 120f) 2 else 1
+                    // v3.3-beta6: 曲名の下のアーティスト名（本番と同じ条件）。
+                    val artistView = view.findViewById<TextView>(R.id.widget_artist)
+                    val showArtist = WidgetPrefs.showArtist(context) && i.artist.isNotBlank()
+                    artistView?.let { artistText ->
+                        artistText.visibility = if (showArtist) View.VISIBLE else View.GONE
+                        if (showArtist) {
+                            artistText.text = i.artist
+                            artistText.setTextColor(0xE6FFFFFF.toInt())
+                            artistText.setTextSize(
+                                android.util.TypedValue.COMPLEX_UNIT_SP,
+                                WidgetUpdater.fullCoverArtistSp(i.spec.heightDp)
+                            )
+                        }
+                    }
                     // v3.3-beta3: 本番と同じ「形の内側に収まる余白」と、
                     // 設定した位置（左下 / 中央 / 右下）を入れる。
                     // v3.3: 枠で切り抜かないときは、実際に描いたジャケットの内側。
                     val fitAll = WidgetPrefs.fullCoverFitAll(context)
+                    val shrink = WidgetPrefs.fullCoverShrink(context)
                     val inset = WidgetBackground.fullCoverTitleInsetDp(
                         i.spec.widthDp, i.spec.heightDp, i.artShape,
                         fitAll = fitAll,
-                        artAspect = WidgetBackground.artAspect(i.art)
+                        artAspect = WidgetBackground.artAspect(i.art),
+                        shrink = shrink
                     )
                     val density = resources.displayMetrics.density
-                    titleView.setPadding(
+                    // v3.3-beta6: 余白は曲名とアーティスト名の入れ物（縦並び）へ。
+                    val textBlock = view.findViewById<View>(R.id.widget_full_cover_text)
+                    textBlock?.setPadding(
                         (inset.left * density).toInt(),
                         0,
                         (inset.right * density).toInt(),
                         (inset.bottom * density).toInt()
                     )
-                    titleView.gravity = WidgetUpdater.fullCoverTitleGravity(
+                    val gravity = WidgetUpdater.fullCoverTitleGravity(
                         WidgetPrefs.fullCoverTitleAlign(context)
                     )
+                    titleView.gravity = gravity
+                    artistView?.gravity = gravity
                 }
             }
             view.findViewById<View>(R.id.widget_root)?.isClickable = false

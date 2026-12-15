@@ -259,23 +259,35 @@ class WidgetV33B4Test {
     }
 
     /**
-     * API 29 / 30 / 33 / 34 / 36 で、起動の判定が落ちないこと。
+     * API 29 / 30 / 32 / 33 / 34 / 35 / 36 で、起動の判定が落ちないこと。
      *
      * API レベルの分岐は [PlayerLaunch.apiLevelOverride] で差し替える
      * （Robolectric のオフライン環境には Android 10 / 13 / 16 の jar が無いため、
      *  実機の SDK 差し替えではなく判定の分岐を直接確かめる）。
+     * v3.3-beta6（指示書 1-5）: 検証する値を 29/30/32/33/34/35/36 にそろえ、
+     * **33 未満では IntentSender を使わない** ことも確かめる（以前は
+     * 先に `Build.VERSION.SDK_INT` だけを見ていたので、差し替えが効かなかった）。
      * API 33+ の `getLaunchIntentSenderForPackage` は Robolectric が実装して
      * いないことがあるので、結果そのものではなく「例外を出さない」を確かめる。
+     * 実機の PackageManager（可視性・本当に起動できるか）は実機テストの項目。
      */
     @Test
     fun launchChecksAreSafeOnEveryApiLevel() {
         val pkg = "com.example.player"
         installLaunchable(pkg)
         try {
-            for (level in listOf(29, 30, 33, 34, 36)) {
+            for (level in listOf(29, 30, 32, 33, 34, 35, 36)) {
                 PlayerLaunch.apiLevelOverride = level
                 assertNotNull("API $level: 可視の起動 Intent が取れない", PlayerLaunch.launchIntent(context, pkg))
-                PlayerLaunch.intentSender(context, pkg)
+                if (level < 33) {
+                    assertNull(
+                        "API $level: 33 未満なのに IntentSender を使っている",
+                        PlayerLaunch.intentSender(context, pkg)
+                    )
+                } else {
+                    // 実装されていない環境では null が返る（例外を出さないこと）。
+                    PlayerLaunch.intentSender(context, pkg)
+                }
                 PlayerLaunch.intentSender(context, "com.example.notinstalled")
                 assertFalse(PlayerLaunch.open(context, "com.example.notinstalled"))
                 assertNotNull("API $level: タップの PendingIntent が無い", PlayerLaunch.clickIntent(context, pkg))
