@@ -38,6 +38,25 @@ object RemoteConfigValidator {
     /** 有効期限の上限（生成から3年より先は受け付けない）。 */
     private const val MAX_LIFETIME_MS = 3L * 366L * 24L * 60L * 60L * 1000L
 
+    /** v3.3: お知らせの文字数上限（id / title / body / URL / URLラベル / 版）。 */
+    const val MAX_ANNOUNCEMENT_ID = 64
+    const val MAX_ANNOUNCEMENT_TITLE = 100
+    const val MAX_ANNOUNCEMENT_BODY = 1000
+    const val MAX_ANNOUNCEMENT_URL = 2048
+    const val MAX_ANNOUNCEMENT_URL_LABEL = 30
+    const val MAX_ANNOUNCEMENT_VERSION = 32
+
+    /** お知らせの期限の上限（2100年ごろ。極端な未来を拒否）。 */
+    private const val MAX_EPOCH_MS = 4_102_444_800_000L
+
+    /**
+     * v3.3: お知らせの「詳細を見る」で開けるホスト。
+     *
+     * 配布元の GitHub だけを許可し、http・別ドメイン・userInfo 付きは開かない
+     * （URL は受信時に [SafeInput.safeHttpsUrl] で確かめ、表示直前にもう一度見る）。
+     */
+    val ANNOUNCEMENT_HOSTS = setOf("github.com", "www.github.com")
+
     sealed class Result {
         data class Ok(val config: RemoteConfig) : Result()
         data class Error(val status: String, val detail: String) : Result()
@@ -141,6 +160,12 @@ object RemoteConfigValidator {
         } catch (e: Invalid) {
             return fail(RemoteConfigStatus.INVALID, e.message ?: "widgetPresets")
         }
+        // v3.3: 任意のお知らせ（未指定・null なら出さない）。
+        val announcement = try {
+            announcement(root.opt("announcement"))
+        } catch (e: Invalid) {
+            return fail(RemoteConfigStatus.INVALID, e.message ?: "announcement")
+        }
 
         return Result.Ok(
             RemoteConfig(
@@ -155,12 +180,97 @@ object RemoteConfigValidator {
                 supportedApps = apps,
                 titleNormalization = titleRules,
                 lyricsNormalization = lyricsRules,
-                widgetPresets = presets
+                widgetPresets = presets,
+                announcement = announcement
             )
         )
     }
 
     // ------------------------------------------------------------ 部分検証 --//
+
+    /**
+     * v3.3: 外部設定の `announcement`（任意）を検証する。
+     *
+     * - 未指定・null → null（今はお知らせ無し）。
+     * - `id` / `title` / `body` は必須の非空文字列で、長さの上限を超えたら
+     *   **設定全体を拒否** する（他の必須項目と同じ。壊れたお知らせを
+     *   一部だけ表示しない）。
+     * - `url` は https かつ許可ホスト（[ANNOUNCEMENT_HOSTS]）だけ。
+     *   不正な URL は **その項目だけ無視** して null にする（お知らせ本文は出す）。
+     * - `minVersion` / `maxVersion` は [UpdateChecker] が読める形だけを受け付ける。
+     *   両方あるときに `minVersion` が `maxVersion` より新しい（逆の範囲）なら、
+     *   どの版にも当てはまらない指定なので **設定全体を拒否** する。
+     * - `expiresAt` は数値（エポックms）だけ。過去日時は「表示しない」であり、
+     *   設定全体の拒否ではない。
+     */
+    private fun announcement(raw: Any?): RemoteAnnouncement? {
+        if (raw == null || raw == JSONObject.NULL) return null
+        if (raw !is JSONObject) throw Invalid("announcement type")
+        val id = announcementText(raw, "id", MAX_ANNOUNCEMENT_ID)
+        val title = announcementText(raw, "title", MAX_ANNOUNCEMENT_TITLE)
+        val body = announcementText(raw, "body", MAX_ANNOUNCEMENT_BODY)
+        val urlLabel = optionalText(raw, "urlLabel", MAX_ANNOUNCEMENT_URL_LABEL)?.takeIf { it.isNotBlank() }
+        val url = SafeInput.safeHttpsUrl(optionalText(raw, "url", MAX_ANNOUNCEMENT_URL), ANNOUNCEMENT_HOSTS)
+        val minVersion = optionalVersion(raw, "minVersion")
+        val maxVersion = optionalVersion(raw, "maxVersion")
+        // v3.3（レビュー指摘2）: 下限が上限より新しい（min > max）範囲は、どの版にも
+        // 当てはまらない壊れた指定。一部だけ直して出さず、設定全体を拒否する。
+        if (minVersion != null && maxVersion != null &&
+            UpdateChecker.isNewer(minVersion, maxVersion)
+        ) {
+            throw Invalid("announcement version range")
+        }
+        val expiresAt = optionalEpochMs(raw, "expiresAt")
+        return RemoteAnnouncement(
+            id = id,
+            title = title,
+            body = body,
+            url = url,
+            urlLabel = urlLabel,
+            minVersion = minVersion,
+            maxVersion = maxVersion,
+            expiresAt = expiresAt
+        )
+    }
+
+    /** お知らせの必須文字列（空・空白だけ・上限超えは拒否）。 */
+    private fun announcementText(obj: JSONObject, key: String, max: Int): String {
+        val raw = obj.opt(key) ?: throw Invalid("announcement $key missing")
+        if (raw !is String) throw Invalid("announcement $key type")
+        val text = raw.trim()
+        if (text.isEmpty()) throw Invalid("announcement $key empty")
+        if (raw.length > max) throw Invalid("announcement $key length")
+        return text
+    }
+
+    /** お知らせの任意文字列（欠落・null は null。長すぎたら拒否）。 */
+    private fun optionalText(obj: JSONObject, key: String, max: Int): String? {
+        val raw = obj.opt(key) ?: return null
+        if (raw == JSONObject.NULL) return null
+        if (raw !is String) throw Invalid("announcement $key type")
+        if (raw.length > max) throw Invalid("announcement $key length")
+        return raw.trim()
+    }
+
+    /** お知らせの版の範囲（`3.3` など [UpdateChecker] が讀める形だけ）。 */
+    private fun optionalVersion(obj: JSONObject, key: String): String? {
+        val text = optionalText(obj, key, MAX_ANNOUNCEMENT_VERSION) ?: return null
+        if (text.isEmpty()) return null
+        if (UpdateChecker.parseVersion(text) == null) throw Invalid("announcement $key format")
+        return text
+    }
+
+    /** お知らせの期限（エポックms。小数・負数・極端な値は拒否）。 */
+    private fun optionalEpochMs(obj: JSONObject, key: String): Long? {
+        val raw = obj.opt(key) ?: return null
+        if (raw == JSONObject.NULL) return null
+        if (raw !is Number) throw Invalid("announcement $key type")
+        val value = raw.toDouble()
+        if (!value.isFinite()) throw Invalid("announcement $key finite")
+        if (value != Math.floor(value)) throw Invalid("announcement $key fraction")
+        if (value < 0.0 || value > MAX_EPOCH_MS) throw Invalid("announcement $key range")
+        return value.toLong()
+    }
 
     private fun colorPresets(items: List<JSONObject>): List<RemoteColorPreset> {
         val seen = HashSet<String>()

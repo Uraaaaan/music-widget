@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.KeyboardOptions
 
 /**
@@ -230,6 +231,8 @@ internal fun BackupTransferDialogs(state: AppState) {
             // v3.3-beta7: 処理中は戻るでも閉じない（画面ごと閉じないよう受け止める）。
             BackHandler { }
             AlertDialog(
+                // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { /* 処理中は閉じない */ },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
                 text = {
@@ -248,6 +251,8 @@ internal fun BackupTransferDialogs(state: AppState) {
             // v3.3-beta7: 戻るでこのダイアログだけを閉じる（ホーム画面に戻らない）。
             BackHandler { state.dismissBackupDialog() }
             AlertDialog(
+                // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_receive_password_title)) },
                 text = {
@@ -303,6 +308,8 @@ internal fun BackupTransferDialogs(state: AppState) {
         is AppState.BackupDialog.Confirm -> {
             BackHandler { state.dismissBackupDialog() }
             AlertDialog(
+                // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
                 text = { Text(stringRes(R.string.at_music_transfer_confirm_message)) },
@@ -325,6 +332,8 @@ internal fun BackupTransferDialogs(state: AppState) {
         is AppState.BackupDialog.Message -> {
             BackHandler { state.dismissBackupDialog() }
             AlertDialog(
+                // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
                 text = { Text(dialog.text) },

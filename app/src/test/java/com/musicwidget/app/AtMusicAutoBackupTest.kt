@@ -252,7 +252,7 @@ class AtMusicAutoBackupTest {
         )) {
             assertTrue("記載が無い: $phrase", body.contains(phrase))
         }
-        assertEquals("最終更新日：2026年12月14日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月15日", context.getString(R.string.privacy_updated))
         // 既存の章（通知・LRCLIB・引き継ぎ）は消さない。
         assertTrue(body.contains("通知へのアクセス権限"))
         assertTrue(body.contains("LRCLIB"))

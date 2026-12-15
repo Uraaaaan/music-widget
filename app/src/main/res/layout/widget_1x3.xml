@@ -127,7 +127,7 @@
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="@color/widget_text"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:visibility="gone" />
                     <TextView
                         android:id="@+id/widget_artist_halo"
@@ -142,7 +142,7 @@
                         android:shadowDy="1"
                         android:shadowRadius="3"
                         android:textColor="@color/widget_text"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:visibility="gone" />
                 </FrameLayout>
             </LinearLayout>

@@ -142,7 +142,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:visibility="gone"
             android:gravity="start" />
 
@@ -160,12 +160,15 @@
             android:shadowDy="1"
             android:shadowRadius="3"
             android:textColor="@color/widget_text"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:visibility="gone"
             android:gravity="start" />
 
         <!-- 歌詞: ブロック全体の高さを固定（46dp）して、1行/2行で
              ジャケ写・ボタン・再生バーが動かないようにする。 -->
+        <!-- v3.3: 歌詞ブロックは 46dp 固定（1行/2行でジャケ写・ボタンが動かないため）。
+             前後の行 8.5sp・現在行 9.5sp×2行でこの高さに収まるので、これ以上大きくしない
+             （大きくするとブロックからはみ出す）。 -->
         <LinearLayout
             android:id="@+id/widget_lyric_block"
             android:layout_width="match_parent"

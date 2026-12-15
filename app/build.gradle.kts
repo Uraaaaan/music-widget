@@ -242,8 +242,15 @@ android {
         //  - callback を世代 / SessionToken / 登録IDで識別し、初期化前のイベントを拒否。
         //  - Receiver のフォールバック起動も PlayerOpenActivity の実行時再検証へ統一。
         //  - API 34 専用 system_* 色を values-v34 / values-night-v34 へ分離。
-        versionCode = 61
-        versionName = "3.3-beta7"
+        // v3.3（正式版・2026-12-15。ChatGPT「v3.3 正式版に向けた修正指示」0〜11 章と本人指定）:
+        //  - CrashActivity の戻るを OnBackPressedDispatcher へ（予測型戻る対応）。
+        //  - WidgetPreviewView の findViewById 重複（CutPasteId）を整理。
+        //  - POST_NOTIFICATIONS の API レベル判定（InlinedApi）を修正。
+        //  - 完全初期化の削除失敗を検知（RemoteConfig / ShareCard / CrashStore /
+        //    MusicNow）し、失敗した項目だけ再試行できるようにした。
+        //  - ポップアップの外タップで閉じない、at Music のグラフ、モノクロの青み除去。
+        versionCode = 62
+        versionName = "3.3"
     }
 
     signingConfigs {

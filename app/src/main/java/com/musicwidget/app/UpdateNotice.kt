@@ -1,5 +1,6 @@
 package com.musicwidget.app
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 
 /**
  * v3.1.1: 「Music Widget v3.1.1 に更新しました」のお知らせ。
@@ -60,20 +62,65 @@ object UpdateNotice {
      */
     fun shouldRecordBaseline(lastSeen: Int, current: Int, hasStoredSettings: Boolean): Boolean =
         lastSeen == 0 && current > 0 && !shouldShow(lastSeen, current, hasStoredSettings)
+
+    /**
+     * v3.3: いまの保存値で「更新しました」を出すか（保存は変えない）。
+     *
+     * 外部設定のお知らせと重ねないための優先順位の判定に使う。
+     * [UpdateNoticeDialog] が「見た」を書き込む前に、表示中フラグ（
+     * [UpdateNoticeVisibility]）を作るときに呼ぶこと。
+     */
+    fun shouldShowNow(context: Context): Boolean = try {
+        shouldShow(
+            WidgetPrefs.lastSeenVersionCode(context),
+            BuildConfig.VERSION_CODE,
+            WidgetPrefs.hasStoredSettings(context)
+        )
+    } catch (t: Throwable) {
+        false
+    }
 }
 
-/** 起動したときに一度だけ出すダイアログ。AppRoot から呼ぶ。 */
-@Composable
-fun UpdateNoticeDialog() {
-    val context = LocalContext.current
-    var show by remember { mutableStateOf(false) }
+/**
+ * v3.3（レビュー指摘1）: 起動時の「更新しました」の表示中フラグ。
+ *
+ * 以前は親（`AppRoot`）が `remember { UpdateNotice.shouldShowNow(...) }` で
+ * **出した時点の値** を固定していたため、このダイアログを閉じても「まだ出ている」
+ * とみなされ、お知らせ（外部設定）がその起動中ずっと出なかった。
+ *
+ * 表示中かどうかをここで1か所に持ち、閉じたときに [close] で `false` にすると、
+ * Compose の State として親が読み直し、閉じた直後にお知らせを出せる。
+ */
+class UpdateNoticeVisibility(initialShowing: Boolean) {
 
+    /** いま「更新しました」を出しているか。 */
+    var showing by mutableStateOf(initialShowing)
+        private set
+
+    /** ダイアログを閉じた（「OK」・戻るジェスチャー）。 */
+    fun close() {
+        showing = false
+    }
+}
+
+/**
+ * 起動したときに一度だけ出すダイアログ。AppRoot から呼ぶ。
+ *
+ * 表示中かどうかは親が [UpdateNoticeVisibility] で持つ（[showing]）。
+ * 閉じたことは [onDismiss] で親へ返す。
+ */
+@Composable
+fun UpdateNoticeDialog(showing: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+
+    // 「見た」の保存は、出したかどうかにかかわらず起動ごとに1回だけ行う。
+    // 出すかどうかの判定（[UpdateNotice.shouldShowNow]）は、この保存より前に
+    // 親が済ませている（その結果が [showing]）。
     LaunchedEffect(Unit) {
         val last = WidgetPrefs.lastSeenVersionCode(context)
         val current = BuildConfig.VERSION_CODE
         val hasSettings = WidgetPrefs.hasStoredSettings(context)
-        if (UpdateNotice.shouldShow(last, current, hasSettings)) {
-            show = true
+        if (showing) {
             // 出した時点で「見た」として保存する（同じ版では二度と出さない）。
             WidgetPrefs.setLastSeenVersionCode(context, current)
         } else if (UpdateNotice.shouldRecordBaseline(last, current, hasSettings)) {
@@ -83,15 +130,20 @@ fun UpdateNoticeDialog() {
         }
     }
 
-    if (!show) return
+    if (!showing) return
     // v3.3-beta7: 戻るジェスチャーでは、このお知らせだけを閉じる。
-    BackHandler { show = false }
+    BackHandler { onDismiss() }
     AlertDialog(
-        onDismissRequest = { show = false },
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
+        onDismissRequest = onDismiss,
         title = {
             Text(
                 // v3.2: タイトルも **太字** を安全に太字表示にする。
-                BoldText.annotated(stringRes(R.string.update_dialog_title, BuildConfig.VERSION_NAME)),
+                BoldText.annotated(
+                    stringRes(R.string.update_dialog_title, BuildConfig.VERSION_NAME),
+                    BoldText.rememberMarkdownStyle()
+                ),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -102,14 +154,14 @@ fun UpdateNoticeDialog() {
                 // v3.3-beta7: 「更新履歴」と同じ [Changelog] を見る（片方だけ古くならない）。
                 val notesRes = Changelog.latestRes()
                 Text(
-                    BoldText.annotated(stringRes(notesRes)),
+                    BoldText.annotated(stringRes(notesRes), BoldText.rememberMarkdownStyle()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { show = false }) {
+            TextButton(onClick = onDismiss) {
                 Text(stringRes(R.string.update_dialog_ok))
             }
         }
@@ -130,6 +182,8 @@ fun UpdateAvailableDialog(
     // v3.3-beta7: 戻るジェスチャーでは、このダイアログだけを閉じる。
     BackHandler { onDismiss() }
     AlertDialog(
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -148,7 +202,7 @@ fun UpdateAvailableDialog(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         // v3.2: リリースノートの **太字** だけを安全に太字表示。
-                        BoldText.annotated(summary),
+                        BoldText.annotated(summary, BoldText.rememberMarkdownStyle()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
@@ -195,6 +249,8 @@ fun VersionInfoDialog(
     // v3.3-beta7: 戻るジェスチャーでは、このダイアログだけを閉じる。
     BackHandler { onDismiss() }
     AlertDialog(
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -244,6 +300,8 @@ fun ForcedUpdateDialog(state: AppState) {
     // 戻るジェスチャーで画面（Activity）ごと閉じてしまわないよう、ここで受け止める。
     BackHandler { }
     AlertDialog(
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
         // 閉じる道を作らない（タップ外・戻るキーとも無効）。
         onDismissRequest = { },
         title = {
@@ -265,7 +323,7 @@ fun ForcedUpdateDialog(state: AppState) {
                 if (forcedSummary.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        BoldText.annotated(forcedSummary),
+                        BoldText.annotated(forcedSummary, BoldText.rememberMarkdownStyle()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight

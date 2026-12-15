@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 @Composable
 fun AppRoot(state: AppState) {
     WidgetAppTheme(themeVersion = state.themeVersion) {
+        val annoContext = LocalContext.current
         val background = MaterialTheme.colorScheme.surface
         Surface(Modifier.fillMaxSize(), color = background) {
             // v3.2-bate10: `systemBars` は別ウィンドウ（共有シート）が前面に出ると
@@ -120,7 +122,20 @@ fun AppRoot(state: AppState) {
                 SettingsSheet(state)
 
                 // v3.1.1: 起動ごとに一度だけ「更新しました」を出す（前回の versionCode と比較）。
-                UpdateNoticeDialog()
+                // v3.3: お知らせ（外部設定）と重ねないため、先に「出す予定か」を決める。
+                // 親の composition で先に評価されるので、UpdateNoticeDialog が
+                // 「見た」を保存する前の値で判定できる。
+                //
+                // v3.3（レビュー指摘1）: 出す予定を `val` で固定すると、閉じても
+                // 「まだ出ている」ままになり、お知らせがその起動中ずっと出なかった。
+                // 表示中かどうかを State で持ち、閉じたコールバックで false にする。
+                val updateNotice = remember {
+                    UpdateNoticeVisibility(UpdateNotice.shouldShowNow(annoContext))
+                }
+                UpdateNoticeDialog(
+                    showing = updateNotice.showing,
+                    onDismiss = { updateNotice.close() }
+                )
 
                 // v3.2.2: 受信した at Music の引き継ぎ（パスワード → 確認 → 結果）。
                 BackupTransferDialogs(state)
@@ -128,6 +143,17 @@ fun AppRoot(state: AppState) {
                 // v3.1.3 / v3.1.4 移植: 更新のお知らせと、キャンセルできない強制アップデート。
                 UpdateDialogs(state)
                 ForcedUpdateDialog(state)
+
+                // v3.3: 外部設定で配信するお知らせ（強制アップデート・更新の
+                // お知らせ・起動時の「更新しました」・引き継ぎより優先度は低い）。
+                val announcementAllowed = AnnouncementGate.shouldShow(
+                    pending = state.announcement,
+                    forcedUpdate = state.forcedUpdate != null,
+                    updateDialog = state.showUpdateDialog || state.showVersionDialog,
+                    updateNotice = updateNotice.showing,
+                    backupDialog = state.backupDialog != null
+                )
+                AnnouncementDialog(state, blocked = !announcementAllowed)
             }
         }
     }

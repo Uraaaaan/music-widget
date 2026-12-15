@@ -787,12 +787,17 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             val artView = view.findViewById<ImageView>(R.id.widget_art)
             artView?.setImageBitmap(layers.cover)
             val titleView = view.findViewById<TextView>(R.id.widget_title)
+            // v3.3（指示書 2章）: アーティスト名の View はここで一度だけ取る。
+            // 以前は曲名 OFF のときと ON のときで別々に findViewById していた
+            // （Lint の CutPasteId）。取得は1回にして、下の両方で使い回す。
+            val artistView = view.findViewById<TextView>(R.id.widget_artist)
             if (titleView != null) {
                 val showTitle = WidgetPrefs.fullCoverTitle(context)
                 titleView.visibility = if (showTitle) View.VISIBLE else View.GONE
-                if (!showTitle) {
-                    view.findViewById<TextView>(R.id.widget_artist)?.visibility = View.GONE
-                }
+                // 曲名 OFF のときはアーティスト名も出さない。曲名 ON のときだけ
+                // 「アーティスト名を表示」の設定と、名前が空でないことを見る。
+                val showArtist = showFullCoverArtist(showTitle, WidgetPrefs.showArtist(context), i.artist)
+                artistView?.visibility = if (showArtist) View.VISIBLE else View.GONE
                 if (showTitle) {
                     titleView.text = i.title
                     titleView.setTextColor(0xFFFFFFFF.toInt())
@@ -802,11 +807,8 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                     )
                     titleView.maxLines = if (i.spec.heightDp >= 120f) 2 else 1
                     // v3.3-beta6: 曲名の下のアーティスト名（本番と同じ条件）。
-                    val artistView = view.findViewById<TextView>(R.id.widget_artist)
-                    val showArtist = WidgetPrefs.showArtist(context) && i.artist.isNotBlank()
-                    artistView?.let { artistText ->
-                        artistText.visibility = if (showArtist) View.VISIBLE else View.GONE
-                        if (showArtist) {
+                    if (showArtist) {
+                        artistView?.let { artistText ->
                             artistText.text = i.artist
                             artistText.setTextColor(0xE6FFFFFF.toInt())
                             artistText.setTextSize(
@@ -1181,6 +1183,20 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
  * v2.1-beta3.0.1: [WidgetPreviewView] 自体を作れなかったとき（レイアウトの
  * inflate ですぐ落ちるなど）に、AndroidView の代わりに置くだけの View。
  */
+/**
+ * v3.3（指示書 2章）: 全面ジャケットでアーティスト名を出す条件。
+ *
+ * 曲名 OFF なら出さない。曲名 ON でも「アーティスト名を表示」が OFF、
+ * または名前が空なら出さない（本番の [WidgetUpdater] と同じ条件）。
+ * プレビューの中身は、空のときにサンプルで埋まるため、空の名前の場合は
+ * この関数で確かめる。
+ */
+internal fun showFullCoverArtist(
+    showTitle: Boolean,
+    showArtist: Boolean,
+    artist: String
+): Boolean = showTitle && showArtist && artist.isNotBlank()
+
 class WidgetPreviewFallback(context: Context, private val error: Throwable) : FrameLayout(context) {
 
     init {

@@ -85,7 +85,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/m3_on_surface"
-                android:textSize="9.5sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
 
             <LinearLayout

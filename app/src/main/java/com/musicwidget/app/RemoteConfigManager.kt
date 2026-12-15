@@ -187,6 +187,10 @@ object RemoteConfigManager {
      */
     fun active(context: Context): RemoteConfig? {
         if (!isEnabled(context)) return null
+        // v3.3（指示書 4-1）: 完全初期化で古いファイルを消せなかった間は、
+        // 残っている設定を読まない（「削除できなかったのに古い設定が効く」状態を
+        // 作らない）。次に clear() が成功するか、新しい設定を保存できた時点で解ける。
+        if (WidgetPrefs.remoteConfigPurgePending(context)) return null
         val pair = readStoredPair(context) ?: return null
         val stamp = pair.stamp
         cached?.let { if (stamp == cachedStamp) return it }
@@ -296,21 +300,35 @@ object RemoteConfigManager {
         return UpdateOutcome(RemoteConfigStatus.OK, state(context))
     }
 
-    /** 完全初期化（設定のリセット）で呼ぶ。保存した設定と状態を消す。 */
-    fun clear(context: Context) {
-        try {
-            val dir = directory(context)
-            /**
-             * v3.3-beta6（指示書 1-4 の点検で見つかった不具合）: 世代ごとの
-             * サブディレクトリ（`gen-*`）の中身が残っていて、
-             * `dir.delete()` が失敗していた（完全初期化のあとも外部設定の
-             * ファイルが端末に残り、`active()` が古い設定を読むことがあった）。
-             * 中から順に消す。
-             */
-            if (fileOps.exists(dir)) deleteTree(dir)
+    /**
+     * 完全初期化（設定のリセット）で呼ぶ。保存した設定と状態を消す。
+     *
+     * v3.3（指示書 4-1）: 戻り値を Boolean にした。以前は `deleteTree()` の
+     * 削除結果を確かめず、例外も握りつぶして「設定を初期化した」ことにしていた。
+     * ディレクトリやファイルを1つでも消せなかったら false を返し、
+     * `remote_config_purge_pending` を立てて [active] が残った設定を読まないように
+     * する（次回の clear() 成功、または新しい設定の保存まで）。
+     *
+     * @return 保存ファイルをすべて消せたら true（元から無い場合も true）
+     */
+    fun clear(context: Context): Boolean {
+        val dir = directory(context)
+        val removed = try {
+            if (fileOps.exists(dir)) deleteTree(dir) else true
         } catch (t: Throwable) {
             Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
+            false
         }
+        // 「戻り値が true でも、まだ残っている」取りこぼしを防ぐため、最後に確かめる。
+        val gone = try {
+            !fileOps.exists(dir)
+        } catch (t: Throwable) {
+            false
+        }
+        val ok = removed && gone
+        // 消せなかったときは、古い外部設定を読まない状態を残す（プロセスを
+        // 再起動しても、残ったファイルを有効な設定として読み込まない）。
+        WidgetPrefs.setRemoteConfigPurgePending(context, !ok)
         WidgetPrefs.setRemoteConfigVersion(context, 0)
         WidgetPrefs.setRemoteConfigFetchedAt(context, 0L)
         WidgetPrefs.setRemoteConfigDigest(context, "")
@@ -318,22 +336,37 @@ object RemoteConfigManager {
         WidgetPrefs.setRemoteConfigLastAttempt(context, 0L)
         WidgetPrefs.setRemoteColorPreset(context, "")
         WidgetPrefs.setRemoteWidgetPreset(context, "")
+        // 画面・ウィジェットが使っている古い設定（読み込み済みのキャッシュ）も捨てる。
         cached = null
         cachedStamp = ""
         RemoteWidgetEngine.clearCache()
         M3Canvas.clearSurfaceCache()
+        return ok
     }
 
     // ------------------------------------------------------------ 保存 --//
 
     private fun directory(context: Context) = File(context.filesDir, DIR)
 
-    /** v3.3-beta6: 中身から順に消す（ディレクトリは中が空でないと消せない）。 */
-    private fun deleteTree(dir: File) {
+    /**
+     * v3.3（指示書 4-1）: 中身から順に消し、**消せたかどうか** を返す。
+     *
+     * 以前は `fileOps.delete(child)` の戻り値を捨てていたため、消せないファイルが
+     * あっても黙って進み、ディレクトリだけ残ることがあった。いまは1つでも
+     * 消せなければ false（呼び出し側が失敗として扱う）。
+     */
+    private fun deleteTree(dir: File): Boolean {
+        var ok = true
         for (child in fileOps.list(dir)) {
-            if (fileOps.list(child).isNotEmpty()) deleteTree(child) else fileOps.delete(child)
+            val removed = if (fileOps.list(child).isNotEmpty()) {
+                deleteTree(child)
+            } else {
+                fileOps.delete(child)
+            }
+            if (!removed) ok = false
         }
-        fileOps.delete(dir)
+        if (!fileOps.delete(dir)) ok = false
+        return ok
     }
 
     private fun configFile(context: Context) = File(directory(context), FILE_CONFIG)
@@ -465,6 +498,10 @@ object RemoteConfigManager {
         pruneGenerations(context, keep = name)
         cached = null
         cachedStamp = ""
+        // v3.3: 新しい組を保存・検証できたので、前回の完全初期化で残った古い
+        // ファイルは「使う設定」ではなくなった。抑止を解く（残ったファイルは
+        // 次回の clear() で消す）。
+        WidgetPrefs.setRemoteConfigPurgePending(context, false)
         return true
     }
 

@@ -168,6 +168,8 @@
                 android:visibility="gone" />
             <!-- v3.2: 歌詞（前の行・現在の行・次の行）。設定「歌詞を表示」が ON で、
                  2行以上のサイズのときだけ WidgetUpdater が出す。現在の行だけ強調。 -->
+            <!-- v3.3: 前後の歌詞は補助行。現在行（12.5sp 前後）との差で読みやすさを保つため、
+                 9.5sp のままにする（11sp にすると 2×2 の固定高で行がはみ出す）。 -->
             <LinearLayout
                 android:id="@+id/widget_lyric_block"
                 android:layout_width="match_parent"

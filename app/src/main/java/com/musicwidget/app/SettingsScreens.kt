@@ -68,6 +68,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -214,6 +215,8 @@ fun SettingsSheet(state: AppState) {
                 // ホーム画面に戻らないよう、戻るはここで受ける（ダイアログだけ閉じる）。
                 BackHandler { confirmInquiry = false }
                 AlertDialog(
+                    // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                    properties = DialogProperties(dismissOnClickOutside = false),
                     onDismissRequest = { confirmInquiry = false },
                     title = { Text(stringRes(R.string.inquiry_title)) },
                     text = { Text(stringRes(R.string.inquiry_confirm_message)) },
@@ -885,7 +888,7 @@ private fun ThemeSwatch(kind: String) {
         AppTheme.COLOR_BLUE -> Color(0xFF0A7CFF)
         AppTheme.COLOR_PURPLE -> Color(0xFF7C4DFF)
         AppTheme.COLOR_GREEN -> Color(0xFF12B76A)
-        AppTheme.COLOR_MONO -> Color(0xFF3F444B)
+        AppTheme.COLOR_MONO -> Color(0xFF424242)
         AppTheme.COLOR_CUSTOM -> custom
         else -> scheme.primary
     }
@@ -1497,7 +1500,10 @@ private fun UpdatesDetail() {
                 // v3.2: **太字** を安全に太字表示にする。
                 // v3.3-beta7: 起動時のお知らせと同じ [Changelog] から取る
                 // （以前は v3.2.2 の文面が固定で入っていた）。
-                BoldText.annotated(stringRes(Changelog.latestRes())),
+                BoldText.annotated(
+                    stringRes(Changelog.latestRes()),
+                    BoldText.rememberMarkdownStyle()
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
@@ -1642,6 +1648,8 @@ private fun ResetDetail(state: AppState) {
         // v3.3-beta7: ポップアップ中の戻るで画面（Activity）ごと閉じない。
         BackHandler { confirmMusicNow = false }
         AlertDialog(
+            // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+            properties = DialogProperties(dismissOnClickOutside = false),
             onDismissRequest = { confirmMusicNow = false },
             title = { Text(stringRes(R.string.reset_music_now_title)) },
             text = { Text(stringRes(R.string.reset_music_now_message)) },
@@ -1667,6 +1675,8 @@ private fun ResetDetail(state: AppState) {
     if (confirmCrash) {
         BackHandler { confirmCrash = false }
         AlertDialog(
+            // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+            properties = DialogProperties(dismissOnClickOutside = false),
             onDismissRequest = { confirmCrash = false },
             title = { Text(stringRes(R.string.reset_crash_title)) },
             text = { Text(stringRes(R.string.reset_crash_message)) },
@@ -1692,6 +1702,8 @@ private fun ResetDetail(state: AppState) {
     if (confirmFull) {
         BackHandler { confirmFull = false }
         AlertDialog(
+            // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+            properties = DialogProperties(dismissOnClickOutside = false),
             onDismissRequest = { confirmFull = false },
             title = { Text(stringRes(R.string.reset_full_title)) },
             text = { Text(stringRes(R.string.reset_full_message)) },
@@ -1732,6 +1744,8 @@ internal fun ResetFailureDialog(state: AppState) {
     // v3.3-beta7: 戻るジェスチャーでは、この案内だけを閉じる。
     BackHandler { state.dismissResetFailure() }
     AlertDialog(
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
         onDismissRequest = { state.dismissResetFailure() },
         title = { Text(stringRes(R.string.reset_full_partial_title)) },
         text = {

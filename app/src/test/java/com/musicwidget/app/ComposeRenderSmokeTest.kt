@@ -47,7 +47,7 @@ class ComposeRenderSmokeTest {
 
         activity.setContent {
             WidgetAppTheme(themeVersion = 0) {
-                UpdateNoticeDialog()
+                UpdateNoticeDialog(showing = true, onDismiss = {})
             }
         }
         // v3.2-bate8: 全体のテストを続けて走らせると、LaunchedEffect の

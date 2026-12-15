@@ -306,7 +306,7 @@ class WidgetV32Test {
 
     @Test
     fun thePrivacyPolicyIsTheNewOne() {
-        assertEquals("最終更新日：2026年12月14日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月15日", context.getString(R.string.privacy_updated))
         assertEquals("プライバシーポリシー", context.getString(R.string.privacy_title))
         assertEquals("扱うデータ・保存先・外部送信", context.getString(R.string.privacy_subtitle))
         val body = context.getString(R.string.privacy_body)
@@ -331,10 +331,11 @@ class WidgetV32Test {
             "完全初期化でも削除されません",
             "保存から30日を経過したものは、次回のアプリ起動時に自動で削除されます",
             "共有画像にアルバムアートは含まれません",
-            // v3.3-beta1: 外部設定データの取得（署名検証・実行コードなし）。
-            "2-4. 外部設定データの取得",
+            // v3.3: 外部設定データの取得（署名検証・実行コードなし）は標準機能。
+            "2-4. 外部設定データの自動取得",
             "本アプリは外部から実行コードを取得・実行せず、設定データのみを取得します",
-            "外部設定の取得は利用者の操作によって行われ、自動的な定期取得は行いません"
+            "v3.3では外部設定は標準機能であり、利用者によるON/OFF操作や手動更新は必要ありません",
+            "アプリを開いている間の6時間ごとの定期確認"
         )) {
             assertTrue("記載が無い: $phrase", body.contains(phrase))
         }
@@ -346,8 +347,8 @@ class WidgetV32Test {
     fun theReadmeFollowsTheNewPolicy() {
         val readme = File("../README.md").readText()
         // v3.3-beta1 の版番号と、強制アップデートを使わない方針。
-        assertTrue(readme.contains("versionCode = 61"))
-        assertTrue(readme.contains("3.3-beta7"))
+        assertTrue(readme.contains("versionCode = 62"))
+        assertTrue(readme.contains("3.3"))
         // 30日の自動削除は「次回の起動時」と正確に書く。
         assertTrue(
             readme.contains("保存から30日を経過した後、次回のアプリ起動時に自動削除されます")
@@ -437,7 +438,8 @@ class WidgetV32Test {
         assertTrue(src.contains("update = availableUpdate"))
         // 太字対応の UpdateAvailableDialog が summary を表示する。
         val notice = source("UpdateNotice.kt")
-        assertTrue(notice.contains("BoldText.annotated(summary)"))
+        // v3.3: Markdown の表示色（テーマ色）も一緒に渡す。
+        assertTrue(notice.contains("BoldText.annotated(summary, BoldText.rememberMarkdownStyle())"))
         assertTrue(notice.contains("UpdateChecker.summary(update.body)"))
     }
 
@@ -611,8 +613,8 @@ class WidgetV32Test {
 
     @Test
     fun theVersionIsTheFinalThreePointTwo() {
-        assertEquals(61, BuildConfig.VERSION_CODE)
-        assertEquals("3.3-beta7", BuildConfig.VERSION_NAME)
+        assertEquals(62, BuildConfig.VERSION_CODE)
+        assertEquals("3.3", BuildConfig.VERSION_NAME)
         assertEquals(
             "MusicWidget/" + BuildConfig.VERSION_NAME + " (https://github.com/Uraaaaan/music-widget)",
             LyricsSource.userAgent()

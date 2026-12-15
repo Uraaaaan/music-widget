@@ -136,6 +136,47 @@ data class RemoteWidgetPreset(
     val components: RemoteDesignComponents
 )
 
+/**
+ * v3.3: 外部設定で配信する「お知らせ」（起動時などに出すポップアップ）。
+ *
+ * APK を更新しなくても、[RemoteConfigRepository] の固定URLから取得する
+ * 署名付き JSON だけで、利用者へのお知らせを出せるようにするためのもの。
+ * 実行コードは持たず、表示する文言と（任意の）リンクだけを受け取る。
+ *
+ * 文字数・URL・バージョン範囲・期限は [RemoteConfigValidator] で検証済み。
+ */
+data class RemoteAnnouncement(
+    /** 既読管理のキー（同じ id は一度閉じたら再表示しない）。 */
+    val id: String,
+    val title: String,
+    val body: String,
+    /** 「詳細を見る」で開く先（https の許可ホストのみ。不正なら null）。 */
+    val url: String? = null,
+    val urlLabel: String? = null,
+    /** これより古い版には出さない（例: "3.3"。UpdateChecker と同じ比較）。未指定なら制限なし。 */
+    val minVersion: String? = null,
+    /** これより新しい版には出さない。未指定なら制限なし。 */
+    val maxVersion: String? = null,
+    /** 表示の期限（エポックms）。過ぎていたら出さない。未指定なら無期限。 */
+    val expiresAt: Long? = null
+) {
+    /**
+     * v3.3: いま表示してよいお知らせか。
+     *
+     * 期限（[expiresAt]）と、アプリの版の範囲（[minVersion] / [maxVersion]）を
+     * [UpdateChecker.isNewer] と同じ規則で見る。id・title・body の検証は受信時
+     * （[RemoteConfigValidator]）に済んでいる。
+     */
+    fun isActive(nowMs: Long, currentVersion: String = BuildConfig.VERSION_NAME): Boolean {
+        if (expiresAt != null && expiresAt <= nowMs) return false
+        // current < minVersion なら出さない（isNewer(remote, current) = remote が新しい）。
+        if (minVersion != null && UpdateChecker.isNewer(minVersion, currentVersion)) return false
+        // current > maxVersion なら出さない。
+        if (maxVersion != null && UpdateChecker.isNewer(currentVersion, maxVersion)) return false
+        return true
+    }
+}
+
 /** 1つの署名済み設定。 */
 data class RemoteConfig(
     val configVersion: Int,
@@ -149,7 +190,9 @@ data class RemoteConfig(
     val supportedApps: List<RemoteSupportedApp>,
     val titleNormalization: List<RemoteNormalization>,
     val lyricsNormalization: List<RemoteNormalization>,
-    val widgetPresets: List<RemoteWidgetPreset>
+    val widgetPresets: List<RemoteWidgetPreset>,
+    /** v3.3: 任意のお知らせ（未指定なら null）。 */
+    val announcement: RemoteAnnouncement? = null
 ) {
     fun labInt(key: String): Int? = (labSettings[key] as? RemoteLabValue.Number)?.value
     fun labBool(key: String): Boolean? = (labSettings[key] as? RemoteLabValue.Flag)?.value

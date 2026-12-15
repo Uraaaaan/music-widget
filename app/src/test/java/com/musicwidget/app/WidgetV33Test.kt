@@ -665,7 +665,9 @@ class WidgetV33Test {
         assertFalse("ON/OFF の切り替えが残っている", appState.contains("fun setRemoteConfigEnabled("))
         assertTrue("自動取得を呼んでいない", appState.contains("RemoteConfigManager.autoCheck(activity)"))
         val routes = File("src/main/java/com/musicwidget/app/AppState.kt").readText()
-        assertFalse("REMOTE_CONFIG ルートが残っている", routes.contains("REMOTE_CONFIG"))
+        // v3.3: 完全初期化の失敗項目（ResetCleanup.REMOTE_CONFIG）は別物なので、
+        // 画面のルート（Route.REMOTE_CONFIG）だけを見る。
+        assertFalse("REMOTE_CONFIG ルートが残っている", routes.contains("Route.REMOTE_CONFIG"))
         // WorkManager などの定期実行は追加しない（起動時と、開いている間の6時間おき）。
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.contains("WorkManager"))

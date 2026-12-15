@@ -508,7 +508,11 @@ class WidgetV32B14Test {
         )
         // 診断情報は30日・設定のリセット・完全初期化で消せる。
         assertTrue("診断情報の30日が無い", body.contains("30日"))
-        assertTrue("設定のリセットからの削除が無い", body.contains("その他 > リセット"))
+        // v3.3: 本文は ChatGPT の指定どおり全角の「＞」で書かれている。
+        assertTrue(
+            "設定のリセットからの削除が無い",
+            body.contains("その他 ＞ リセット") || body.contains("その他 > リセット")
+        )
         assertTrue("エラーログの削除項目名が無い", body.contains("エラーログを削除"))
         // 共有画像は7日・完全初期化で削除。
         assertTrue("共有画像の7日が無い", body.contains("7日"))

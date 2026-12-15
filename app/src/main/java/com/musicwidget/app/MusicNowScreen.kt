@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -275,7 +276,9 @@ private fun MusicNowHero(
                 days = days,
                 plays = snapshot.totalPlays,
                 seconds = snapshot.totalSeconds,
-                modifier = Modifier.width(104.dp).height(94.dp).padding(end = 2.dp)
+                // v3.3: 左の再生時間表示とぶつからない範囲で一回り大きくした
+                // （104×94 → 122×106。7日分の棒と矢印が見やすくなる）。
+                modifier = Modifier.width(122.dp).height(106.dp).padding(end = 2.dp)
             )
         }
     }
@@ -422,8 +425,14 @@ internal fun barHeights(days: List<MusicNowRepository.DayStat>, fallbackSeconds:
 }
 
 /**
- * v3.2-bate8: 矢印の折れ線。棒の頂上をたどりながら、右端は少し上へ抜ける。
+ * v3.2-bate8: 矢印の折れ線。棒の頂上をたどる。
  * 最初の点は左下の外れ、最後の点は右上（傘の先）。
+ *
+ * v3.3: 最後の点だけを右上へ飛ばす処理（以前の `width * 0.85f`, `height * 0.24f`）を
+ * やめた。そのせいで7日目の値が低い日でも矢印だけが右上へ跳ね、最後の棒と向きが
+ * ちぐはぐになっていた。いまは7日分すべて、実データの高さ（[barHeights]）を
+ * そのままなぞる。先端は最後の棒の中央に置き、傘は「前の点 → 最後の点」の向きに
+ * 合わせて描く（呼び出し側）。全0日のフォールバック（ゆるい上り坂）でも同じ。
  */
 internal fun arrowPoints(heights: List<Float>, width: Float, height: Float): List<Offset> {
     if (heights.isEmpty()) return listOf(Offset(0f, height), Offset(width, 0f))
@@ -431,15 +440,12 @@ internal fun arrowPoints(heights: List<Float>, width: Float, height: Float): Lis
     // 棒のいちばん高いところ（0.72h）より上を通す。
     val maxBar = height * 0.80f
     val barW = width / heights.size
-    val points = ArrayList<Offset>(heights.size)
-    heights.forEachIndexed { index, value ->
+    return heights.mapIndexed { index, value ->
         val x = barW * index + barW * 0.5f
-        val y = bottom - maxBar * value - height * 0.06f
-        points += Offset(x, y.coerceAtLeast(height * 0.14f))
+        val y = (bottom - maxBar * value - height * 0.06f)
+            .coerceAtLeast(height * 0.14f)
+        Offset(x, y)
     }
-    // 先端は右上へ。傘が切れないよう、右と上は少し内側に残す。
-    points[points.lastIndex] = Offset(width * 0.85f, height * 0.24f)
-    return points
 }
 
 /**
@@ -756,6 +762,8 @@ fun SettingsTab(state: AppState) {
             // 戻るをここで受けてダイアログだけを閉じる。
             BackHandler { confirmInquiry = false }
             AlertDialog(
+                // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { confirmInquiry = false },
                 title = { Text(stringRes(R.string.inquiry_title)) },
                 text = { Text(stringRes(R.string.inquiry_confirm_message)) },

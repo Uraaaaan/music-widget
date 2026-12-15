@@ -124,6 +124,8 @@
             android:gravity="start" />
 
         <!-- 歌詞（ON のときだけ）: 現在行＋次の行を左端揃え。 -->
+        <!-- v3.3: 前後の歌詞は補助行。現在行（12.5sp 前後）との差で読みやすさを保つため、
+                 9.5sp のままにする（11sp にすると 2×2 の固定高で行がはみ出す）。 -->
         <LinearLayout
             android:id="@+id/widget_lyric_block"
             android:layout_width="match_parent"

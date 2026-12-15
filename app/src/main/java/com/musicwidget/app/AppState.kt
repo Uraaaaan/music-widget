@@ -548,6 +548,66 @@ class AppState(
         scheduleWidgetUpdate()
     }
 
+    /**
+     * v3.3: 外部設定で配信する未読のお知らせ（無ければ null）。
+     *
+     * 起動時と、外部設定を取り直して新しい設定が入った時点で読み直す。
+     * 表示するかどうか（他のダイアログとの優先順位）は
+     * [AnnouncementGate.shouldShow] を見る。
+     */
+    var announcement by mutableStateOf(AnnouncementGate.pending(activity))
+        private set
+
+    /** 外部設定が更新されたときに、お知らせを読み直す。 */
+    fun refreshAnnouncement() {
+        announcement = AnnouncementGate.pending(activity)
+    }
+
+    /** お知らせを閉じる（同じ id は再表示しない）。 */
+    fun dismissAnnouncement() {
+        announcement?.let { WidgetPrefs.markAnnouncementSeen(activity, it.id) }
+        announcement = null
+    }
+
+    /**
+     * お知らせの「詳細を見る」。
+     *
+     * URL は受信時と表示直前の2回、https・許可ホストを確かめる。
+     * v3.3: 開くだけで、ダイアログは閉じず既読にもしない（本文中のリンクと同じ）。
+     * 続けて別のリンクを開いたり、戻ってから「閉じる」で既読にできる。
+     * 既読になるのは「閉じる」・戻る（[dismissAnnouncement]）を押したときだけ。
+     */
+    fun openAnnouncement() {
+        val current = announcement ?: return
+        openAnnouncementUrl(current.url)
+    }
+
+    /**
+     * v3.3（レビュー指摘3）: お知らせの URL を開く（本文中のリンクと「詳細を見る」）。
+     *
+     * 本文に書かれた URL も、受信時・表示直前と同じ規則（https・許可ホスト・
+     * userInfo なし）を通ったものだけを開く（[AnnouncementGate.safeUrl]）。
+     * 開いたあともダイアログは閉じず、既読にもしない（v3.3 の修正）。
+     * 利用者が続けて複数のリンクを開いたり、戻ってから「閉じる」で既読にできる。
+     * 既読にして閉じるのは [dismissAnnouncement] だけ。
+     *
+     * @return ブラウザを開けたか（不正な URL・開けるアプリが無いときは false）。
+     */
+    fun openAnnouncementUrl(rawUrl: String?): Boolean {
+        val url = AnnouncementGate.safeUrl(rawUrl)
+        if (url != null) {
+            try {
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (t: Throwable) {
+                toast(activity.getString(R.string.status_denied))
+            }
+        }
+        return url != null
+    }
+
     /** 外部設定の変更を画面へ知らせるための版番号。 */
     var remoteVersion by mutableIntStateOf(0)
         private set
@@ -582,6 +642,7 @@ class AppState(
                 remoteFetching = false
                 if (!applied) return@post
                 remoteVersion++
+                refreshAnnouncement()
                 push()
                 scheduleWidgetUpdate()
             }
@@ -866,9 +927,12 @@ class AppState(
      * 見た目の設定やウィジェットの配置はそのまま残す。
      */
     fun resetMusicNow() {
-        MusicNowRepository.clear(activity)
+        // v3.3（指示書 4-4）: 削除は同期 commit() で行い、結果を確かめる。
+        // 消せなかったときは「消しました」と言わない（履歴は端末に残っている）。
+        val cleared = MusicNowRepository.clear(activity)
         musicNowPeriod = MusicNowRepository.currentPeriod()
         revision++
+        if (!cleared) toast(activity.getString(R.string.reset_music_now_failed))
     }
 
     /**
@@ -920,16 +984,30 @@ class AppState(
         val trackClear = NowPlaying.resetAndClearLastTrack(activity)
         WidgetPrefs.reset(activity)
         // v3.3-beta1: 外部設定の保存ファイルと状態も消す（初期状態 OFF）。
-        RemoteConfigManager.clear(activity)
+        // v3.3（指示書 4-1）: 消せなかったファイルがあるかを戻り値で見る。
+        val remoteCleared = RemoteConfigManager.clear(activity)
         AppTheme.reset(activity)
-        MusicNowRepository.clear(activity)
+        // v3.3（指示書 4-4）: 再生履歴も同期 commit() の結果を見る。
+        val musicNowCleared = MusicNowRepository.clear(activity)
         LyricsRepository.clearCache(activity)
         // v3.2-bate14: 共有画像のキャッシュと、クラッシュの診断情報も消す。
-        ShareCard.clear(activity)
-        CrashStore.delete(activity)
-        crashLogPresent = false
-        resetFailureItems = trackClear.failed
-        ResetCleanup.record(activity, trackClear.failed)
+        // v3.3（指示書 4-2 / 4-3）: こちらも戻り値を確かめ、失敗なら成功扱いに
+        // しない（消せなかった項目として記録し、再試行できるようにする）。
+        val shareCleared = ShareCard.clear(activity)
+        val crashCleared = CrashStore.delete(activity)
+        crashLogPresent = CrashStore.read(activity) != null
+        // v3.3（指示書 4-5）: 失敗した項目だけを記録する（成功した項目は出さない）。
+        val failures = buildList {
+            addAll(trackClear.failed)
+            if (!remoteCleared) add(ResetCleanup.REMOTE_CONFIG)
+            if (!musicNowCleared) add(ResetCleanup.MUSIC_NOW)
+            if (!shareCleared) add(ResetCleanup.SHARE_CARD)
+            if (!crashCleared) add(ResetCleanup.CRASH)
+        }
+        resetFailureItems = ResetCleanup.ITEMS.filter { failures.contains(it) }
+        ResetCleanup.record(activity, failures)
+        // v3.3: 配信済みのお知らせの既読記録も初期化する（表示中のものも閉じる）。
+        announcement = null
         musicNowPeriod = MusicNowRepository.currentPeriod()
         style = WidgetUpdater.Style.ONE_UI
         // v3.2.1: デザイン画面のアコーディオンは、起動直後と同じ「全部閉じた」状態へ。
@@ -963,17 +1041,39 @@ class AppState(
     /**
      * v3.3-beta6: 完全初期化で消せなかったものを、もう一度消す。
      *
-     * 曲名・アーティスト名の設定、ジャケット画像（last_art.png）、書きかけの
-     * 一時ファイル（last_art.png.tmp）をもう一度消す。全部消せたら記録も消す。
-     * また失敗したら、残った項目をそのまま出す（成功扱いにしない）。
+     * v3.3（指示書 4-5）: 記録に残っている項目 **だけ** を再処理する。
+     * （前回成功した項目はもう一度消さない。）消せた項目は記録から外れ、
+     * まだ残る項目だけを画面に出す。全部消せたら記録も消す。
      */
     fun retryResetCleanup() {
-        val result = LastTrack.clear(activity)
-        resetFailureItems = result.failed
-        ResetCleanup.record(activity, result.failed)
+        val pending = ResetCleanup.pending(activity).toSet()
+        val failed = mutableListOf<String>()
+        // 最後に再生した曲（曲名などの設定・ジャケット画像・一時ファイル）。
+        // ここだけは3項目をまとめて消す（[LastTrack.clear] が項目ごとの結果を返す）。
+        // 世代管理の MediaSession 無効化は fullReset で済んでいるので、
+        // ここではファイルと設定の削除だけを行う（callback を再登録しない）。
+        if (pending.any { LastTrack.ClearResult.ITEMS.contains(it) }) {
+            failed += LastTrack.clear(activity).failed
+        }
+        if (ResetCleanup.REMOTE_CONFIG in pending && !RemoteConfigManager.clear(activity)) {
+            failed += ResetCleanup.REMOTE_CONFIG
+        }
+        if (ResetCleanup.MUSIC_NOW in pending && !MusicNowRepository.clear(activity)) {
+            failed += ResetCleanup.MUSIC_NOW
+        }
+        if (ResetCleanup.SHARE_CARD in pending && !ShareCard.clear(activity)) {
+            failed += ResetCleanup.SHARE_CARD
+        }
+        if (ResetCleanup.CRASH in pending && !CrashStore.delete(activity)) {
+            failed += ResetCleanup.CRASH
+        }
+        val remaining = ResetCleanup.ITEMS.filter { failed.contains(it) }
+        resetFailureItems = remaining
+        crashLogPresent = CrashStore.read(activity) != null
+        ResetCleanup.record(activity, remaining)
         toast(
             activity.getString(
-                if (result.ok) R.string.reset_full_retry_done
+                if (remaining.isEmpty()) R.string.reset_full_retry_done
                 else R.string.reset_full_retry_failed
             )
         )

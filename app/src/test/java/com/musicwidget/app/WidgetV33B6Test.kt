@@ -433,7 +433,10 @@ class WidgetV33B6Test {
                     .substringBefore("private fun resetLocked()")
                     .contains("LastTrack.clear(context)")
         )
-        assertTrue(reset.contains("resetFailureItems = trackClear.failed"))
+        // v3.3: 失敗は LastTrack だけでなく、外部設定・at Music・共有画像・
+        // 診断情報もまとめて記録する（成功した項目は出さない）。
+        assertTrue(reset.contains("addAll(trackClear.failed)"))
+        assertTrue(reset.contains("resetFailureItems = ResetCleanup.ITEMS.filter"))
         assertTrue(reset.contains("ResetCleanup.record("))
         assertTrue(appState.contains("fun retryResetCleanup()"))
         assertTrue(appState.contains("var resetFailureItems"))

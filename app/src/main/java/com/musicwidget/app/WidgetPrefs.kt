@@ -146,6 +146,19 @@ object WidgetPrefs {
     private const val KEY_REMOTE_WIDGET_PRESET = "remote_widget_preset"
 
     /**
+     * v3.3（指示書 4-1）: 完全初期化で外部設定のファイルを消せなかったことを
+     * 覚えておく印。立っている間は、残っているファイルを有効な設定として
+     * 読まない（[RemoteConfigManager.active]）。
+     */
+    private const val KEY_REMOTE_PURGE_PENDING = "remote_config_purge_pending"
+
+    /**
+     * v3.3: 避けたお知らせ（外部設定の `announcement`）の id。
+     * 同じ id は一度閉じたら再表示しない（完全初期化で消える）。
+     */
+    private const val KEY_SEEN_ANNOUNCEMENTS = "seen_announcement_ids"
+
+    /**
      * v3.2.1: One UI 2×2 の下部グラデーションの色（白 / 黒 / ジャケット / カスタム）。
      *
      * 未設定のときは「従来の見た目」に合わせて、文字色の設定（白 / 黒）から
@@ -625,6 +638,52 @@ object WidgetPrefs {
         prefs(context).edit().putString(KEY_REMOTE_WIDGET_PRESET, id).apply()
     }
 
+    /** v3.3: 完全初期化で外部設定を消しきれなかったか（残っている設定を読まない印）。 */
+    fun remoteConfigPurgePending(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REMOTE_PURGE_PENDING, false)
+
+    fun setRemoteConfigPurgePending(context: Context, pending: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REMOTE_PURGE_PENDING, pending).apply()
+    }
+
+    /** v3.3: 確認済みのお知らせの id（最大 [MAX_SEEN_ANNOUNCEMENTS] 件）。 */
+    fun seenAnnouncements(context: Context): Set<String> = try {
+        prefs(context).getStringSet(KEY_SEEN_ANNOUNCEMENTS, emptySet()) ?: emptySet()
+    } catch (t: Throwable) {
+        emptySet()
+    }
+
+    fun hasSeenAnnouncement(context: Context, id: String): Boolean =
+        id.isNotBlank() && seenAnnouncements(context).contains(id)
+
+    /**
+     * v3.3: お知らせを確認済みにする（同じ id は出さない）。
+     *
+     * 無駄に増えないよう、上限を超えたら記録を捨てる（次回そこまで届いた
+     * お知らせはもう配信されない想定）。書き込みは小さく、UI を待たせない
+     * `apply()` でよい（表示の制御はすぐ次のフレームで反映される）。
+     */
+    fun markAnnouncementSeen(context: Context, id: String) {
+        if (id.isBlank()) return
+        val current = seenAnnouncements(context)
+        if (current.contains(id)) return
+        // 古いものから落とす（上限を超えても記録が育ち続けない）。
+        val next = LinkedHashSet(current)
+        next.add(id)
+        while (next.size > MAX_SEEN_ANNOUNCEMENTS) {
+            next.remove(next.first())
+        }
+        prefs(context).edit().putStringSet(KEY_SEEN_ANNOUNCEMENTS, next).apply()
+    }
+
+    /** 確認済みのお知らせの記録を消す（完全初期化用）。 */
+    fun clearSeenAnnouncements(context: Context) {
+        prefs(context).edit().remove(KEY_SEEN_ANNOUNCEMENTS).apply()
+    }
+
+    /** 覚えておく確認済み id の上限。 */
+    private const val MAX_SEEN_ANNOUNCEMENTS = 50
+
     /**
      * ジャケットの形: 丸 / 角丸 / スクエア。
      *
@@ -875,6 +934,10 @@ object WidgetPrefs {
             .putString(KEY_REMOTE_DIGEST, "")
             .putString(KEY_REMOTE_COLOR_PRESET, "")
             .putString(KEY_REMOTE_WIDGET_PRESET, "")
+            // v3.3: 消しきれていない印も初期値へ（次の clear() の結果で入れ直す）。
+            .putBoolean(KEY_REMOTE_PURGE_PENDING, false)
+            // v3.3: 確認済みのお知らせの記録も消す（初期化後は同じお知らせも出せる）。
+            .remove(KEY_SEEN_ANNOUNCEMENTS)
             // v3.2.1: ラボの間奏検知（既定 OFF）と、2×2 の下部グラデーション
             // （未設定＝従来の文字色設定から決める）も初期値へ戻す。
             // v3.3-beta2: 間奏検知は標準機能（保存値は互換のため残す）。

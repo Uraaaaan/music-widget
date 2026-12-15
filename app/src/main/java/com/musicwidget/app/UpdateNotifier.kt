@@ -192,8 +192,17 @@ object NotificationPermission {
         alreadyAsked: Boolean
     ): Boolean = sdkInt >= 33 && !granted && !alreadyAsked
 
-    /** 端末の状態を読んで判定する。 */
+    /**
+     * 端末の状態を読んで判定する。
+     *
+     * v3.3（指示書 3章）: 先に API レベルを見る。`POST_NOTIFICATIONS` は
+     * Android 13（API 33）で追加された定数なので、Android 12 以下で
+     * `checkSelfPermission(...)` に渡すと Lint の InlinedApi になる（実際には
+     * 権限が無いので DENIED が返るだけだが、参照自体を避ける）。
+     * API 32 以下では通知権限の確認をせず false を返す。
+     */
     fun shouldAsk(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
         val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         val asked = context.applicationContext

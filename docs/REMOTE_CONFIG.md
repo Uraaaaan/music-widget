@@ -98,6 +98,39 @@ openssl dgst -sha256 -verify /workspace/keys/music-widget-remote-prod.pub.der \
 | `expiresAt` | ISO-8601 | `generatedAt` より後・3年以内。過ぎたら適用しない |
 | `minAppVersionCode` | int | このアプリの versionCode より大きいと適用しない |
 
+### お知らせ（`announcement`・任意）
+
+v3.3 で追加。APK を更新せずに、利用者へお知らせのポップアップを出せます。
+未指定（または `null`）なら何も出ません。**今の `config.json` は未設定のまま** にしています。
+
+```json
+"announcement": {
+  "id": "v33-notice",
+  "title": "アップデートのお知らせ",
+  "body": "v3.3 を公開しました。",
+  "url": "https://github.com/Uraaaaan/music-widget/releases/tag/v3.3",
+  "urlLabel": "リリースを見る",
+  "minVersion": "3.3",
+  "maxVersion": "3.3",
+  "expiresAt": 1798761600000
+}
+```
+
+| キー | 型 | 制約 |
+|---|---|---|
+| `id` | string | 必須・非空・64文字まで。**同じ id は一度閉じたら再表示しない**（既読は `widget_prefs` の `seen_announcement_ids`。完全初期化で消える） |
+| `title` | string | 必須・非空・100文字まで |
+| `body` | string | 必須・非空・1000文字まで（プレーンテキスト。本文中の `https` の URL はタップで開ける。リンクにするのは `url` と同じ `github.com` / `www.github.com` のHTTPSだけ） |
+| `url` | string | 任意。**https かつ `github.com` / `www.github.com` のみ**。それ以外は無視（本文は表示） |
+| `urlLabel` | string | 任意・30文字まで（未指定は「詳細を見る」） |
+| `minVersion` | string | 任意。この版より古いアプリには出さない（`UpdateChecker` と同じ比較。`3.3` と `3.3-beta7` では `3.3-beta7` が古い） |
+| `maxVersion` | string | 任意。この版より新しいアプリには出さない。`minVersion` と両方あるときは `minVersion` ≤ `maxVersion`（逆なら **設定全体を拒否**） |
+| `expiresAt` | number | 任意。エポックms。過ぎたら出さない（設定全体の拒否ではない） |
+
+- `id` / `title` / `body` が空・長すぎ・型違いのときは、**設定全体を拒否** します（壊れたお知らせを一部だけ出さない）。`minVersion` > `maxVersion` の逆の範囲も同じく拒否します。
+- 表示は、強制アップデート・更新のお知らせ・起動時の「更新しました」・at Music の引き継ぎより **後**（重ねて出さない）。それらを閉じた直後、まだ未読なら出ます。
+- 範囲外をタップしても閉じません（v3.3: 本文中のリンクも「詳細を見る」も、ブラウザを開くだけで、ダイアログは閉じず既読にもしません。既読になるのは「閉じる」・戻るのときだけ）。
+
 ### 色（`#RRGGBB` / `#AARRGGBB` のみ）
 
 `colorPresets`: `id`（英小文字・数字・`_`、60文字まで）/ `name` / `backgroundColor` / `textColor` / `accentColor` / `gradient`（`linear`・色2〜4・角度0〜360）。

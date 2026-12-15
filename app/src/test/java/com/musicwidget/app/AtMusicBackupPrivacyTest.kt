@@ -186,7 +186,7 @@ class AtMusicBackupPrivacyTest {
             )
         )
         assertTrue(privacy.contains("パスワードを忘れた場合、開発者側でも復元できません。"))
-        assertEquals("最終更新日：2026年12月14日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月15日", context.getString(R.string.privacy_updated))
     }
 
     @Test
@@ -297,11 +297,11 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
-        assertEquals("3.3-beta7", BuildConfig.VERSION_NAME)
-        assertEquals(61, BuildConfig.VERSION_CODE)
+        assertEquals("3.3", BuildConfig.VERSION_NAME)
+        assertEquals(62, BuildConfig.VERSION_CODE)
         val changes = context.getString(Changelog.latestRes())
-        assertTrue(changes.contains("歌詞"))
-        assertTrue(changes.contains("外部設定"))
+        assertTrue(changes.contains("全面ジャケット"))
+        assertTrue(changes.contains("ラボ"))
         assertFalse("必須指定が付いている", changes.contains("[必須]"))
         assertFalse(changes.contains("[min:"))
         assertEquals(

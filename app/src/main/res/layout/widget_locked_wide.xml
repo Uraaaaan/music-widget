@@ -59,7 +59,7 @@
                 android:maxLines="1"
                 android:text="@string/lock_action"
                 android:textColor="@color/widget_lock_accent"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

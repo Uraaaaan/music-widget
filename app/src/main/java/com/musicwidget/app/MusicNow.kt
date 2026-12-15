@@ -807,10 +807,32 @@ object MusicNowRepository {
         }
     }
 
-    /** すべての保存を消す（アプリの「リセット」用）。 */
-    fun clear(context: Context) {
-        synchronized(lock) {
-            prefs(context).edit().clear().apply()
+    /**
+     * すべての保存を消す（アプリの「リセット」用）。
+     *
+     * v3.3（指示書 4-4）: 戻り値を Boolean にし、同期の `commit()` で結果を確かめる。
+     * 以前は `apply()` だったため、書き込みが失敗しても気づけず、画面では成功と
+     * して扱っていた（履歴が残っていても「消えた」ように見える）。
+     *
+     * - 消せたときだけ、メモリ上の集計（キャッシュ・セッション）を空にする。
+     * - 消せなかったときは、ディスクに履歴が残っているのでメモリの値も残す
+     *   （画面の数字とファイルが食い違わない）。次の保存で書き直せるよう dirty も残す。
+     * - `commit()` は小さな XML 1つ分の書き込みで終わる。完全初期化は画面から
+     *   1回だけ行う操作なので、ここでは結果を待って同期で消す（終わった直後に
+     *   「消えたか」を画面へ出すため）。
+     *
+     * @return 保存をすべて消せたら true
+     */
+    fun clear(context: Context): Boolean = synchronized(lock) {
+        val ok = try {
+            // decorate() はテスト用の差し替え口（実機では素通し）。commit() の
+            // 失敗を再現できるよう、他の保存と同じ経路を通す。
+            decorate(prefs(context).edit().clear()).commit()
+        } catch (t: Throwable) {
+            Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
+            false
+        }
+        if (ok) {
             cachedMonths = null
             cachedRaw = null
             dirty = false
@@ -819,6 +841,7 @@ object MusicNowRepository {
             lastActiveMonth = null
             resetSessionForTest()
         }
+        ok
     }
 
     // ------------------------------------------------------------------ 保存 --

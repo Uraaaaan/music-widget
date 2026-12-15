@@ -1,6 +1,5 @@
 package com.musicwidget.app
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -18,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 
 /**
  * v2.1-beta3.0.1: 万一アプリが落ちたときに、**何が起きたかが分かる画面**。
@@ -27,8 +28,14 @@ import android.widget.Toast
  * この画面は出せるようにしておきたいので、文字もレイアウト XML も使わずに
  * コードで組み立てている。画面の内容は長押しで選択でき、「エラーをコピー」で
  * クリップボードに入る（そのまま Pickle に貼って送れる）。
+ *
+ * v3.3（指示書 1章）: 戻る操作を `onBackPressed()` のオーバーライドではなく
+ * `OnBackPressedDispatcher`（[OnBackPressedCallback]）で受ける。Android 13 以降の
+ * 予測型「戻る」ジェスチャーでも、この画面だけを閉じる（アプリ本体へ戻さない）。
+ * そのため継承元だけ [ComponentActivity] にした。Compose も AppCompat も使わない
+ * （画面は今までどおり素の View で組み立てる）。
  */
-class CrashActivity : Activity() {
+class CrashActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TEXT = "extra_crash_text"
@@ -79,6 +86,13 @@ class CrashActivity : Activity() {
             }
             setContentView(ScrollView(this).apply { addView(fallback) })
         }
+        // v3.3: 戻る（ボタン・ジェスチャーとも）でこの画面だけを閉じる。
+        // アプリ本体（MainActivity）へは戻さない。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                finish()
+            }
+        })
     }
 
     // ------------------------------------------------------------------ 画面 --
@@ -201,11 +215,6 @@ class CrashActivity : Activity() {
         } catch (t: Throwable) {
             // 開けなければこの画面に留まる。
         }
-    }
-
-    override fun onBackPressed() {
-        // 戻るで消えるだけ。アプリ本体には戻さない。
-        finish()
     }
 
     private fun dp(value: Int): Int =

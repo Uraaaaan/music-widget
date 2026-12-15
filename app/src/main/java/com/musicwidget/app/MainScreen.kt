@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogProperties
 import kotlin.math.min
 
 /**
@@ -1574,3 +1578,74 @@ private fun ShapeIcon(res: Int) {
     )
 }
 
+
+/**
+ * v3.3: 外部設定（`config.json` + `config.sig`）で配信するお知らせ。
+ *
+ * 未読のお知らせがあるときだけ出す。APK を更新せずに、運営からの連絡
+ * （不具合のお知らせ・新しい版の案内など）を届けるためのもの。
+ *
+ * - 範囲外をタップしても閉じない（誤操作で読み逃さない）。
+ * - 戻るジェスチャーでは、このダイアログだけを閉じる（既読にする）。
+ * - v3.3: 本文中のリンクも「詳細を見る」も、ブラウザを開くだけで、
+ *   ダイアログは閉じず既読にもしない（続けて複数のリンクを開ける）。
+ *   既読になって閉じるのは「閉じる」・戻る（`state.dismissAnnouncement()`）だけ。
+ * - [blocked] が true の間（強制アップデート・更新のお知らせ・起動時の
+ *   「更新しました」・at Music の引き継ぎが先に出ている間）は重ねて出さない。
+ *   閉じたあとに画面が更新されると、まだ未読なら出す。
+ */
+@Composable
+fun AnnouncementDialog(state: AppState, blocked: Boolean) {
+    val announcement = state.announcement ?: return
+    if (blocked) return
+    BackHandler { state.dismissAnnouncement() }
+    val url = AnnouncementGate.safeUrl(announcement.url)
+    // v3.3（レビュー指摘3）: 本文中の https の URL もタップで開ける。
+    // リンクにするのは [AnnouncementGate.safeUrl] を通るもの（https かつ
+    // github.com / www.github.com）だけ。http・別ドメイン・偽装は本文の文字のまま。
+    // v3.3: 開いてもダイアログは閉じず、既読にもしない（[AppState.openAnnouncementUrl]）。
+    val linkColor = MaterialTheme.colorScheme.primary
+    val body = remember(announcement.body, linkColor) {
+        AnnouncementGate.annotatedBody(
+            body = announcement.body,
+            linkColor = linkColor,
+            onLink = { target -> state.openAnnouncementUrl(target) }
+        )
+    }
+    AlertDialog(
+        onDismissRequest = { state.dismissAnnouncement() },
+        // v3.3: 範囲外のタップでは閉じない（他のポップアップと同じ）。
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text(announcement.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        confirmButton = {
+            if (url != null) {
+                // v3.3: 開くだけで、ダイアログは閉じず既読にもしない。
+                TextButton(onClick = { state.openAnnouncement() }) {
+                    Text(announcement.urlLabel ?: stringRes(R.string.announcement_open))
+                }
+            } else {
+                TextButton(onClick = { state.dismissAnnouncement() }) {
+                    Text(stringRes(R.string.announcement_close))
+                }
+            }
+        },
+        dismissButton = if (url != null) {
+            {
+                TextButton(onClick = { state.dismissAnnouncement() }) {
+                    Text(stringRes(R.string.announcement_close))
+                }
+            }
+        } else {
+            null
+        }
+    )
+}

@@ -90,7 +90,15 @@ object AppTheme {
     private const val SEED_BLUE = 0xFF0A7CFF.toInt()
     private const val SEED_PURPLE = 0xFF7C4DFF.toInt()
     private const val SEED_GREEN = 0xFF12B76A.toInt()
-    private const val SEED_MONO = 0xFF3F444B.toInt()
+
+    /**
+     * v3.3（指示書 8章）: モノクロの種。
+     *
+     * 以前は `0xFF3F444B`（青成分が強いグレー、hue ≈ 215°）だったため、
+     * 「テーマカラーを濃くする」ON のとき、背景・カード・選択中の行が青色に
+     * 寄っていた。完全な無彩色（R == G == B）にする。
+     */
+    private const val SEED_MONO = 0xFF424242.toInt()
 
     fun color(context: Context): String {
         val stored = prefs(context).getString(KEY_COLOR, COLOR_DYNAMIC)
@@ -117,6 +125,9 @@ object AppTheme {
     }
 
     fun isDynamic(context: Context): Boolean = color(context) == COLOR_DYNAMIC
+
+    /** v3.3: モノクロのテーマか（濃くする・段の色味を無彩色にする判断に使う）。 */
+    fun isMono(context: Context): Boolean = color(context) == COLOR_MONO
 
     /** カスタムRGB（0..255 ずつ）。 */
     fun customRgb(context: Context): IntArray = intArrayOf(
@@ -174,12 +185,39 @@ object AppTheme {
         val onSurfaceVariant: Int,
         val outline: Int,
         val outlineVariant: Int
-    )
+    ) {
+        /**
+         * v3.3（指示書 8章）: すべての役割色を「同じ明るさのグレー」にする。
+         *
+         * モノクロのテーマで、種や段の計算に残ったわずかな色味（青み）を
+         * 完全に消すための最後の砕き。色の輝度をそのままグレー（R == G == B）に
+         * するので、明暗の段はそのままで色味だけが消える。
+         */
+        fun grayed(): Scheme = Scheme(
+            primary = AppTheme.gray(primary),
+            onPrimary = AppTheme.gray(onPrimary),
+            primaryContainer = AppTheme.gray(primaryContainer),
+            onPrimaryContainer = AppTheme.gray(onPrimaryContainer),
+            secondaryContainer = AppTheme.gray(secondaryContainer),
+            onSecondaryContainer = AppTheme.gray(onSecondaryContainer),
+            surface = AppTheme.gray(surface),
+            surfaceContainer = AppTheme.gray(surfaceContainer),
+            surfaceContainerHigh = AppTheme.gray(surfaceContainerHigh),
+            surfaceVariant = AppTheme.gray(surfaceVariant),
+            onSurface = AppTheme.gray(onSurface),
+            onSurfaceVariant = AppTheme.gray(onSurfaceVariant),
+            outline = AppTheme.gray(outline),
+            outlineVariant = AppTheme.gray(outlineVariant)
+        )
+    }
 
     /** いまの設定から配色を組む。ダイナミックならテーマの色をそのまま返す。 */
     fun scheme(context: Context, dark: Boolean = isNight(context)): Scheme {
-        val base = seed(context)?.let { fromSeed(it, dark) } ?: fromTheme(context, dark)
-        return if (isDeep(context)) deepen(base, dark) else base
+        // v3.3（指示書 8章）: モノクロは、種から作る配色も「濃くする」も
+        // 完全な無彩色（R == G == B）にする。
+        val mono = isMono(context)
+        val base = seed(context)?.let { fromSeed(it, dark, mono) } ?: fromTheme(context, dark)
+        return if (isDeep(context)) deepen(base, dark, mono) else base
     }
 
     /**
@@ -190,21 +228,22 @@ object AppTheme {
      *  - コンテナはより濁りを強く、背景はより暗く（ライト）/ より暗く沈める
      *  - 本文の文字色とのコントラストは広げる。
      */
-    fun deepen(base: Scheme, dark: Boolean): Scheme {
+    fun deepen(base: Scheme, dark: Boolean, mono: Boolean = false): Scheme {
         /**
          * 色相はそのまま、彩度と明るさ（HSV の V）だけを動かす。
          *
          * 以前は「HSV の彩度」を「HSL の彩度」として渡していたため、淡い色の
          * わずかな色味まで落ちて灰色に見えていた。ここでは HSV のまま扱う。
+         * v3.3（指示書 8章）: モノクロのときは彩度を 0 にする（青みを足さない）。
          */
         fun tone(color: Int, value: Float, satBoost: Float): Int {
             val hsv = FloatArray(3)
             Color.colorToHSV(color, hsv)
-            hsv[1] = (hsv[1] * satBoost).coerceIn(0f, 1f)
+            hsv[1] = if (mono) 0f else (hsv[1] * satBoost).coerceIn(0f, 1f)
             hsv[2] = value.coerceIn(0f, 1f)
             return Color.HSVToColor(hsv)
         }
-        return if (!dark) {
+        return (if (!dark) {
             /**
              * v3.3-beta6: ライトモードの「濃く」を作り直した。
              *
@@ -227,7 +266,7 @@ object AppTheme {
              * （モノクロのテーマでは primary の彩度が低いので、ほぼ無彩色のまま）。
              * 段の表は [surfaceLevels]（Compose）と共通の [deepLightLevels] に置く。
              */
-            val levels = deepLightLevels(primary)
+            val levels = deepLightLevels(primary, mono)
             val primaryHsv = FloatArray(3)
             Color.colorToHSV(primary, primaryHsv)
             val hue = primaryHsv[0]
@@ -252,7 +291,8 @@ object AppTheme {
              * （`WidgetV33B7UiTest` でテーマ色ごとに確かめる）。
              */
             fun accent(sat: Float, lightness: Float): Int =
-                hsl(hue, (chroma * sat).coerceIn(0f, 0.60f), lightness)
+                if (mono) hsl(0f, 0f, lightness)
+                else hsl(hue, (chroma * sat).coerceIn(0f, 0.60f), lightness)
             Scheme(
                 primary = primary,
                 onPrimary = inkFor(primary),
@@ -260,10 +300,10 @@ object AppTheme {
                 onPrimaryContainer = accent(0.62f, 0.18f),
                 secondaryContainer = accent(0.90f, 0.73f),
                 onSecondaryContainer = accent(1.00f, 0.12f),
-                surface = deepLightSurface(primary),
+                surface = deepLightSurface(primary, mono),
                 surfaceContainer = levels[2],
                 surfaceContainerHigh = levels[3],
-                surfaceVariant = deepLightVariant(primary),
+                surfaceVariant = deepLightVariant(primary, mono),
                 onSurface = tone(base.onSurface, 0.05f, 1.0f),
                 onSurfaceVariant = tone(base.onSurfaceVariant, 0.28f, 1.20f),
                 outline = tone(base.outline, 0.48f, 1.20f),
@@ -292,7 +332,7 @@ object AppTheme {
                 outline = tone(base.outline, 0.58f, 1.0f),
                 outlineVariant = tone(base.outlineVariant, 0.32f, 1.2f)
             )
-        }
+        }).let { if (mono) it.grayed() else it }
     }
 
     /**
@@ -314,30 +354,35 @@ object AppTheme {
     private const val DEEP_TINT_MAX = 0.16f
 
     /** primary の色相に合わせた、Surface 用の薄い色味。 */
-    private fun deepTint(primary: Int): Pair<Float, Float> {
+    private fun deepTint(primary: Int, mono: Boolean = false): Pair<Float, Float> {
+        if (mono) return 0f to 0f
         val hsv = FloatArray(3)
         Color.colorToHSV(primary, hsv)
+        // 無彩色（モノクロの濃くした primary）なら色味を足さない。
+        if (hsv[1] <= 0.005f) return 0f to 0f
         return hsv[0] to (hsv[1] * DEEP_TINT_FACTOR).coerceIn(0f, DEEP_TINT_MAX)
     }
 
     /** v3.3-beta6: ライトの「濃く」の背景・カード・行（Lowest〜Highest の5段）。 */
-    fun deepLightLevels(primary: Int): IntArray {
-        val (hue, tint) = deepTint(primary)
+    fun deepLightLevels(primary: Int, mono: Boolean = false): IntArray {
+        val (hue, tint) = deepTint(primary, mono)
         return IntArray(5) {
-            hsl(hue, (tint + LIGHT_DEEP_TINTS[it]).coerceIn(0f, 0.24f), LIGHT_DEEP_LEVELS[it])
+            val t = if (tint <= 0f) 0f else (tint + LIGHT_DEEP_TINTS[it]).coerceIn(0f, 0.24f)
+            hsl(hue, t, LIGHT_DEEP_LEVELS[it])
         }
     }
 
     /** v3.3-beta6: ライトの「濃く」の背景（カードより暗く、行より明るい）。 */
-    fun deepLightSurface(primary: Int): Int {
-        val (hue, tint) = deepTint(primary)
+    fun deepLightSurface(primary: Int, mono: Boolean = false): Int {
+        val (hue, tint) = deepTint(primary, mono)
         return hsl(hue, tint, DEEP_LIGHT_SURFACE)
     }
 
     /** v3.3-beta6: ライトの「濃く」の surfaceVariant（スイッチの溝など）。 */
-    fun deepLightVariant(primary: Int): Int {
-        val (hue, tint) = deepTint(primary)
-        return hsl(hue, (tint + 0.06f).coerceIn(0f, 0.24f), 0.855f)
+    fun deepLightVariant(primary: Int, mono: Boolean = false): Int {
+        val (hue, tint) = deepTint(primary, mono)
+        val t = if (tint <= 0f) 0f else (tint + 0.06f).coerceIn(0f, 0.24f)
+        return hsl(hue, t, 0.855f)
     }
 
     /**
@@ -353,13 +398,13 @@ object AppTheme {
      * 種の色から役割を組む。彩度はそのまま活かし、明度だけ M3 のトーンに寄せる
      * （primary はライト 48% / ダーク 76%）。無彩色の種ならモノクロになる。
      */
-    fun fromSeed(seed: Int, dark: Boolean): Scheme {
+    fun fromSeed(seed: Int, dark: Boolean, mono: Boolean = false): Scheme {
         val hsv = FloatArray(3)
         Color.colorToHSV(seed, hsv)
         val h = hsv[0]
         val s = hsv[1]
 
-        return if (!dark) {
+        val scheme = if (!dark) {
             val primary = hsl(h, (s * 0.95f).coerceAtLeast(if (s < 0.06f) 0f else 0.42f), 0.48f)
             val primaryContainer = hsl(h, (s * 0.55f).coerceIn(0f, 0.55f), 0.91f)
             val secondaryContainer = hsl(h, (s * 0.28f).coerceIn(0f, 0.32f), 0.93f)
@@ -398,6 +443,9 @@ object AppTheme {
                 outlineVariant = hsl(h, 0.06f, 0.30f)
             )
         }
+        // v3.3（指示書 8章）: モノクロは、役割ごとに残る色味（onSurface の
+        // 0.10、surface の 0.07 など）も消して、純粋なグレーの濃淡にする。
+        return if (mono) scheme.grayed() else scheme
     }
 
     /** テーマ（DynamicColors 適用後）の色を、そのまま役割として読む。 */
@@ -590,7 +638,12 @@ object AppTheme {
      * 下へ少しずつ明度をずらして 5 段を作る（文字色とのコントラストは
      * onSurface のまま維持できる幅に収める）。
      */
-    fun surfaceLevels(scheme: Scheme, dark: Boolean, deep: Boolean = false): IntArray {
+    fun surfaceLevels(
+        scheme: Scheme,
+        dark: Boolean,
+        deep: Boolean = false,
+        mono: Boolean = false
+    ): IntArray {
         val hsv = FloatArray(3)
         Color.colorToHSV(scheme.surface, hsv)
         val h = hsv[0]
@@ -607,7 +660,8 @@ object AppTheme {
             // v3.3-beta6: 「濃くする」ON のライトは、[deepen] が決めた段を
             // そのまま使う（背景の色から作り直すと、行と背景の差も色味も
             // 消えていた）。色味は primary の色相から作る。
-            deepLightLevels(scheme.primary)
+            // v3.3: モノクロ（または無彩色に濃くした primary）ならグレーの段。
+            deepLightLevels(scheme.primary, mono)
         } else {
             intArrayOf(
                 hsl(h, s, 1.0f),
@@ -632,6 +686,20 @@ object AppTheme {
 
     fun withAlpha(color: Int, alpha: Int): Int =
         (color and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
+
+    /**
+     * v3.3（指示書 8章）: 色を、同じ明るさのグレー（R == G == B）にする。
+     *
+     * [luminance] はリニア値なので、sRGB へ戻してから丸める（明るさを保ったまま
+     * 色味だけを消す）。モノクロのテーマで青みが残らないことを保証する。
+     */
+    internal fun gray(color: Int): Int {
+        val y = luminance(color).coerceIn(0f, 1f)
+        val linear = if (y <= 0.0031308f) y * 12.92f
+        else (1.055f * Math.pow(y.toDouble(), 1.0 / 2.4) - 0.055).toFloat()
+        val c = (linear * 255f).toInt().coerceIn(0, 255)
+        return Color.rgb(c, c, c)
+    }
 
     /** HSL → ARGB。M3 のトーンを明度で近似するための小さな変換。 */
     /** v3.3-beta3: 色の色相（0..360）。ComposeTheme の tertiaryContainer 用。 */
