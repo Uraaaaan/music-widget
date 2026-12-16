@@ -257,6 +257,10 @@ class WidgetV33ReviewFixTest {
             readme.contains("正式版として公開済み")
         )
         assertFalse(
+            "公開済みなのに「GitHub への push・Release 公開と実機での確認はこれから」が残っている",
+            readme.contains("GitHub への push・Release 公開と実機での確認はこれから")
+        )
+        assertFalse(
             "公開済みなのに「GitHub Release への公開はこれから」が残っている",
             readme.contains("GitHub Release への公開と、実機での確認はこれから（未実施）")
         )

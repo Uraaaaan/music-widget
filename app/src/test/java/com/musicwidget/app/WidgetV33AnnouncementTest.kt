@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  *  - 既読管理（同じ id は再表示しない・完全初期化で消える）
  *  - 他のダイアログとの優先順位（強制アップデート・更新のお知らせ等）
  *  - ダイアログの「外タップで閉じない」と、リポジトリの config.json が
- *    お知らせを配信していないこと
+ *    本番鍵で署名された有効なお知らせ（v3.3.1 以降向け）を配信していること
  *
  * 実機での表示・ブラウザ起動はここでは確かめない（実機確認は未実施）。
  */
@@ -372,13 +372,38 @@ class WidgetV33AnnouncementTest {
     }
 
     @Test
-    fun theRepositoryConfigDoesNotShipAnAnnouncementYet() {
+    fun theRepositoryConfigShipsAValidAnnouncementForV331() {
         val root = if (File("remote-config/config.json").isFile) File(".") else File("..")
-        val json = File(root, "remote-config/config.json").readText()
-        val parsed = org.json.JSONObject(json)
+        val jsonBytes = File(root, "remote-config/config.json").readBytes()
+        val sig = File(root, "remote-config/config.sig").readText()
+        // 配信中のファイルが本番鍵で検証できること（開発鍵では受け付けない）。
+        val prodKey = RemoteConfigSignatureVerifier.parseKey(
+            RemoteConfigSignatureVerifier.PRODUCTION_PUBLIC_KEY
+        )
+        assertNotNull("本番公開鍵を読めない", prodKey)
+        val verified = RemoteConfigSignatureVerifier.verify(jsonBytes, sig, listOf(prodKey!!))
+        assertTrue("リポジトリの config.sig が本番鍵で検証できない: ${verified.reason}", verified.ok)
+
+        val json = String(jsonBytes, Charsets.UTF_8)
+        val result = RemoteConfigValidator.validate(json, now, 63)
+        assertTrue("リポジトリの config.json が不正: $result", result is RemoteConfigValidator.Result.Ok)
+        val config = (result as RemoteConfigValidator.Result.Ok).config
+        assertTrue("configVersion が 5 未満のまま", config.configVersion >= 5)
+        val announcement = config.announcement
+        assertNotNull("config.json にお知らせが無い", announcement)
+        assertEquals("お知らせのタイトル", "お知らせ", announcement!!.title)
+        assertEquals("対象版が v3.3.1 以降になっていない", "3.3.1", announcement.minVersion)
+        assertNull("上限版は付けない", announcement.maxVersion)
+        assertTrue("v3.3.1 でお知らせが有効でない", announcement.isActive(now, "3.3.1"))
+        assertFalse("v3.3 にも出す設定になっている", announcement.isActive(now, "3.3"))
+        assertFalse("ベータ版にも出す設定になっている", announcement.isActive(now, "3.3-beta7"))
+        val links = AnnouncementGate.bodySegments(announcement.body)
+            .filterIsInstance<AnnouncementGate.BodySegment.Link>()
+            .map { it.url }
+        assertEquals("本文の Google フォーム2件がリンクにならない: $links", 2, links.size)
         assertTrue(
-            "config.json がまだお知らせを配信している（今は出さない）",
-            !parsed.has("announcement") || parsed.isNull("announcement")
+            "リンク先が Google フォームではない: $links",
+            links.all { it.startsWith("https://docs.google.com/forms/d/e/") }
         )
     }
 

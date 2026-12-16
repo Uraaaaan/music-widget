@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 4,
-  "generatedAt": "2026-12-13T07:37:50Z",
+  "configVersion": 5,
+  "generatedAt": "2026-12-16T10:49:00Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
   "colorPresets": [],
@@ -71,5 +71,12 @@
       ]
     }
   ],
+  "announcement": {
+    "id": "v331-feedback-202612",
+    "title": "お知らせ",
+    "body": "- 年内公開予定の v4.0では、アプリの大規模な刷新を予定しています。 今後の開発の参考にするため、「こんな機能が欲しい」「こんな機能があったら便利」といったご意見を募集します。ぜひ、以下のリンクからご回答ください。\nhttps://docs.google.com/forms/d/e/1FAIpQLSdFK-i0vCnIJzpm2Y-bX4EnWr3Ps6V1OCf-2FmumzC-u7eqyQ/viewform?usp=publish-editor\n\n- ウィジェットのデザイン改善にご協力ください！\nより見やすく、使いやすいウィジェットを目指して、皆さんの使用機種やウィジェットのスクリーンショットを募集しています。\nいただいたご意見を今後のデザイン改善に活用します。ぜひご協力ください！\nhttps://docs.google.com/forms/d/e/1FAIpQLSeUZZ2o38dq3ZyOKmaxWN4CvWLzOAOsw_kSks-0jW6E553Yfg/viewform?usp=publish-editor",
+    "minVersion": "3.3.1",
+    "expiresAt": 1804896000000
+  },
   "widgetPresets": []
 }
