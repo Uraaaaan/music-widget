@@ -339,7 +339,7 @@ private fun TrendGraph(
         if (w <= 0f || h <= 0f) return@Canvas
         val bottom = h - 1.dp.toPx()
         val barW = w / heights.size
-        val maxBar = h * 0.72f
+        val maxBar = h * TREND_BAR_MAX_FRACTION
         // ---- 背景の棒グラフ（隙間 0dp・上だけ丸い） ----
         val barPaint = barInk.copy(alpha = 0.13f)
         heights.forEachIndexed { index, value ->
@@ -424,8 +424,11 @@ internal fun barHeights(days: List<MusicNowRepository.DayStat>, fallbackSeconds:
     }
 }
 
+/** v3.3.1: 棒グラフの高さの上限（Canvas の高さに対する割合）。 */
+internal const val TREND_BAR_MAX_FRACTION = 0.72f
+
 /**
- * v3.2-bate8: 矢印の折れ線。棒の頂上をたどる。
+ * v3.2-bate8: 矢印の折れ線。各バーの「上端」をたどる。
  * 最初の点は左下の外れ、最後の点は右上（傘の先）。
  *
  * v3.3: 最後の点だけを右上へ飛ばす処理（以前の `width * 0.85f`, `height * 0.24f`）を
@@ -433,17 +436,19 @@ internal fun barHeights(days: List<MusicNowRepository.DayStat>, fallbackSeconds:
  * ちぐはぐになっていた。いまは7日分すべて、実データの高さ（[barHeights]）を
  * そのままなぞる。先端は最後の棒の中央に置き、傘は「前の点 → 最後の点」の向きに
  * 合わせて描く（呼び出し側）。全0日のフォールバック（ゆるい上り坂）でも同じ。
+ *
+ * v3.3.1: 棒の高さは `height * [TREND_BAR_MAX_FRACTION]`（0.72h）なのに、
+ * 矢印だけ 0.80h ＋ 0.06h 上を通していたため、棒とずれて浮いて見えていた
+ * （本人の「矢印がグラフの中央を通ってない」）。棒と同じ式（上端）に合わせる。
  */
 internal fun arrowPoints(heights: List<Float>, width: Float, height: Float): List<Offset> {
     if (heights.isEmpty()) return listOf(Offset(0f, height), Offset(width, 0f))
     val bottom = height - 1f
-    // 棒のいちばん高いところ（0.72h）より上を通す。
-    val maxBar = height * 0.80f
+    val maxBar = height * TREND_BAR_MAX_FRACTION
     val barW = width / heights.size
     return heights.mapIndexed { index, value ->
         val x = barW * index + barW * 0.5f
-        val y = (bottom - maxBar * value - height * 0.06f)
-            .coerceAtLeast(height * 0.14f)
+        val y = (bottom - maxBar * value).coerceIn(0f, bottom)
         Offset(x, y)
     }
 }

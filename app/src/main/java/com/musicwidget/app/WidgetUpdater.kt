@@ -387,9 +387,36 @@ object WidgetUpdater {
     /** 再試行の間隔（1回目 300ms、以降 1秒ずつ増やす）。 */
     internal const val PROGRESS_RETRY_BASE_MS = PlaybackUpdatePolicy.BASE_RETRY_MS
 
-    /** 送信結果を受け取るコールバック（メインスレッドで呼ぶ）。 */
+    /**
+     * v3.3.1: 送信結果を受け取る要求（コールバック）の待ち行列。
+     *
+     * 以前はコールバックだけを1つのリストに積み、実行中のジョブの結果を
+     * 後から積まれたコールバックにも配っていた。そのため「まだ描いていない行の
+     * コールバック」が前のジョブの成功を受け取り、その行が届いたことにされて
+     * 固まることがあった。いまは要求ごとに積み、1回の実行で処理した要求だけに
+     * 結果を返す（実行中に来た要求は次の実行で必ず処理する）。
+     */
     private val progressResultLock = Any()
-    private val progressResultCallbacks = ArrayList<(Boolean) -> Unit>()
+    private val progressRequests = ArrayList<ProgressRequest>()
+
+    private class ProgressRequest(
+        val lyricChanged: Boolean,
+        val onResult: ((Boolean) -> Unit)?
+    )
+
+    /** v3.3.1: 置かれているプロバイダごとの更新結果。 */
+    internal enum class ProgressOutcome {
+        /** そのプロバイダのウィジェットは置かれていない。 */
+        NO_WIDGETS,
+        /** 置かれているが、この要求で描き直すものが無い（バー OFF かつ歌詞の変化なし等）。 */
+        NO_WORK,
+        /** フェード中などのため送らずに保留した（成否は未確定）。 */
+        SKIPPED,
+        /** 置かれているすべてのウィジェットへ送れた。 */
+        DELIVERED,
+        /** 送ろうとして失敗した（1つでも失敗を含む）。 */
+        FAILED
+    }
 
     /** 連続失敗の回数（成功で 0 に戻す）。 */
     private val progressRetryCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -1264,18 +1291,29 @@ object WidgetUpdater {
 
     fun hasPlacedWidgets(context: Context): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - placedCheckedAt < 5_000L) return placedResult
+        // v3.3.1: 「置かれている」と分かった結果だけを5秒キャッシュする。
+        // 以前は「置かれていない」も5秒キャッシュしていたため、取得が一瞬
+        // 失敗するとティッカーが止まり、曲の途中では再開するきっかけが無かった。
+        if (placedResult && now - placedCheckedAt < 5_000L) return true
         val app = context.applicationContext
-        val manager = AppWidgetManager.getInstance(app) ?: return false
+        val manager = AppWidgetManager.getInstance(app) ?: return placedResult
+        var queryFailed = false
         val m3 = try {
             manager.getAppWidgetIds(ComponentName(app, MaterialMusicWidgetProvider::class.java))
         } catch (e: Exception) {
+            queryFailed = true
             IntArray(0)
         }
         val oneUi = try {
             manager.getAppWidgetIds(ComponentName(app, MusicWidgetProvider::class.java))
         } catch (e: Exception) {
+            queryFailed = true
             IntArray(0)
+        }
+        if (queryFailed && placedResult) {
+            // 一時的な取得失敗で「置かれていない」に上書きしない。
+            placedCheckedAt = now
+            return true
         }
         placedResult = m3.isNotEmpty() || oneUi.isNotEmpty()
         placedCheckedAt = now
@@ -3194,55 +3232,118 @@ object WidgetUpdater {
         }
         // v3.2-bate11: 歌詞の行が変わったことを、実行待ちの間に落とさない。
         if (lyricChanged) pendingLyric.set(true)
-        // すでに1件待っていれば、それは最新の状態を読むので追加しない
-        // （0.25秒ごとのティッカーでキューが溜まらないように）。
-        // コールバックはその実行に相乗りさせる（結果を1つも取りこぼさない）。
-        synchronized(progressResultLock) {
-            onResult?.let { progressResultCallbacks += it }
-            if (!progressQueued.compareAndSet(false, true)) return
+        // v3.3.1: 要求とコールバックは一緒に積む。すでに実行待ちなら、
+        // その実行が終わったあとに次の実行が必ずこの要求を読む。
+        val startRun = synchronized(progressResultLock) {
+            progressRequests.add(ProgressRequest(lyricChanged, onResult))
+            progressQueued.compareAndSet(false, true)
         }
+        if (startRun) queueProgressRun(app)
+    }
+
+    /** 実行待ちの要求を1回の更新にまとめて処理するジョブを投入する。 */
+    private fun queueProgressRun(app: Context) {
         try {
-            updateExecutor.execute {
-                // 先にフラグを戻す。実行中に新しい行が来たら、それは次のジョブが
-                // 受ける（単一ワーカーなので順番は崩れない）。
-                progressQueued.set(false)
-                val wantsLyrics = pendingLyric.getAndSet(false)
-                var delivered = false
-                try {
-                    synchronized(pushLock) {
-                        val manager = AppWidgetManager.getInstance(app)
-                        if (manager != null) {
-                            val oneUi = updateProgressProvider(
-                                app, manager, MusicWidgetProvider::class.java, Style.ONE_UI, wantsLyrics
-                            )
-                            val m3 = updateProgressProvider(
-                                app, manager, MaterialMusicWidgetProvider::class.java, Style.M3, wantsLyrics
-                            )
-                            delivered = oneUi || m3
-                        }
-                    }
-                } catch (t: Throwable) {
-                    Log.i(TAG, "progress update failed: ${t.javaClass.simpleName}")
-                    delivered = false
-                }
-                if (!delivered) {
-                    // 歌詞の更新要求を落とさない（消費したあとでも戻す）。
-                    if (wantsLyrics) pendingLyric.set(true)
-                    scheduleProgressRetry(app)
+            updateExecutor.execute { runProgressBatch(app) }
+        } catch (t: Throwable) {
+            progressQueued.set(false)
+            val leftover = synchronized(progressResultLock) {
+                val copy = ArrayList(progressRequests)
+                progressRequests.clear()
+                copy
+            }
+            if (leftover.any { it.lyricChanged }) pendingLyric.set(true)
+            Log.i(TAG, "progress update could not be queued: ${t.javaClass.simpleName}")
+            for (request in leftover) deliverProgressResult(request.onResult, false)
+        }
+    }
+
+    /**
+     * v3.3.1: 1回の更新。実行した要求（[batch]）にだけ結果を返し、
+     * 実行中に増えた要求は次の実行で処理する（1件ずつ確実に結果が返る）。
+     */
+    private fun runProgressBatch(app: Context) {
+        val batch = synchronized(progressResultLock) {
+            val copy = ArrayList(progressRequests)
+            progressRequests.clear()
+            copy
+        }
+        if (batch.isEmpty()) {
+            progressQueued.set(false)
+            return
+        }
+        val wantsLyrics = pendingLyric.getAndSet(false) || batch.any { it.lyricChanged }
+        var delivered = false
+        try {
+            synchronized(pushLock) {
+                val manager = AppWidgetManager.getInstance(app)
+                if (manager != null) {
+                    val oneUi = updateProgressProvider(
+                        app, manager, MusicWidgetProvider::class.java, Style.ONE_UI, wantsLyrics
+                    )
+                    val m3 = updateProgressProvider(
+                        app, manager, MaterialMusicWidgetProvider::class.java, Style.M3, wantsLyrics
+                    )
+                    delivered = combineProgressOutcomes(oneUi, m3)
                 } else {
-                    progressRetryCount.set(0)
-                    fadeTimeoutRounds.set(0)
-                    Log.i(TAG, "progress update sent")
+                    // 送る先が無い（ウィジェットが置かれていない）。再試行はしない。
+                    delivered = true
                 }
-                finishProgress(delivered)
             }
         } catch (t: Throwable) {
-            // 実行できなかったときも、待っているコールバックを残さない。
-            progressQueued.set(false)
-            if (lyricChanged) pendingLyric.set(true)
-            Log.i(TAG, "progress update could not be queued: ${t.javaClass.simpleName}")
-            finishProgress(false)
+            Log.i(TAG, "progress update failed: ${t.javaClass.simpleName}")
+            delivered = false
         }
+        if (!delivered) {
+            // 歌詞の更新要求を落とさない（消費したあとでも戻す）。
+            if (wantsLyrics) pendingLyric.set(true)
+            scheduleProgressRetry(app)
+        } else {
+            progressRetryCount.set(0)
+            fadeTimeoutRounds.set(0)
+            Log.i(TAG, "progress update sent")
+        }
+        for (request in batch) deliverProgressResult(request.onResult, delivered)
+        // 実行中に来た要求をチェックする。あれば続けて次の実行へ回す。
+        val hasMore = synchronized(progressResultLock) { progressRequests.isNotEmpty() }
+        if (hasMore) {
+            // progressQueued は立てたままにする（別の呼び出しが二重に積まない）。
+            queueProgressRun(app)
+        } else {
+            progressQueued.set(false)
+            // 解放した直後に追加された要求を取りこぼさない。
+            val late = synchronized(progressResultLock) { progressRequests.isNotEmpty() }
+            if (late) {
+                val start = synchronized(progressResultLock) {
+                    progressQueued.compareAndSet(false, true)
+                }
+                if (start) queueProgressRun(app)
+            }
+        }
+    }
+
+    /**
+     * v3.3.1: プロバイダごとの結果から「届いた」とみなしてよいかを決める。
+     *
+     * - どちらにもウィジェットが無い → 送るものが無いので true（再試行しない）。
+     * - 置かれているプロバイダが1つでも失敗・保留 → false（ティッカーが行を
+     *   確定せず、次のティックで同じ行を送り直す）。
+     * - 置かれているプロバイダがすべて成功（または描き直すものが無い）→ true。
+     *
+     * 以前は `ids.isEmpty()` のプロバイダが true を返し、`oneUi || m3` で
+     * 足していたため、片方だけ置いているときに更新失敗やフェード中のスキップが
+     * 成功扱いになり、その行が二度と送り直されなかった。
+     */
+    internal fun combineProgressOutcomes(
+        oneUi: ProgressOutcome,
+        m3: ProgressOutcome
+    ): Boolean {
+        val outcomes = listOf(oneUi, m3).filter { it != ProgressOutcome.NO_WIDGETS }
+        if (outcomes.isEmpty()) return true
+        if (outcomes.any { it == ProgressOutcome.FAILED || it == ProgressOutcome.SKIPPED }) {
+            return false
+        }
+        return true
     }
 
     /** コールバックを1つだけメインスレッドで呼ぶ。 */
@@ -3253,16 +3354,6 @@ object WidgetUpdater {
         } catch (t: Throwable) {
             // ハンドラが使えなくても（テスト等）、結果は落とさない。
         }
-    }
-
-    /** 実行待ちだったすべてのコールバックに結果を配る。 */
-    private fun finishProgress(delivered: Boolean) {
-        val callbacks = synchronized(progressResultLock) {
-            val copy = ArrayList<(Boolean) -> Unit>(progressResultCallbacks)
-            progressResultCallbacks.clear()
-            copy
-        }
-        for (callback in callbacks) deliverProgressResult(callback, delivered)
     }
 
     /**
@@ -3370,22 +3461,24 @@ object WidgetUpdater {
         style: Style,
         /** v3.2-bate2: 歌詞の行が変わったとき true（歌詞を描き直す）。 */
         lyricChanged: Boolean = false
-    ): Boolean {
+    ): ProgressOutcome {
         val ids = try {
             manager.getAppWidgetIds(ComponentName(context, provider))
         } catch (e: Exception) {
             // 取れないときは「送るものが無い」とみなす（毎回の失敗で再試行しない）。
-            return true
+            return ProgressOutcome.NO_WIDGETS
         }
-        if (ids.isEmpty()) return true
-        // 送れた数・試した数（すべて失敗したときだけ再試行する）。
+        if (ids.isEmpty()) return ProgressOutcome.NO_WIDGETS
+        // 送れた数・試した数（1つでも失敗したら再試行する）。
         var attempted = 0
         var succeeded = 0
+        var skipped = 0
+        var nothingToDo = 0
         val fraction = NowPlaying.progressFraction()
         val barOn = WidgetPrefs.showProgress(context)
         val lyricsOn = WidgetPrefs.showLyrics(context)
         // v3.2: 歌詞だけを更新したいときは、長さが分からなくても続ける。
-        if (fraction < 0f && !lyricsOn) return true
+        if (fraction < 0f && !lyricsOn) return ProgressOutcome.NO_WORK
         // いま置かれているウィジェットの実寸（dp）からバーの幅を出す。
         val m3 = style == Style.M3
         // v3.3-beta3: 外部プリセットが「歌詞を出さない」なら、定期更新でも
@@ -3412,20 +3505,50 @@ object WidgetUpdater {
             widthDp = widthDp.coerceIn(120f, 480f)
             // 実際に置かれているサイズの寸法で文字色を出す（スタイルによって面の色が違う）。
             val variant = variantFor(options, variants(style))
-            // v3.2-bate9: 歌詞の行が変わったときは、**いま出ているレイアウトに
-            // 歌詞の id だけの部分更新**を送る。
+
+            // v3.3.1: One UI のレスポンシブウィジェット（API 31+）は、歌詞も
+            // バーも **同じ形式（サイズ別 map の updateAppWidget）だけ** で送る。
             //
-            // bate4〜bate8 は、本番と同じサイズ別 map（`updateAppWidget`）で
-            // 組み直して送っていた。ところが全体更新はホーム側で View ツリーを
-            // 作り直すため、数秒ごとの歌詞更新のたびに背景（fitXY のぼかし画像）と
-            // ボタンが一瞬だけ初期状態で描かれ、「背景がズレて縮む・崩れる」ように
-            // 見えていた（実機動画2の4段目5コマ目）。部分更新なら今の木に文字だけを
-            // 入れるので、背景もボタンも1pxも動かない。
+            // 以前は歌詞の行が変わったときだけ map の updateAppWidget、1秒ごとの
+            // バーは単一レイアウトの partiallyUpdateAppWidget で送っていた。
+            // 2つの形式を交互に送ると、One UI Home 側で片方が弾かれて
+            // バーや歌詞が止まることがある（実機報告の「曲の途中で固まる」の
+            // 原因のひとつ）。形式を1つに揃え、送った・送れなかったを正しく数える。
+            if (!m3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val needsLyrics = lyricChanged && lyricsOn && variant.heightDp >= 120f
+                val needsBar = barOn && fraction >= 0f
+                if (!needsLyrics && !needsBar) {
+                    // 1行サイズでバー OFF・歌詞の変化なし等、このウィジェットに
+                    // 描き直すものは無い。
+                    nothingToDo++
+                    continue
+                }
+                // 標準フェードの最中に全体を送ると、枠が消えてアニメが途切れる。
+                // 送らずに保留し、終わってから送り直す（成功扱いにはしない）。
+                // バーだけの更新でも同じ（1秒後に次のティックが来る）。
+                if (WidgetTransition.isFadeActive()) {
+                    if (needsLyrics) retryLyricsAfterFade(context)
+                    skipped++
+                    continue
+                }
+                try {
+                    attempted++
+                    manager.updateAppWidget(id, lyricUpdateViews(context, style, options))
+                    succeeded++
+                } catch (e: Exception) {
+                    // このウィジェットは失敗。ほかのウィジェット / 再試行で追いつく。
+                    Log.i(TAG, "lyric update failed: ${e.javaClass.simpleName}")
+                }
+                continue
+            }
+
+            // v3.2-bate9 以降: M3（と API 30 以下）の歌詞の更新。
             if (lyricChanged && lyricsOn && variant.heightDp >= 120f) {
                 // 標準フェードの最中に全体を送ると、枠（ViewFlipper）が
                 // 消えてアニメが途切れる。終わってからもう一度送る。
                 if (WidgetTransition.isFadeActive()) {
                     retryLyricsAfterFade(context)
+                    skipped++
                     continue
                 }
                 // v3.2-bate10: bate4〜bate8 で確実に動いていた **サイズ別 map の
@@ -3499,6 +3622,7 @@ object WidgetUpdater {
                     } else if (!lyricChanged) {
                         // 円形 1 / レコードは底辺バーもリングも無い。曲が同じ間は
                         // 何も送らない（無駄な部分更新でチラつかせない）。
+                        nothingToDo++
                         continue
                     }
                     try {
@@ -3563,8 +3687,15 @@ object WidgetUpdater {
                 Log.i(TAG, "progress partial update failed: ${e.javaClass.simpleName}")
             }
         }
-        // 試したものがすべて失敗したときだけ false（再試行の対象）。
-        return attempted == 0 || succeeded > 0
+        // v3.3.1: 「試した数」と「送れた数」を正しく分けて返す。
+        // フェード中にスキップしただけ（attempted == 0 かつ skipped > 0）や、
+        // 送ろうとして失敗した場合は成功にしない。
+        return when {
+            attempted > 0 && succeeded == attempted -> ProgressOutcome.DELIVERED
+            attempted > 0 -> ProgressOutcome.FAILED
+            skipped > 0 -> ProgressOutcome.SKIPPED
+            else -> ProgressOutcome.NO_WORK
+        }
     }
 
     /** v3.2-bate3: 実際のセル寸法（分かるときだけ）。キャンバスの当たり判定補正用。 */

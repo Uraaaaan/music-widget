@@ -80,7 +80,13 @@ class MusicNotificationListener : NotificationListenerService() {
                 val tickEpoch = NowPlaying.sessionEpoch()
                 if (callbackEpoch == tickEpoch) {
                     NowPlaying.runIfSessionEpochCurrent(tickEpoch) {
-                        NowPlaying.syncPosition(controller?.playbackState, tickEpoch)
+                        // v3.3.1: セッションの状態が一時的に読めない（null）ときに
+                        // syncPosition(null) を呼ぶと速度が 0 になり、再生中なのに
+                        // 位置が進まなくなる（歌詞が固まる）。読めるときだけ合わせる。
+                        val state = controller?.playbackState
+                        if (state != null) {
+                            NowPlaying.syncPosition(state, tickEpoch)
+                        }
                         observeAtMusicUnchecked()
                     }
                 }

@@ -48,6 +48,9 @@ object ShareCard {
     private const val TRACK = 0xFFDDE4F5.toInt()
     private const val FOOTER = 0xFF9AA3B2.toInt()
 
+    /** v3.3.1: 共有カードの棒グラフの高さの上限（グラフ領域に対する割合）。 */
+    internal const val CHART_BAR_MAX_FRACTION = 0.82f
+
     private const val MARGIN = 64f
     private const val CARD_LEFT = MARGIN
     private const val CARD_RIGHT = WIDTH - MARGIN
@@ -242,12 +245,12 @@ object ShareCard {
         }
     }
 
-    /** 隙間 0dp の棒グラフ＋右上がりの矢印。 */
+    /** 隙間 0dp の棒グラフ＋右上がりの矢印（各バーの上端をたどる）。 */
     private fun drawChart(canvas: Canvas, area: RectF, heights: List<Float>) {
         val count = heights.size.coerceAtLeast(1)
         val barW = area.width() / count
         val bottom = area.bottom
-        val maxBar = area.height() * 0.82f
+        val maxBar = area.height() * CHART_BAR_MAX_FRACTION
         val barPaint = paint(0f, TRACK, Typeface.DEFAULT)
         heights.forEachIndexed { index, value ->
             val h = (maxBar * value).coerceAtLeast(6f)
@@ -266,14 +269,11 @@ object ShareCard {
             canvas.drawPath(path, barPaint)
         }
 
-        // 矢印: 棒の頂上をたどり、右端は上へ抜ける。
-        val points = ArrayList<Pair<Float, Float>>(count)
-        heights.forEachIndexed { index, value ->
-            val x = area.left + barW * index + barW * 0.5f
-            val y = bottom - maxBar * value - area.height() * 0.08f
-            points += x to y.coerceAtLeast(area.top + area.height() * 0.10f)
-        }
-        points[points.lastIndex] = area.right - area.width() * 0.04f to area.top + area.height() * 0.16f
+        // 矢印: 7日分すべてを、実データの各バーの上端に沿ってたどる。
+        // v3.3.1: 以前は最後の点だけ右上へ強制的に跳ね上げ、さらに全体を
+        // 0.08h 上へ浮かせていた（本人の「共有画面のグラフの矢印がおかしい」）。
+        // 棒と同じ高さの式を使い、最後の日も実データどおりにする。
+        val points = chartPoints(area, heights)
 
         val stroke = 8f
         val tip = points.last()
@@ -315,6 +315,30 @@ object ShareCard {
             close()
         }
         canvas.drawPath(head, arrowPaint.apply { style = Paint.Style.FILL })
+    }
+
+    /**
+     * v3.3.1: 共有カードのグラフの矢印の頂点（各バーの横中央・上端）。
+     *
+     * [heights] は [barHeights] の値（0..1）。棒の高さと同じ式
+     * `max(6f, 領域の高さ * [CHART_BAR_MAX_FRACTION] * value)` を使うので、
+     * 矢印は各バーの上端にぴったり沿う。最後の点も実データのまま（強制跳ね上げなし）。
+     */
+    internal fun chartPoints(
+        area: RectF,
+        heights: List<Float>
+    ): List<Pair<Float, Float>> {
+        val count = heights.size.coerceAtLeast(1)
+        val barW = area.width() / count
+        val bottom = area.bottom
+        val maxBar = area.height() * CHART_BAR_MAX_FRACTION
+        val points = ArrayList<Pair<Float, Float>>(heights.size)
+        heights.forEachIndexed { index, value ->
+            val x = area.left + barW * index + barW * 0.5f
+            val barTop = bottom - (maxBar * value).coerceAtLeast(6f)
+            points += x to barTop
+        }
+        return points
     }
 
     private fun paint(size: Float, color: Int, typeface: Typeface): Paint =

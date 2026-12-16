@@ -119,6 +119,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         runCatching { MusicNowRepository.flushOnStop(this) }
             .onFailure { Log.w("MainActivity", "music history flush failed", it) }
+        // v3.3.1: アプリからホームへ戻ったとき、再生バー・歌詞のティッカーと
+        // 表示を必ず再同期する（アプリを開いている間の全体更新で止まっても、
+        // ここで位置を合わせ直して 1本だけ予約し直す）。
+        runCatching { MusicNotificationListener.requestProgressSync(this) }
+            .onFailure { Log.w("MainActivity", "progress sync request failed", it) }
     }
 
     override fun onDestroy() {

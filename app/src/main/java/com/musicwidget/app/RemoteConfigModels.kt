@@ -21,7 +21,7 @@ object RemoteConfigStatus {
     const val ROLLBACK = "rollback"         // configVersion の巻き戻し・同一版の内容変更
     const val OLD_APP = "old_app"           // minAppVersionCode がこのアプリより新しい
     const val TOO_LARGE = "too_large"       // サイズ上限超過
-    const val DISABLED = "disabled"         // 外部設定が OFF
+    const val DISABLED = "disabled"         // 外部設定が未取得（旧バージョンの OFF 保存値）
 
     /** 期限切れ・古い設定を使っているときの表示（[OK] 以外は「標準設定」）。 */
     fun isApplied(status: String): Boolean = status == OK

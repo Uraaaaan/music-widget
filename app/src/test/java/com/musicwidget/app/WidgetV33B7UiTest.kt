@@ -236,13 +236,14 @@ class WidgetV33B7UiTest {
 
     @Test
     fun theUpdateHistoryAndTheLaunchNoticeUseTheSameLatestChangelog() {
-        // v3.3: 正式版は専用の文面、beta7 は従来どおり beta7 の文面。
+        // v3.3.1: いまの版（3.3.1）は専用の文面、3.3 と beta7 は従来どおり。
         assertEquals(
             "いまの版の変更点を指していない",
-            R.string.update_33_changes,
-            Changelog.latestRes("3.3")
+            R.string.update_331_changes,
+            Changelog.latestRes("3.3.1")
         )
-        assertEquals(R.string.update_33_changes, Changelog.latestRes())
+        assertEquals(R.string.update_331_changes, Changelog.latestRes())
+        assertEquals(R.string.update_33_changes, Changelog.latestRes("3.3"))
         assertEquals(R.string.update_33b7_changes, Changelog.latestRes("3.3-beta7"))
         assertFalse(
             "v3.2.2 の文面が残っている",
@@ -258,11 +259,12 @@ class WidgetV33B7UiTest {
         )
         // 中身が空でない（実機で「出ない」ことが無いように）。
         val changes = context.getString(Changelog.latestRes())
-        assertTrue(changes.contains("新デザイン"))
+        assertTrue(changes.contains("機能の追加"))
+        assertTrue(changes.contains("バグの修正"))
         assertTrue(changes.contains("その他"))
         // v3.3-beta7: 「その他」のサブタイトルも版を固定しない。
         val subtitle = context.getString(R.string.updates_subtitle, BuildConfig.VERSION_NAME)
-        assertEquals("v3.3 の変更点", subtitle)
+        assertEquals("v3.3.1 の変更点", subtitle)
         assertFalse(
             "サブタイトルが v3.2.2 のまま",
             subtitle.contains("3.2.2")

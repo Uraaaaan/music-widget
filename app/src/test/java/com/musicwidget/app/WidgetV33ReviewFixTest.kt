@@ -338,8 +338,9 @@ class WidgetV33ReviewFixTest {
                 + "AndroidのURL起動機能を通じてリンク先を開きます。",
             "また、お知らせに詳細ページのURLが設定されている場合は、"
                 + "ダイアログ内の「詳細を見る」ボタンからも開くことができます。",
-            "本文中のリンクと詳細ページのURLはいずれも、HTTPS接続の「github.com」"
-                + "または「www.github.com」に限定しています。",
+            "本文中のリンクと詳細ページのURLはいずれも、HTTPS接続（ポート443、利用者情報なし、"
+                + "IPアドレスの直接指定なし）の「github.com」「www.github.com」「docs.google.com」"
+                + "「forms.gle」「x.com」「twitter.com」に限定しています。",
             "それ以外のURLはリンクとして扱いません。",
             "リンク先を開く場合、接続先にIPアドレスやアクセス日時など、通常の通信に必要な情報が伝わる場合があります。"
         )) {
@@ -352,10 +353,10 @@ class WidgetV33ReviewFixTest {
             body.contains("- 外部設定データおよびそのキャッシュ\\n- お知らせの表示済みID\\n- 共有画像のキャッシュ")
         )
 
-        // 最終更新日は 2026年12月15日のまま。
+        // v3.3.1: お知らせの許可ドメインを増やしたので、最終更新日を 2026年12月16日に更新。
         assertTrue(
             "最終更新日を変えている",
-            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月15日</string>")
+            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月16日</string>")
         )
         // XML として読めること（エスケープ漏れの検出）。
         org.json.JSONObject("{}")

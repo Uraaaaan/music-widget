@@ -32,8 +32,20 @@ object AtMusicTransfer {
     /** 古い一時ファイルを消すまでの時間。 */
     const val MAX_AGE_MS = 24L * 60 * 60 * 1000
 
-    /** いま共有中・読み込み中のファイル（削除しない）。 */
-    private val inUse: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    /**
+     * v3.3.1: 「使用中」として削除を守る最大時間（10分）。
+     *
+     * 以前は使用中にしたファイルを解除する経路が一部に無く、一度使用中に
+     * なるとプロセスが終わるまで（24時間を過ぎても）消されなかった。
+     * 期限付きにし、共有シートを開いたあとは [release] で明示的に外す。
+     */
+    const val IN_USE_TTL_MS = 10L * 60 * 1000
+
+    /** いま共有中・読み込み中のファイル名 → 使用中の期限（エポックミリ秒）。 */
+    private val inUse: MutableMap<String, Long> = Collections.synchronizedMap(HashMap())
+
+    /** ファイル名を決めるときの競合を防ぐロック。 */
+    private val createLock = Any()
 
     fun directory(context: Context): File =
         File(context.cacheDir, DIR_NAME).apply { mkdirs() }
@@ -67,18 +79,13 @@ object AtMusicTransfer {
             // 平文はメモリから消す（ファイルにもログにも残さない）。
             plain.fill(0)
         }
-        // v3.2.2: 同じ日に2回共有したとき、まだ共有中のファイルを上書きしない
-        // （共有先が読み終える前に中身が変わると壊れる）。使用中なら時刻を足す。
+        // v3.3.1: 同じ日に何度共有しても、またアプリを再起動したあとでも、
+        // 既存のファイルを上書きしないよう一意な名前を作る（以前は使用中で
+        // なければ同じ名前を上書きしていた）。作ったファイルは使用中として
+        // 期限付きで記録する。
         val dir = directory(context)
-        val base = File(dir, AtMusicBackup.backupFileName(nowMs))
-        val file = if (base.exists() && inUse.contains(base.name)) {
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
-                .format(java.util.Date(nowMs))
-            File(dir, "at-music-backup-$stamp.${AtMusicBackup.EXTENSION}")
-        } else {
-            base
-        }
-        inUse.add(file.name)
+        val file = synchronized(createLock) { createUniqueFile(dir, nowMs) }
+        markInUse(file, nowMs)
         try {
             FileOutputStream(file).use { out ->
                 out.write(encrypted)
@@ -92,6 +99,41 @@ object AtMusicTransfer {
             encrypted.fill(0)
         }
         return file
+    }
+
+    /**
+     * v3.3.1: まだ存在せず、使用中でもない一意なバックアップファイルを作る。
+     *
+     * 1回目は `at-music-backup-YYYYMMDD.atmusicbackup`、既にあれば
+     * `-2`, `-3`, … を付ける（古いファイルは消さない・上書きしない）。
+     * [createNewFile] で先に場所を確保するので、同時に呼ばれても同じ名前にならない。
+     */
+    private fun createUniqueFile(dir: File, nowMs: Long): File {
+        val base = AtMusicBackup.backupFileName(nowMs)
+        val ext = "." + AtMusicBackup.EXTENSION
+        val stem = base.removeSuffix(ext)
+        var index = 1
+        while (index < 10_000) {
+            val name = if (index == 1) base else "$stem-$index$ext"
+            val candidate = File(dir, name)
+            if (!candidate.exists() && inUse[name] == null) {
+                try {
+                    if (candidate.createNewFile()) return candidate
+                } catch (t: Throwable) {
+                    // 作れなければ次の名前を試す（最終的には例外で共有を中止）。
+                }
+            }
+            index++
+        }
+        // 現実には起きないが、念のための逃げ道（ミリ秒付き）。
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US)
+            .format(java.util.Date(nowMs))
+        var n = 1
+        while (true) {
+            val candidate = File(dir, "at-music-backup-$stamp-$n$ext")
+            if (!candidate.exists() && candidate.createNewFile()) return candidate
+            n++
+        }
     }
 
     /**
@@ -122,14 +164,32 @@ object AtMusicTransfer {
         }
     }
 
-    /** 共有を開始したファイルを「使用中」として登録する。 */
-    fun markInUse(file: File) {
-        inUse.add(file.name)
+    /**
+     * 共有を開始したファイルを「使用中」として登録する（[nowMs] から
+     * [IN_USE_TTL_MS] の期限付き）。期限が切れたものは消してもよい扱いになる。
+     */
+    fun markInUse(file: File, nowMs: Long = System.currentTimeMillis()) {
+        inUse[file.name] = nowMs + IN_USE_TTL_MS
     }
 
-    /** 共有先が読み終えた（または失敗した）ときに使用中から外す。 */
+    /** 共有を開始した・共有先が読み終えた（または失敗した）ときに使用中から外す。 */
     fun release(file: File) {
         inUse.remove(file.name)
+    }
+
+    /** いま使用中（期限内）か。期限切れの記録はここで外す。 */
+    internal fun isInUse(file: File, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val until = inUse[file.name] ?: return false
+        if (until <= nowMs) {
+            inUse.remove(file.name)
+            return false
+        }
+        return true
+    }
+
+    /** テスト用: 期限付きで使用中にする。 */
+    internal fun markInUseUntilForTest(file: File, untilMs: Long) {
+        inUse[file.name] = untilMs
     }
 
     /**
@@ -141,9 +201,16 @@ object AtMusicTransfer {
     fun cleanupOldFiles(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val dir = directory(context)
         val files = dir.listFiles() ?: return
+        // 期限切れの「使用中」記録はここで掃除する（残し続けない）。
+        synchronized(inUse) {
+            val it = inUse.entries.iterator()
+            while (it.hasNext()) {
+                if (it.next().value <= nowMs) it.remove()
+            }
+        }
         for (file in files) {
             if (!file.isFile) continue
-            if (inUse.contains(file.name)) continue
+            if (isInUse(file, nowMs)) continue
             val age = nowMs - file.lastModified()
             if (age > MAX_AGE_MS) {
                 try {
@@ -211,7 +278,7 @@ object AtMusicTransfer {
     ): File {
         val dir = directory(context)
         val target = File(dir, "incoming-$nowMs.${AtMusicBackup.EXTENSION}")
-        inUse.add(target.name)
+        markInUse(target, nowMs)
         var input: InputStream? = null
         try {
             input = context.contentResolver.openInputStream(uri)

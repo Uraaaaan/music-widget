@@ -120,8 +120,8 @@ v3.3 で追加。APK を更新せずに、利用者へお知らせのポップ�
 |---|---|---|
 | `id` | string | 必須・非空・64文字まで。**同じ id は一度閉じたら再表示しない**（既読は `widget_prefs` の `seen_announcement_ids`。完全初期化で消える） |
 | `title` | string | 必須・非空・100文字まで |
-| `body` | string | 必須・非空・1000文字まで（プレーンテキスト。本文中の `https` の URL はタップで開ける。リンクにするのは `url` と同じ `github.com` / `www.github.com` のHTTPSだけ） |
-| `url` | string | 任意。**https かつ `github.com` / `www.github.com` のみ**。それ以外は無視（本文は表示） |
+| `body` | string | 必須・非空・1000文字まで（プレーンテキスト。本文中の `https` の URL はタップで開ける。リンクにするのは `url` と同じ許可ホストのHTTPSだけ） |
+| `url` | string | 任意。**https・ポート443（省略可）・利用者情報なし・IP直指定なしで、ホストが `github.com` / `www.github.com` / `docs.google.com` / `forms.gle` / `x.com` / `twitter.com` の完全一致のみ**（v3.3.1 で拡張）。それ以外は無視（本文は表示） |
 | `urlLabel` | string | 任意・30文字まで（未指定は「詳細を見る」） |
 | `minVersion` | string | 任意。この版より古いアプリには出さない（`UpdateChecker` と同じ比較。`3.3` と `3.3-beta7` では `3.3-beta7` が古い） |
 | `maxVersion` | string | 任意。この版より新しいアプリには出さない。`minVersion` と両方あるときは `minVersion` ≤ `maxVersion`（逆なら **設定全体を拒否**） |

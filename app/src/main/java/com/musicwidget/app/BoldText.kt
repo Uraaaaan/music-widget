@@ -4,12 +4,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 
@@ -73,7 +76,9 @@ object BoldText {
         val mutedColor: Color = Color.Unspecified,
         val quoteColor: Color = Color.Unspecified,
         val codeColor: Color = Color.Unspecified,
-        val codeBackground: Color = Color.Unspecified
+        val codeBackground: Color = Color.Unspecified,
+        /** v3.3.1: 更新履歴などに出る URL リンクの色。 */
+        val linkColor: Color = Color.Unspecified
     )
 
     /** 画面のテーマ色から、Markdown の表示色を作る。 */
@@ -85,27 +90,38 @@ object BoldText {
             mutedColor = scheme.onSurfaceVariant,
             quoteColor = scheme.onSurfaceVariant,
             codeColor = scheme.tertiary,
-            codeBackground = scheme.surfaceVariant
+            codeBackground = scheme.surfaceVariant,
+            linkColor = scheme.primary
         )
     }
 
     /**
-     * 本文を、基本の Markdown を解釈した [AnnotatedString] にする。
+     * v3.3.1: 更新履歴・更新後ポップアップの URL をタップで開けるようにする。
      *
-     * 記号だけで中身が無いもの（`****`・閉じていない `**`・`*`）は、そのままの
-     * 文字として表示する。HTML はタグとして解釈しない。
+     * リンクにするのは [SafeInput.safeHttpsUrl]（https・許可ホスト・userInfo
+     * なし・443 以外のポートなし・IP 直指定なし）を通った URL だけ。許可外の
+     * URL は文字のまま表示する（リンクにしない）。[onLink] が null のときは
+     * 何もリンクにしない（既存の呼び出しはそのまま文字だけ）。
      */
-    fun annotated(raw: String?, style: MarkdownStyle = MarkdownStyle()): AnnotatedString {
+    fun annotated(
+        raw: String?,
+        style: MarkdownStyle = MarkdownStyle(),
+        onLink: ((String) -> Unit)? = null,
+        allowedLinkHosts: Set<String> = RemoteConfigValidator.ANNOUNCEMENT_HOSTS
+    ): AnnotatedString {
         if (raw.isNullOrEmpty()) return AnnotatedString("")
         val text = if (raw.length > MAX_INPUT_CHARS) raw.take(MAX_INPUT_CHARS) else raw
         return buildAnnotatedString {
             val lines = text.split('\n')
             for ((index, line) in lines.withIndex()) {
                 if (index > 0) append('\n')
-                appendBlock(line, style)
+                appendBlock(line, style, onLink, allowedLinkHosts)
             }
         }
     }
+
+    /** v3.3.1: URL の末尾に付いた本文の記号（リンクに含めない）。 */
+    private const val URL_TRAILING = ".,;:!?'\"()[]{}<>*"
 
     /**
      * 太字の範囲（開始・終了の文字位置）。テストと、必要な画面での確認用。
@@ -141,7 +157,9 @@ object BoldText {
     /** 1行を、行頭の記法（見出し・箇条書き・引用・水平線）を見て描く。 */
     private fun AnnotatedString.Builder.appendBlock(
         line: String,
-        style: MarkdownStyle
+        style: MarkdownStyle,
+        onLink: ((String) -> Unit)?,
+        allowedLinkHosts: Set<String>
     ) {
         // 水平線は、記号を残さず区切り線にする（前後に空行が無くても詰まらない）。
         if (RULE_LINE.matches(line)) {
@@ -164,7 +182,7 @@ object BoldText {
                     color = style.headingColor
                 )
             ) {
-                appendInline(content, style, depth = 0)
+                appendInline(content, style, depth = 0, onLink = onLink, allowedLinkHosts = allowedLinkHosts)
             }
             return
         }
@@ -173,7 +191,7 @@ object BoldText {
             val level = indentLevel(match.groupValues[1])
             append("　".repeat(level))
             append(if (level == 0) BULLET else BULLET_NESTED)
-            appendInline(match.groupValues[2], style, depth = 0)
+            appendInline(match.groupValues[2], style, depth = 0, onLink = onLink, allowedLinkHosts = allowedLinkHosts)
             return
         }
 
@@ -182,7 +200,7 @@ object BoldText {
             append("　".repeat(level))
             append(match.groupValues[2])
             append(". ")
-            appendInline(match.groupValues[3], style, depth = 0)
+            appendInline(match.groupValues[3], style, depth = 0, onLink = onLink, allowedLinkHosts = allowedLinkHosts)
             return
         }
 
@@ -190,13 +208,13 @@ object BoldText {
             // 縦線と本文を同じ色に。斜体にすると「│」が斜めに見えるので使わない。
             withStyle(SpanStyle(color = style.quoteColor)) {
                 append(QUOTE_BAR)
-                appendInline(match.groupValues[2], style, depth = 0)
+                appendInline(match.groupValues[2], style, depth = 0, onLink = onLink, allowedLinkHosts = allowedLinkHosts)
             }
             return
         }
 
         // 本文（記法の無い行は、そのままの文字として描く）。
-        appendInline(line, style, depth = 0)
+        appendInline(line, style, depth = 0, onLink = onLink, allowedLinkHosts = allowedLinkHosts)
     }
 
     /** 先頭の空白から入れ子の深さを出す（タブは2文字ぶん、最大3段）。 */
@@ -219,11 +237,39 @@ object BoldText {
     private fun AnnotatedString.Builder.appendInline(
         text: String,
         style: MarkdownStyle,
-        depth: Int
+        depth: Int,
+        onLink: ((String) -> Unit)? = null,
+        allowedLinkHosts: Set<String> = emptySet()
     ) {
         var index = 0
         while (index < text.length) {
             val c = text[index]
+
+            // v3.3.1: https の URL は、許可リストを通ったものだけリンクにする。
+            if (onLink != null && text.startsWith("https://", index)) {
+                var end = index + "https://".length
+                while (end < text.length && text[end] in '!'..'~' && text[end] != '*') end++
+                var display = text.substring(index, end).trimEnd { it in URL_TRAILING }
+                val url = SafeInput.safeHttpsUrl(display, allowedLinkHosts)
+                if (url != null && display.isNotEmpty()) {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = url,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = style.linkColor,
+                                    textDecoration = TextDecoration.Underline
+                                )
+                            ),
+                            linkInteractionListener = { onLink(url) }
+                        )
+                    ) {
+                        append(display)
+                    }
+                    index += display.length
+                    continue
+                }
+            }
 
             // インラインコード: `code`
             if (c == '`') {
@@ -255,7 +301,7 @@ object BoldText {
                 if (close > index + 2) {
                     val inner = text.substring(index + 2, close)
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                        if (depth < 3) appendInline(inner, style, depth + 1) else append(inner)
+                        if (depth < 3) appendInline(inner, style, depth + 1, onLink, allowedLinkHosts) else append(inner)
                     }
                     index = close + 2
                     continue

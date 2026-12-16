@@ -146,6 +146,10 @@ class AppState(
     var updateCheckFailed by mutableStateOf(false)
         private set
 
+    /** v3.3.1: 一度でも確認が終わったか（更新履歴の「最新を確認」表示用）。 */
+    var updateChecked by mutableStateOf(false)
+        private set
+
     /** 確認中。 */
     var updateChecking by mutableStateOf(false)
         private set
@@ -209,6 +213,7 @@ class AppState(
                 forcedUpdate = UpdateState.forced(activity)
                 updateCheckFailed = result.failed
                 updateChecking = false
+                updateChecked = true
                 // ドットの有無（＝ウィジェットの絵）が変わったかもしれない。
                 // プレビューも読み直すため revision を進める。
                 revision++
@@ -1254,21 +1259,26 @@ class AppState(
         transferSharing = true
         val app = activity.applicationContext
         Thread({
-            val chooser = try {
+            val prepared = try {
                 val file = AtMusicTransfer.createEncryptedBackup(app, password)
-                AtMusicTransfer.shareIntent(app, file)
+                file to AtMusicTransfer.shareIntent(app, file)
             } catch (t: Throwable) {
                 null
             }
             onUi {
                 transferSharing = false
-                if (chooser == null) {
+                if (prepared == null) {
                     toast(activity.getString(R.string.at_music_transfer_share_failed))
                 } else {
+                    val (file, chooser) = prepared
                     try {
                         activity.startActivity(chooser)
                     } catch (t: Throwable) {
                         toast(activity.getString(R.string.at_music_transfer_share_failed))
+                    } finally {
+                        // v3.3.1: 共有シートを開いたら使用中の記録を外す（期限付きの
+                        // 保護は残るが、24時間を過ぎた古いファイルは掃除できる）。
+                        AtMusicTransfer.release(file)
                     }
                 }
             }

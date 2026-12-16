@@ -13,7 +13,7 @@ import java.security.PublicKey
  * （[RemoteConfigSignatureVerifier]）→ JSON 検証（[RemoteConfigValidator]）
  * → 巻き戻し確認 → 新しい世代ディレクトリへ保存 → `current` を差し替え。
  *
- * 失敗したときは **前回の正常な設定を壊さない**。外部設定が OFF のときは
+ * 失敗したときは **前回の正常な設定を壊さない**。外部設定が未取得・旧バージョンの OFF 保存値のときは
  * ファイルを参照しない（APK 内の標準設定で動く）。
  *
  * v3.3-beta2: JSON と署名を **1つの世代ディレクトリにまとめて** 保存する。

@@ -488,7 +488,8 @@ class WidgetV33FinalTest {
         val barW = 300f / heights.size
         assertEquals("最後の点が最後の棒の中央に無い", barW * 6 + barW * 0.5f, last.x, 0.01f)
         // 最後の日は低い（0.18）ので、矢印の先端も低い位置にあるはず。
-        val expectedY = (200f - 1f) - 200f * 0.80f * 0.18f - 200f * 0.06f
+        // v3.3.1: 矢印は棒と同じ高さ（最大 0.72h）の上端をなぞる。
+        val expectedY = (200f - 1f) - 200f * 0.72f * 0.18f
         assertEquals("最後の点が実データの高さになっていない", expectedY, last.y, 0.01f)
         assertTrue("先端が右上へ飛んでいる（y=${last.y}）", last.y > 200f * 0.5f)
         // 途中の点も日ごとの高さをなぞる（単調な右肩上がりにしていない）。
@@ -502,7 +503,7 @@ class WidgetV33FinalTest {
         assertEquals(heights.size, points.size)
         val barW = 300f / heights.size
         heights.forEachIndexed { index, value ->
-            val expectedY = (200f - 1f) - 200f * 0.80f * value - 200f * 0.06f
+            val expectedY = (200f - 1f) - 200f * 0.72f * value
             assertEquals("${index + 1}日目の高さが違う", expectedY, points[index].y, 0.01f)
             assertEquals("${index + 1}日目の位置が違う", barW * index + barW * 0.5f, points[index].x, 0.01f)
         }
@@ -540,14 +541,14 @@ class WidgetV33FinalTest {
 
     @Test
     fun theVersionIsTheFinalThirtyThree() {
-        assertEquals("3.3", BuildConfig.VERSION_NAME)
-        assertEquals(62, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.1", BuildConfig.VERSION_NAME)
+        assertEquals(63, BuildConfig.VERSION_CODE)
     }
 
     @Test
     fun thePrivacyPolicyIsTheFinalThirtyThreeText() {
         val body = string(R.string.privacy_body)
-        assertEquals("最終更新日：2026年12月15日", string(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月16日", string(R.string.privacy_updated))
         assertTrue("外部設定の自動取得の節が無い", body.contains("2-4. 外部設定データの自動取得"))
         assertTrue("6時間ごとの取得を書いていない", body.contains("6時間ごと"))
         assertTrue(

@@ -219,7 +219,7 @@ class WidgetV321PowerSaveTest {
         val source = File("src/main/java/com/musicwidget/app/WidgetUpdater.kt").readText()
         assertTrue(
             "長さが分からないと歌詞だけの更新を捨てている",
-            source.contains("if (fraction < 0f && !lyricsOn) return true")
+            source.contains("if (fraction < 0f && !lyricsOn) return ProgressOutcome.NO_WORK")
         )
     }
 

@@ -153,8 +153,17 @@ fun UpdateNoticeDialog(showing: Boolean, onDismiss: () -> Unit) {
                 // v3.3-beta2: この版の変更点を出す（beta2 以降は専用の文面）。
                 // v3.3-beta7: 「更新履歴」と同じ [Changelog] を見る（片方だけ古くならない）。
                 val notesRes = Changelog.latestRes()
+                // v3.3.1: 変更点に含まれる許可済み HTTPS URL をタップで開けるようにする。
+                val notes = stringRes(notesRes)
+                val mdStyle = BoldText.rememberMarkdownStyle()
+                val annotated = remember(notes, mdStyle) {
+                    BoldText.annotated(
+                        notes, mdStyle,
+                        onLink = { url -> openSafeExternalUrl(context, url) }
+                    )
+                }
                 Text(
-                    BoldText.annotated(stringRes(notesRes), BoldText.rememberMarkdownStyle()),
+                    annotated,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -353,4 +362,25 @@ fun ForcedUpdateDialog(state: AppState) {
             }
         }
     )
+}
+
+/**
+ * v3.3.1: 更新履歴・更新後ポップアップの URL を開く（許可リストを通ったものだけ）。
+ *
+ * リンク生成時にも [SafeInput.safeHttpsUrl] で確かめているが、タップの瞬間に
+ * もう一度確かめてからブラウザへ渡す（表示後に保存値が壊れていても開かない）。
+ */
+internal fun openSafeExternalUrl(context: Context, rawUrl: String?): Boolean {
+    val url = SafeInput.safeHttpsUrl(rawUrl, RemoteConfigValidator.ANNOUNCEMENT_HOSTS)
+        ?: return false
+    return try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (t: Throwable) {
+        Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
+        false
+    }
 }

@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -497,7 +498,7 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.USAGE -> UsageDetail()
             Route.MISC -> MiscDetail(state)
             Route.PRIVACY -> PrivacyDetail()
-            Route.UPDATES -> UpdatesDetail()
+            Route.UPDATES -> UpdatesDetail(state)
             Route.LAB -> LabDetail(state)
             Route.LYRICS_PIN -> LyricsPinDetail(state)
             Route.RESET -> ResetDetail(state)
@@ -1481,9 +1482,49 @@ private fun PrivacyDetail() {
 
 // -------------------------------------------------------------- 更新履歴 --
 
-/** v3.1.1: 更新履歴（起動時のダイアログと同じ内容を、いつでも見返せる）。 */
+/**
+ * v3.1.1: 更新履歴（起動時のダイアログと同じ内容を、いつでも見返せる）。
+ *
+ * v3.3.1: この画面から最新バージョンを確認できるようにした（本人の
+ * 「設定 > その他 > 更新履歴で最新のVerを確認できるようにしたい」）。
+ * 通信中・取得失敗・最新・新しい版ありを1行の状態表示で示し、新しい版が
+ * 見つかったら既存の [UpdateAvailableDialog] を開ける。変更点の URL は
+ * タップでブラウザを開ける。
+ */
 @Composable
-private fun UpdatesDetail() {
+private fun UpdatesDetail(state: AppState) {
+    val context = LocalContext.current
+    val mdStyle = BoldText.rememberMarkdownStyle()
+    val notes = stringRes(Changelog.latestRes())
+    val annotated = remember(notes, mdStyle) {
+        BoldText.annotated(
+            notes, mdStyle,
+            onLink = { url -> openSafeExternalUrl(context, url) }
+        )
+    }
+    var showAvailable by remember { mutableStateOf(false) }
+    // この画面で「確認」を押して新しい版が見つかったら、そのまま案内を出す。
+    var checkRequested by remember { mutableStateOf(false) }
+    val update = state.update
+    LaunchedEffect(update, state.updateChecking, checkRequested) {
+        if (checkRequested && !state.updateChecking) {
+            checkRequested = false
+            if (update != null) showAvailable = true
+        }
+    }
+    val status = when {
+        state.updateChecking -> stringRes(R.string.update_checking)
+        update != null -> stringRes(R.string.update_available_title, update.versionName)
+        state.updateCheckFailed -> stringRes(R.string.update_check_failed)
+        state.updateChecked -> stringRes(R.string.updates_latest, BuildConfig.VERSION_NAME)
+        else -> stringRes(R.string.updates_not_checked)
+    }
+    val statusColor = when {
+        state.updateChecking -> MaterialTheme.colorScheme.onSurfaceVariant
+        update != null -> MaterialTheme.colorScheme.primary
+        state.updateCheckFailed -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -1500,15 +1541,52 @@ private fun UpdatesDetail() {
                 // v3.2: **太字** を安全に太字表示にする。
                 // v3.3-beta7: 起動時のお知らせと同じ [Changelog] から取る
                 // （以前は v3.2.2 の文面が固定で入っていた）。
-                BoldText.annotated(
-                    stringRes(Changelog.latestRes()),
-                    BoldText.rememberMarkdownStyle()
-                ),
+                annotated,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
             )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor
+            )
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = {
+                    if (!state.updateChecking) {
+                        checkRequested = true
+                        state.checkForUpdates()
+                    }
+                },
+                enabled = !state.updateChecking,
+                shape = CircleShape
+            ) {
+                if (state.updateChecking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringRes(R.string.updates_check_button))
+            }
+            if (update != null && !state.updateChecking) {
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { showAvailable = true }) {
+                    Text(stringRes(R.string.updates_open_details))
+                }
+            }
         }
+    }
+    if (showAvailable && update != null) {
+        UpdateAvailableDialog(
+            update = update,
+            currentVersion = BuildConfig.VERSION_NAME,
+            onDismiss = { showAvailable = false }
+        )
     }
 }
 

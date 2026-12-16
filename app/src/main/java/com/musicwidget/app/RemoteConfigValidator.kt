@@ -50,12 +50,22 @@ object RemoteConfigValidator {
     private const val MAX_EPOCH_MS = 4_102_444_800_000L
 
     /**
-     * v3.3: お知らせの「詳細を見る」で開けるホスト。
+     * v3.3: お知らせの「詳細を見る」・本文中のリンクで開けるホスト。
      *
-     * 配布元の GitHub だけを許可し、http・別ドメイン・userInfo 付きは開かない
-     * （URL は受信時に [SafeInput.safeHttpsUrl] で確かめ、表示直前にもう一度見る）。
+     * 配布元の GitHub に加えて、v3.3.1 で Google フォーム（回答フォーム・
+     * 短縮 URL）と X を許可した（本人の「お知らせでGoogleフォームを告知して」
+     * 「x.comもよろしく」）。http・別ドメイン・userInfo 付き・443 以外の
+     * ポート・IP 直指定は開かない（URL は受信時に [SafeInput.safeHttpsUrl] で
+     * 確かめ、表示直前にもう一度見る）。
      */
-    val ANNOUNCEMENT_HOSTS = setOf("github.com", "www.github.com")
+    val ANNOUNCEMENT_HOSTS = setOf(
+        "github.com",
+        "www.github.com",
+        "docs.google.com",
+        "forms.gle",
+        "x.com",
+        "twitter.com"
+    )
 
     sealed class Result {
         data class Ok(val config: RemoteConfig) : Result()

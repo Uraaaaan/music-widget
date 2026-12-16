@@ -22,7 +22,7 @@ import android.content.Context
  * condition の意味（[CONDITIONS]）:
  *  - `always`          : いつでも
  *  - `remote_enabled`  : 外部設定が ON
- *  - `remote_disabled` : 外部設定が OFF
+ *  - `remote_disabled` : 外部設定が未取得・旧バージョンの OFF 保存値
  *  - `beta_on`         : ベータ版の更新を受け取る設定が ON
  *  - `beta_off`        : ベータ版の更新を受け取る設定が OFF
  *  - `lyrics_on`       : 歌詞の表示が ON

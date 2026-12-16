@@ -1,7 +1,8 @@
 package com.musicwidget.app
 
 import java.io.Reader
-import java.net.URL
+import java.net.URI
+import java.util.Locale
 
 /**
  * v3.2: 外部から来たデータを、アプリを壊さない大きさ・形に整えるための小さな道具。
@@ -96,26 +97,51 @@ internal object SafeInput {
             is ReadResult.Failed -> ""
         }
 
+    /** IPv4 アドレスの直指定（数字とドットだけのホスト）。 */
+    private val IPV4_OR_NUMERIC = Regex("^[0-9.]+$")
+
     /**
      * 外部ブラウザで開いてよいURLか。
      *
+     * v3.3.1: 許可リストを増やすにあたって、検査をより厳密にした:
      *  - `https` だけ（平文の `http` は開かない）
-     *  - ホストは [allowedHosts] のいずれか（サブドメインは許可しない）
+     *  - 利用者情報（`user:pass@`）なし
+     *  - ポートは省略か 443 だけ（`:8443` などを開かない）
+     *  - IP アドレスの直指定（IPv4・IPv6）を拒否
+     *  - ホスト名は小文字に正規化してから、許可リストと完全一致（サブドメイン不可）
+     *  - 空白・制御文字・バックスラッシュを含むものは拒否
      *
      * 許可しなかったときは null を返す。呼び出し側は決め打ちのURLへ落とす。
      */
     fun safeHttpsUrl(raw: String?, allowedHosts: Set<String>): String? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
+        if (text.any { it.isWhitespace() || it.isISOControl() }) return null
+        if (text.contains('\\')) return null
         return try {
-            val url = URL(text)
-            if (!url.protocol.equals("https", ignoreCase = true)) return null
-            val host = url.host?.lowercase() ?: return null
-            if (host !in allowedHosts) return null
-            if (url.userInfo != null) return null
+            val uri = URI(text)
+            if (!uri.isAbsolute || uri.isOpaque) return null
+            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            if (uri.rawUserInfo != null) return null
+            val port = uri.port
+            if (port != -1 && port != 443) return null
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            if (isIpLiteral(host)) return null
+            val allowed = allowedHosts.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+            if (host !in allowed) return null
+            val authority = uri.rawAuthority ?: return null
+            if (authority.contains('@') || authority.contains('\\')) return null
             text
         } catch (t: Throwable) {
             null
         }
+    }
+
+    /** v3.3.1: ホストが IP アドレスの直指定か。 */
+    internal fun isIpLiteral(host: String): Boolean {
+        val h = host.lowercase(Locale.ROOT)
+        if (h.contains(':')) return true           // IPv6（[::1] を含む）
+        if (h.startsWith("[") || h.endsWith("]")) return true
+        return IPV4_OR_NUMERIC.matches(h) && h.contains('.')
     }
 }
