@@ -81,21 +81,25 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("3.3.1", BuildConfig.VERSION_NAME)
-        assertEquals(63, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.2", BuildConfig.VERSION_NAME)
+        assertEquals(64, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 63"))
-        assertTrue(gradle.contains("versionName = \"3.3.1\""))
+        // v3.3.2: 版が上がったので、いまの版に合わせる。
+        assertTrue(gradle.contains("versionCode = 64"))
+        assertTrue(gradle.contains("versionName = \"3.3.2\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.1 になっていない", readme.contains("versionCode = 63"))
-        assertTrue(readme.contains("3.3.1"))
+        assertTrue("README が v3.3.2 になっていない", readme.contains("versionCode 64"))
+        assertTrue(readme.contains("3.3.2"))
+        // v3.3.1 の履歴も残す。
+        assertTrue(readme.contains("v3.3.1"))
     }
 
     @Test
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
-        assertEquals(R.string.update_331_changes, Changelog.latestRes())
+        // いまの版（3.3.2）の文面。
+        assertEquals(R.string.update_332_changes, Changelog.latestRes())
         // v3.3 の文面も残す（beta の文面も壊さない）。
         assertEquals(R.string.update_33_changes, Changelog.latestRes("3.3"))
         assertEquals(R.string.update_33b7_changes, Changelog.latestRes("3.3-beta7"))
@@ -119,7 +123,7 @@ class WidgetV331Test {
     @Test
     fun thePrivacyPolicyCoversTheExpandedHostsAndNewDate() {
         val body = string(R.string.privacy_body)
-        assertEquals("最終更新日：2026年12月16日", string(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月17日", string(R.string.privacy_updated))
         for (host in listOf(
             "github.com", "www.github.com", "docs.google.com", "forms.gle", "x.com", "twitter.com"
         )) {

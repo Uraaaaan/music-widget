@@ -46,6 +46,17 @@ object UpdateNotifier {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * v3.3.2 (F-09): 完全初期化で、通知済みの記録と「通知の許可を聞いた印」も消す。
+     *
+     * 以前は残していたため、初期化後も同じ版の通知を出さない状態が続いていた。
+     */
+    internal fun clear(context: Context): Boolean = try {
+        prefs(context).edit().clear().commit()
+    } catch (t: Throwable) {
+        false
+    }
+
     /** 通知のタイトル（仕様どおり「Music Widget {tagName} が公開されました」）。 */
     internal fun titleFor(tagName: String): String = "Music Widget $tagName が公開されました"
 

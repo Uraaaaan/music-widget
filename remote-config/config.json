@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 5,
-  "generatedAt": "2026-12-16T10:49:00Z",
+  "configVersion": 6,
+  "generatedAt": "2026-12-17T14:55:00Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
   "colorPresets": [],
@@ -22,7 +22,7 @@
     },
     {
       "id": "full_cover",
-      "title": "全面ジャケット（試験的機能）",
+      "title": "全面ジャケット",
       "body": "デザインで「全面ジャケット」を選ぶと、写真だけのウィジェットになります。曲名は設定で出せます。横長・縦長でも形は歪みません。",
       "order": 2,
       "target": "design",

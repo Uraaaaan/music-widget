@@ -129,7 +129,10 @@ object RemoteConfigRepository {
         val host = parsed.host.lowercase()
         if (!ALLOWED_HOSTS.contains(host)) return false
         val path = parsed.path ?: return false
-        return path.startsWith(ALLOWED_PATH_PREFIX) || path.startsWith("/Uraaaaan/music-widget")
+        // v3.3.2: `startsWith("/Uraaaaan/music-widget")` のような緩い前置きは使わない。
+        // `/Uraaaaan/music-widget-anything/...` も通ってしまうため、配信ファイルの
+        // 置かれているパス（[ALLOWED_PATH_PREFIX]）だけを許可する。
+        return path.startsWith(ALLOWED_PATH_PREFIX)
     }
 
     /** 実際の HTTPS GET。リダイレクト・サイズ上限つき。 */

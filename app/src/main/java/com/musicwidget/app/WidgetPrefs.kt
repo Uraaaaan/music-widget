@@ -608,7 +608,8 @@ object WidgetPrefs {
 
     /** 最後の取得の結果（[RemoteConfigStatus] の ID）。 */
     fun remoteConfigStatus(context: Context): String =
-        prefs(context).getString(KEY_REMOTE_STATUS, RemoteConfigStatus.NONE)!!
+        prefs(context).getString(KEY_REMOTE_STATUS, RemoteConfigStatus.NONE)
+            ?: RemoteConfigStatus.NONE
 
     fun setRemoteConfigStatus(context: Context, status: String) {
         prefs(context).edit().putString(KEY_REMOTE_STATUS, status).apply()
@@ -616,7 +617,7 @@ object WidgetPrefs {
 
     /** 最後に取得した config.json の SHA-256（同一バージョンの内容変更検知）。 */
     fun remoteConfigDigest(context: Context): String =
-        prefs(context).getString(KEY_REMOTE_DIGEST, "")!!
+        prefs(context).getString(KEY_REMOTE_DIGEST, "") ?: ""
 
     fun setRemoteConfigDigest(context: Context, digest: String) {
         prefs(context).edit().putString(KEY_REMOTE_DIGEST, digest).apply()
@@ -624,7 +625,7 @@ object WidgetPrefs {
 
     /** 色プリセット（外部設定）の選択。空 = 使わない。 */
     fun remoteColorPreset(context: Context): String =
-        prefs(context).getString(KEY_REMOTE_COLOR_PRESET, "")!!
+        prefs(context).getString(KEY_REMOTE_COLOR_PRESET, "") ?: ""
 
     fun setRemoteColorPreset(context: Context, id: String) {
         prefs(context).edit().putString(KEY_REMOTE_COLOR_PRESET, id).apply()
@@ -632,7 +633,7 @@ object WidgetPrefs {
 
     /** ウィジェットのデザインプリセット（外部設定）の選択。空 = 使わない。 */
     fun remoteWidgetPreset(context: Context): String =
-        prefs(context).getString(KEY_REMOTE_WIDGET_PRESET, "")!!
+        prefs(context).getString(KEY_REMOTE_WIDGET_PRESET, "") ?: ""
 
     fun setRemoteWidgetPreset(context: Context, id: String) {
         prefs(context).edit().putString(KEY_REMOTE_WIDGET_PRESET, id).apply()

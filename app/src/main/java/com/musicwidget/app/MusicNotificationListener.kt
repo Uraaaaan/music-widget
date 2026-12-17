@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.util.Log
 import android.service.notification.StatusBarNotification
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Watches the media session of the supported players (Apple Music, Spotify,
@@ -33,8 +34,11 @@ class MusicNotificationListener : NotificationListenerService() {
     private var callback: MediaController.Callback? = null
     @Volatile
     private var callbackEpoch: Long? = null
-    @Volatile
-    private var callbackRegistrationId: Long = 0L
+    /**
+     * v3.3.2: 購読の世代番号。読み書きが重なっても壊れないよう原子的に扱う
+     * （`++` は読みと書きの2段階なので、別スレッドから見ると同じ値が2回出うる）。
+     */
+    private val callbackRegistrationId = AtomicLong(0L)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -233,8 +237,14 @@ class MusicNotificationListener : NotificationListenerService() {
                     // 進まない・止まったように見えることがあった）。
                     val service = this@MusicNotificationListener
                     val epoch = NowPlaying.sessionEpoch()
-                    if (callbackEpoch == epoch) {
-                        NowPlaying.syncPosition(controller?.playbackState, epoch)
+                    // v3.3.2: ティッカーと同じく、状態が読めない（null）ときに
+                    // syncPosition(null) を呼ばない（速度が 0 になって歌詞が止まる）。
+                    // 取得と反映はセッションのロック・世代の中で行う（fullReset と直列化）。
+                    val state = controller?.playbackState
+                    if (callbackEpoch == epoch && state != null) {
+                        NowPlaying.runIfSessionEpochCurrent(epoch) {
+                            NowPlaying.syncPosition(state, epoch)
+                        }
                     }
                     // プロセスが回収されていれば歌詞も消えている。取り直す。
                     try {
@@ -254,8 +264,13 @@ class MusicNotificationListener : NotificationListenerService() {
                     Log.i(TAG, "power save mode changed: on=$saving")
                     // 省電力中は位置の更新が遅れることがある。実値に合わせ直す。
                     val epoch = NowPlaying.sessionEpoch()
-                    if (callbackEpoch == epoch) {
-                        NowPlaying.syncPosition(controller?.playbackState, epoch)
+                    // v3.3.2: 画面 ON と同じ（null の状態で速度を 0 にしない・
+                    // 世代の中でのみ反映する）。
+                    val state = controller?.playbackState
+                    if (callbackEpoch == epoch && state != null) {
+                        NowPlaying.runIfSessionEpochCurrent(epoch) {
+                            NowPlaying.syncPosition(state, epoch)
+                        }
                     }
                     try {
                         LyricsRepository.ensure(this@MusicNotificationListener)
@@ -386,7 +401,7 @@ class MusicNotificationListener : NotificationListenerService() {
 
         private fun isCurrent(): Boolean =
             !destroyed &&
-                callbackRegistrationId == registrationId &&
+                callbackRegistrationId.get() == registrationId &&
                 callbackEpoch == expectedEpoch &&
                 NowPlaying.sessionEpoch() == expectedEpoch &&
                 controller?.sessionToken == expectedToken
@@ -518,7 +533,7 @@ class MusicNotificationListener : NotificationListenerService() {
         if (!sameSession || !sameEpoch) {
             detach()
             controller = fresh
-            val registrationId = ++callbackRegistrationId
+            val registrationId = callbackRegistrationId.incrementAndGet()
             val newCallback = createSessionCallback(epoch, fresh.sessionToken, registrationId)
             callback = newCallback
             callbackEpoch = epoch
@@ -534,7 +549,7 @@ class MusicNotificationListener : NotificationListenerService() {
     private fun readNow(expectedEpoch: Long) {
         if (expectedEpoch != NowPlaying.sessionEpoch() || callbackEpoch != expectedEpoch) return
         val current = controller ?: return
-        val registrationId = callbackRegistrationId
+        val registrationId = callbackRegistrationId.get()
         val expectedToken = current.sessionToken
         // v2.0-beta3: オフにされたアプリのセッションは読まない（選び直す）。
         if (!NowPlaying.isEnabled(this, current.packageName)) {
@@ -546,7 +561,7 @@ class MusicNotificationListener : NotificationListenerService() {
         val accepted = NowPlaying.runIfSessionEpochCurrent(expectedEpoch) {
             // bindController()/detach() が並行して購読先を変えていたら、取得済みの
             // 古いcontroller情報は新しい購読のデータとして保存しない。
-            if (registrationId != callbackRegistrationId ||
+            if (registrationId != callbackRegistrationId.get() ||
                 callbackEpoch != expectedEpoch || controller?.sessionToken != expectedToken
             ) return@runIfSessionEpochCurrent
             NowPlaying.hasSession = true
@@ -593,7 +608,7 @@ class MusicNotificationListener : NotificationListenerService() {
         val oldController = controller
         val oldCallback = callback
         // 登録解除前でも、キュー済みの古いイベントが実行されないよう先に無効化。
-        callbackRegistrationId++
+        callbackRegistrationId.incrementAndGet()
         callback = null
         callbackEpoch = null
         controller = null

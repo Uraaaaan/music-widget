@@ -259,8 +259,8 @@ android {
         //  - お知らせの許可ホストに docs.google.com / forms.gle / x.com / twitter.com を追加。
         //  - 引き継ぎファイル名の一意化と使用中管理（期限付き）の整理。
         //  - 外部設定の案内文・README・コメントの整合性を修正。
-        versionCode = 63
-        versionName = "3.3.1"
+        versionCode = 64
+        versionName = "3.3.2"
     }
 
     signingConfigs {
@@ -325,9 +325,20 @@ android {
             ?: ""
         ).trim()
 
+    /**
+     * v3.3.2: `buildConfigField` は Java の文字列リテラルをそのまま書き出すため、
+     * `"` や `\` が入ると生成クラスが壊れる（ビルドエラー）。値をエスケープする。
+     * （ID はふつう英数とハイフンだが、環境変数からの取り込みなので安全側にする）
+     */
+    val lrclibAppIdEscaped: String = lrclibAppId
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+
     defaultConfig {
         // v3.2-bate15: 歌詞の取得先（LRCLIB）に送るアプリID。空なら送らない。
-        buildConfigField("String", "LRCLIB_APP_ID", "\"$lrclibAppId\"")
+        buildConfigField("String", "LRCLIB_APP_ID", "\"$lrclibAppIdEscaped\"")
     }
 
     // 2コア / 4GB のビルド環境では lintVital が R8 と同時に走ると

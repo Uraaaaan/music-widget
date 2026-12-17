@@ -718,8 +718,19 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                     )
                     // 写真やグラデの上では、文字色も面に合わせて決める（白など）。
                     ink = M3Canvas.inkColor(canvasInputs)
-                } else {
+                } else if (M3Style.isLegacyContainer(i.container)) {
+                    // カード・ピル・正方形は、本番と同じく白い drawable に面の色を乗せる。
                     backgroundRes = M3Style.containerDrawable(i.container, i.twoRows)
+                    backgroundFilter = palette!!.surface
+                } else {
+                    // v3.3.2 (F-04): 35種類の「形」の枠。本番（`WidgetUpdater`）は
+                    // `WidgetBackground.containerSurface` で形をそのまま描くのに、
+                    // プレビューだけ `containerDrawable`（card / pill / square 以外は
+                    // すべてカードに落とす）で描いていたため、星・アーチ・花などを
+                    // 選ぶとプレビューは角丸カード、ホームは星、と食い違っていた。
+                    background = WidgetBackground.containerSurface(
+                        i.surfaceW, i.surfaceH, M3Style.containerShape(i.container)
+                    )
                     backgroundFilter = palette!!.surface
                 }
             }

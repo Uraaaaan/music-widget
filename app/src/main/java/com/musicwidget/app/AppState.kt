@@ -202,9 +202,12 @@ class AppState(
         // v3.3-beta7: 外部設定は標準機能。バージョン確認と同時に裏で取得する
         // （前回の取得から間隔が空いているときだけ通信する）。
         fetchRemoteConfigInBackground()
+        // v3.3.2: 裏のスレッドへ Activity ではなく applicationContext を渡す
+        // （Activity を掴んだまま通信・保存しない）。
+        val appContext = activity.applicationContext
         Thread({
             val result = try {
-                UpdateState.checkNow(activity, BuildConfig.VERSION_NAME)
+                UpdateState.checkNow(appContext, BuildConfig.VERSION_NAME)
             } catch (t: Throwable) {
                 UpdateCheckResult.FAILED
             }
@@ -637,9 +640,12 @@ class AppState(
     private fun fetchRemoteConfigInBackground() {
         if (remoteFetching) return
         remoteFetching = true
+        // v3.3.2: 裏のスレッドへ Activity ではなく applicationContext を渡す
+        // （Activity を掴んだまま通信・保存しない）。
+        val appContext = activity.applicationContext
         Thread({
             val applied = try {
-                RemoteConfigManager.autoCheck(activity)
+                RemoteConfigManager.autoCheck(appContext)
             } catch (t: Throwable) {
                 false
             }
@@ -994,12 +1000,18 @@ class AppState(
         AppTheme.reset(activity)
         // v3.3（指示書 4-4）: 再生履歴も同期 commit() の結果を見る。
         val musicNowCleared = MusicNowRepository.clear(activity)
+        // v3.3.2: 「集計から除外した曲」のリストも初期化する。
+        MusicNowExclusions.clear(activity)
         LyricsRepository.clearCache(activity)
         // v3.2-bate14: 共有画像のキャッシュと、クラッシュの診断情報も消す。
         // v3.3（指示書 4-2 / 4-3）: こちらも戻り値を確かめ、失敗なら成功扱いに
         // しない（消せなかった項目として記録し、再試行できるようにする）。
         val shareCleared = ShareCard.clear(activity)
         val crashCleared = CrashStore.delete(activity)
+        // v3.3.2 (F-09): 更新の確認履歴と「通知済み」の記録も初期化する。
+        // （以前は残っていたため、初期化後も赤ドット・同じ版の通知の抑止が続いた）
+        val updateStateCleared = UpdateState.clear(activity)
+        val updateNoticeCleared = UpdateNotifier.clear(activity)
         crashLogPresent = CrashStore.read(activity) != null
         // v3.3（指示書 4-5）: 失敗した項目だけを記録する（成功した項目は出さない）。
         val failures = buildList {
@@ -1008,6 +1020,13 @@ class AppState(
             if (!musicNowCleared) add(ResetCleanup.MUSIC_NOW)
             if (!shareCleared) add(ResetCleanup.SHARE_CARD)
             if (!crashCleared) add(ResetCleanup.CRASH)
+            // 更新の確認履歴・通知の記録は SharedPreferences なので、失敗しても
+            // 次回の初期化で消える。記録（ResetCleanup）には項目を増やさず、
+            // ここでは削除できたかだけを見る（画面の「消せなかった項目」は
+            // 再試行できるものだけに保つ）。
+            if (!updateStateCleared || !updateNoticeCleared) {
+                android.util.Log.i("AppState", "update state/notice could not be cleared")
+            }
         }
         resetFailureItems = ResetCleanup.ITEMS.filter { failures.contains(it) }
         ResetCleanup.record(activity, failures)
@@ -1119,6 +1138,16 @@ class AppState(
     var backupDialog by mutableStateOf<BackupDialog?>(null)
         private set
 
+    /**
+     * v3.3.2 (F-08): 引き継ぎダイアログの世代。
+     *
+     * 「読み込み中」「復号中」に閉じても、裏のスレッドが終わったあとに
+     * `backupDialog = ...` を無条件で書いていたため、閉じたダイアログが
+     * 数百ミリ秒後に再び出ていた（幽霊ダイアログ）。閉じた時点で世代を進め、
+     * 古い世代の結果は捨てる（作った一時ファイルも消す）。
+     */
+    private var backupDialogGeneration = 0L
+
     /** 引き継ぎ画面の「別の端末へ共有」を実行中か（二重押しを防ぐ）。 */
     var transferSharing by mutableStateOf(false)
         private set
@@ -1154,15 +1183,25 @@ class AppState(
         backupDialog = BackupDialog.Working(
             activity.getString(R.string.at_music_transfer_reading)
         )
+        val generation = ++backupDialogGeneration
         Thread({
             try {
                 val file = AtMusicTransfer.copyIncoming(app, uri)
-                onUi { backupDialog = BackupDialog.Password(file) }
+                onUi {
+                    // 閉じられていたら出さない（一時ファイルも残さない）。
+                    if (backupDialogGeneration != generation) {
+                        AtMusicTransfer.discard(file)
+                    } else {
+                        backupDialog = BackupDialog.Password(file)
+                    }
+                }
             } catch (t: Throwable) {
                 onUi {
-                    backupDialog = BackupDialog.Message(
-                        activity.getString(R.string.at_music_transfer_invalid)
-                    )
+                    if (backupDialogGeneration == generation) {
+                        backupDialog = BackupDialog.Message(
+                            activity.getString(R.string.at_music_transfer_invalid)
+                        )
+                    }
                 }
             }
         }, "at-music-receive").apply { isDaemon = true }.start()
@@ -1183,17 +1222,26 @@ class AppState(
         backupDialog = BackupDialog.Working(
             activity.getString(R.string.at_music_transfer_reading)
         )
+        val generation = ++backupDialogGeneration
         Thread({
             try {
                 val payload = AtMusicTransfer.decryptAndParse(current.file, password)
-                onUi { backupDialog = BackupDialog.Confirm(current.file, payload) }
+                onUi {
+                    if (backupDialogGeneration == generation) {
+                        backupDialog = BackupDialog.Confirm(current.file, payload)
+                    } else {
+                        AtMusicTransfer.discard(current.file)
+                    }
+                }
             } catch (t: Throwable) {
                 // パスワード・平文はログにも状態にも残さない。
                 onUi {
-                    backupDialog = BackupDialog.Password(
-                        current.file,
-                        activity.getString(R.string.at_music_transfer_receive_error)
-                    )
+                    if (backupDialogGeneration == generation) {
+                        backupDialog = BackupDialog.Password(
+                            current.file,
+                            activity.getString(R.string.at_music_transfer_receive_error)
+                        )
+                    }
                 }
             }
         }, "at-music-decrypt").apply { isDaemon = true }.start()
@@ -1209,6 +1257,7 @@ class AppState(
             activity.getString(R.string.at_music_transfer_reading)
         )
         val app = activity.applicationContext
+        val generation = ++backupDialogGeneration
         Thread({
             val ok = try {
                 MusicNowRepository.importForTransfer(
@@ -1221,6 +1270,8 @@ class AppState(
             }
             AtMusicTransfer.discard(current.file)
             onUi {
+                // 置き換え自体は終わっているので、画面の結果表示だけを世代で守る。
+                if (backupDialogGeneration != generation) return@onUi
                 if (ok) {
                     musicNowPeriod = MusicNowRepository.currentPeriod()
                     revision++
@@ -1238,12 +1289,44 @@ class AppState(
 
     /** ダイアログを閉じる（受信中の一時ファイルは消す。現在の履歴には触らない）。 */
     fun dismissBackupDialog() {
+        // v3.3.2 (F-08): 閉じたことを世代で記録し、進行中の読み込み・復号の
+        // 結果が後からダイアログを開き直さないようにする。
+        backupDialogGeneration++
         when (val current = backupDialog) {
             is BackupDialog.Password -> AtMusicTransfer.discard(current.file)
             is BackupDialog.Confirm -> AtMusicTransfer.discard(current.file)
             else -> Unit
         }
         backupDialog = null
+    }
+
+    // ------------------------------------------- v3.3.2 at Music の除外 --//
+
+    /** 集計から除外した曲（設定 > at Music の一覧に出す）。 */
+    fun musicNowExcluded(): List<MusicNowExclusions.Entry> = MusicNowExclusions.entries(activity)
+
+    /** トップ曲から「集計から除外」を選んだとき。保存データは消さず、表示と合計から外す。 */
+    fun excludeMusicNowTrack(title: String, artist: String) {
+        if (MusicNowExclusions.exclude(activity, title, artist)) {
+            revision++
+            toast(activity.getString(R.string.music_now_exclude_done, title))
+        }
+    }
+
+    /** 除外を1曲だけ戻す。 */
+    fun restoreMusicNowTrack(key: String) {
+        if (MusicNowExclusions.restore(activity, key)) {
+            revision++
+            toast(activity.getString(R.string.at_music_excluded_restored))
+        }
+    }
+
+    /** 除外をすべて戻す。 */
+    fun restoreAllMusicNowTracks() {
+        if (MusicNowExclusions.restoreAll(activity)) {
+            revision++
+            toast(activity.getString(R.string.at_music_excluded_restored))
+        }
     }
 
     /**

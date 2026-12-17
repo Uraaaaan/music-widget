@@ -50,8 +50,10 @@ class MainActivity : ComponentActivity() {
 
         // v3.2.2: 24時間より古い引き継ぎの一時ファイルを、起動時に裏で掃除する
         // （共有中のものは AtMusicTransfer 側が消さない）。
+        // v3.3.2: 裏のスレッドへ Activity ではなく applicationContext を渡す。
+        val appContext = applicationContext
         Thread({
-            runCatching { AtMusicTransfer.cleanupOldFiles(this) }
+            runCatching { AtMusicTransfer.cleanupOldFiles(appContext) }
         }, "at-music-cleanup").apply { isDaemon = true }.start()
 
         enableEdgeToEdge()

@@ -277,7 +277,16 @@ object AtMusicTransfer {
         nowMs: Long = System.currentTimeMillis()
     ): File {
         val dir = directory(context)
-        val target = File(dir, "incoming-$nowMs.${AtMusicBackup.EXTENSION}")
+        // v3.3.2: 受信ファイルの名前は **作った時点で一意** にする。
+        //
+        // 以前は `incoming-<nowMs>.atmusicbackup` と時刻だけで決めていたため、
+        // 同じミリ秒に2件受けたとき・前回の失敗したファイルが残っていたときに、
+        // `FileOutputStream` が既存ファイルを切り詰めて上書きしていた（受信中・
+        // パスワード入力待ちのファイルが壊れる）。`createTempFile` は空きを
+        // 確保してから名前を返すので、同時に呼ばれても互いを上書きしない。
+        val target = synchronized(createLock) {
+            File.createTempFile("incoming-$nowMs-", ".${AtMusicBackup.EXTENSION}", dir)
+        }
         markInUse(target, nowMs)
         var input: InputStream? = null
         try {

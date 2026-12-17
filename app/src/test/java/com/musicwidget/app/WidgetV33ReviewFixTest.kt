@@ -360,7 +360,7 @@ class WidgetV33ReviewFixTest {
         // v3.3.1: お知らせの許可ドメインを増やしたので、最終更新日を 2026年12月16日に更新。
         assertTrue(
             "最終更新日を変えている",
-            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月16日</string>")
+            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月17日</string>")
         )
         // XML として読めること（エスケープ漏れの検出）。
         org.json.JSONObject("{}")

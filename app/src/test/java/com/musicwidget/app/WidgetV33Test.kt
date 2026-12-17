@@ -663,7 +663,11 @@ class WidgetV33Test {
         val appState = File("src/main/java/com/musicwidget/app/AppState.kt").readText()
         assertFalse("手動更新が残っている", appState.contains("fun updateRemoteConfig()"))
         assertFalse("ON/OFF の切り替えが残っている", appState.contains("fun setRemoteConfigEnabled("))
-        assertTrue("自動取得を呼んでいない", appState.contains("RemoteConfigManager.autoCheck(activity)"))
+        // v3.3.2: 裏のスレッドへは applicationContext を渡す。
+        assertTrue(
+            "自動取得を呼んでいない",
+            appState.contains("RemoteConfigManager.autoCheck(appContext)")
+        )
         val routes = File("src/main/java/com/musicwidget/app/AppState.kt").readText()
         // v3.3: 完全初期化の失敗項目（ResetCleanup.REMOTE_CONFIG）は別物なので、
         // 画面のルート（Route.REMOTE_CONFIG）だけを見る。
@@ -733,7 +737,12 @@ class WidgetV33Test {
                 }
             ).ok
         )
-        assertTrue(RemoteConfigValidator.validate(json, now, 56) is RemoteConfigValidator.Result.Ok)
+        // v3.3.2: 配信ファイルの generatedAt が更新されたので、固定の now ではなく
+        // いまの時刻で検証する（generatedAt が未来すぎると INVALID になる）。
+        assertTrue(
+            RemoteConfigValidator.validate(json, System.currentTimeMillis(), 56)
+                is RemoteConfigValidator.Result.Ok
+        )
     }
 
     // ------------------------------------------------------------ 道具 --//

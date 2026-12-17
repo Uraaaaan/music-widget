@@ -61,11 +61,20 @@ object SessionAccess {
      *
      * 復元の優先順位①（現在有効な再生中 MediaSession）に使う。通知へのアクセスが
      * 無い・鳴っているものが無いときは null。
+     *
+     * v3.3.2: **対応アプリ（[NowPlaying.supportedPackages]）かつ有効なアプリ** の
+     * セッションだけを見る。以前は未対応・OFF にしたアプリが鳴っていると、その
+     * パッケージを返してしまい、復元先の候補としてはじかれて次の候補（＝別の
+     * アプリ）に落ちていた（`playingPackage` が返した値をそのまま使えなかった）。
      */
     fun playingPackage(context: Context): String? {
         val sessions = activeSessions(context) ?: return null
+        val enabled = WidgetPrefs.enabledPlayers(context)
+        val usable = NowPlaying.supportedPackages(context).filter { enabled.contains(it) }
+        if (usable.isEmpty()) return null
         return sessions.firstOrNull {
-            NowPlaying.isPlayingState(it.playbackState?.state)
+            usable.contains(it.packageName) &&
+                NowPlaying.isPlayingState(it.playbackState?.state)
         }?.packageName
     }
 

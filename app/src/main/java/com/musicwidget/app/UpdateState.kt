@@ -55,6 +55,19 @@ object UpdateState {
     internal fun lastCheckFailed(context: Context): Boolean =
         prefs(context).getBoolean(KEY_LAST_FAILED, false)
 
+    /**
+     * v3.3.2 (F-09): 完全初期化で、更新の確認履歴（最新版・確認時刻・失敗フラグ）も消す。
+     *
+     * 以前は残していたため、初期化後もウィジェットの赤ドットや「更新あり」の
+     * 表示が前の状態のままだった。`commit()` で結果を確かめ、失敗は呼び出し側が
+     * 「消せなかった項目」として扱えるようにする。
+     */
+    internal fun clear(context: Context): Boolean = try {
+        prefs(context).edit().clear().commit()
+    } catch (t: Throwable) {
+        false
+    }
+
     /** 保存している最新版（いまの版より新しいかは見ない）。 */
     fun latest(context: Context): UpdateInfo? {
         val store = prefs(context)

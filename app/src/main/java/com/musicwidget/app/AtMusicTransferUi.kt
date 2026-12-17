@@ -312,7 +312,15 @@ internal fun BackupTransferDialogs(state: AppState) {
                 properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
-                text = { Text(stringRes(R.string.at_music_transfer_confirm_message)) },
+                // v3.3.2: 説明文も Markdown（太字・箇条書き）で表示する。
+                text = {
+                    Text(
+                        BoldText.annotated(
+                            stringRes(R.string.at_music_transfer_confirm_message),
+                            BoldText.rememberMarkdownStyle()
+                        )
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = { state.confirmBackupImport() }) {
                         Text(
@@ -336,7 +344,10 @@ internal fun BackupTransferDialogs(state: AppState) {
                 properties = DialogProperties(dismissOnClickOutside = false),
                 onDismissRequest = { state.dismissBackupDialog() },
                 title = { Text(stringRes(R.string.at_music_transfer_title)) },
-                text = { Text(dialog.text) },
+                // v3.3.2: 結果の案内も Markdown で表示する。
+                text = {
+                    Text(BoldText.annotated(dialog.text, BoldText.rememberMarkdownStyle()))
+                },
                 confirmButton = {
                     TextButton(onClick = { state.dismissBackupDialog() }) {
                         Text(stringRes(R.string.update_dialog_ok))

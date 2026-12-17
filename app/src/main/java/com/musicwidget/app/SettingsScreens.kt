@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -991,6 +992,11 @@ private fun AtMusicDetail(state: AppState) {
         }
     }
 
+    // v3.3.2: 「集計から除外した曲」の一覧と解除。保存データは消していないので、
+    // ここから戻すと元の数字に戻る。
+    Spacer(Modifier.height(14.dp))
+    AtMusicExcludedCard(state)
+
     // v3.2.2: 端末引き継ぎは、at Music の設定の中に置く（独立した設定項目にしない）。
     Spacer(Modifier.height(8.dp))
     SheetItem(
@@ -1000,6 +1006,77 @@ private fun AtMusicDetail(state: AppState) {
         badge = SheetBadge.Theme,
         index = 1
     ) { state.open(Route.AT_MUSIC_TRANSFER) }
+}
+
+/**
+ * v3.3.2: 設定 > at Music の「除外した曲」。
+ *
+ * 長押しで除外した曲をここに並べ、1曲ずつ・まとめて戻せる。除外は保存データを
+ * 消さずに読み出し時に外しているだけなので、戻すと回数・再生時間も元に戻る。
+ */
+@Composable
+private fun AtMusicExcludedCard(state: AppState) {
+    val entries = remember(state.revision) { state.musicNowExcluded() }
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                stringRes(R.string.at_music_excluded_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringRes(R.string.at_music_excluded_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            if (entries.isEmpty()) {
+                Text(
+                    stringRes(R.string.at_music_excluded_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                for ((index, entry) in entries.withIndex()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                entry.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (entry.artist.isNotBlank()) {
+                                Text(
+                                    entry.artist,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(onClick = { state.restoreMusicNowTrack(entry.key) }) {
+                            Text(stringRes(R.string.at_music_excluded_restore))
+                        }
+                    }
+                    if (index != entries.lastIndex) Spacer(Modifier.height(2.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = { state.restoreAllMusicNowTracks() }) {
+                    Text(stringRes(R.string.at_music_excluded_restore_all))
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- ラボ --

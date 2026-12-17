@@ -101,7 +101,7 @@ openssl dgst -sha256 -verify /workspace/keys/music-widget-remote-prod.pub.der \
 ### お知らせ（`announcement`・任意）
 
 v3.3 で追加。APK を更新せずに、利用者へお知らせのポップアップを出せます。
-未指定（または `null`）なら何も出ません。v3.3.1 の公開に合わせて、`config.json`（configVersion 5）で `id: v331-feedback-202612` のお知らせを配信中です（`minVersion: "3.3.1"`、v4.0 の大規模刷新に向けた意見募集とウィジェットのデザイン改善アンケートの Google フォーム2件。本文はプレーンテキストで、URL は `docs.google.com` の HTTPS のみリンクになる）。
+未指定（または `null`）なら何も出ません。v3.3.1 の公開に合わせて、`config.json`（configVersion 6）で `id: v331-feedback-202612` のお知らせを配信中です（`minVersion: "3.3.1"`、v4.0 の大規模刷新に向けた意見募集とウィジェットのデザイン改善アンケートの Google フォーム2件。本文はプレーンテキストで、URL は `docs.google.com` の HTTPS のみリンクになる）。
 
 ```json
 "announcement": {

@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,6 +88,8 @@ fun MusicNowScreen(state: AppState) {
     val days = remember(tick, state.revision) {
         MusicNowRepository.recentDays(context)
     }
+    // v3.3.2: トップ曲を長押ししたときの「集計から除外」確認。
+    var excludeTarget by remember { mutableStateOf<MusicNowRepository.SongStat?>(null) }
 
     Column(
         Modifier
@@ -111,7 +116,7 @@ fun MusicNowScreen(state: AppState) {
             MusicNowEmpty()
         } else {
             Spacer(Modifier.height(8.dp))
-            TopSongsCard(snapshot)
+            TopSongsCard(snapshot, onExclude = { excludeTarget = it })
             Spacer(Modifier.height(10.dp))
             TopArtistsCard(snapshot)
         }
@@ -128,6 +133,39 @@ fun MusicNowScreen(state: AppState) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 6.dp)
+        )
+    }
+
+    // v3.3.2: 集計から除外する前に、必ず確認する（誤操作でも履歴は消えない）。
+    val target = excludeTarget
+    if (target != null) {
+        BackHandler { excludeTarget = null }
+        AlertDialog(
+            properties = DialogProperties(dismissOnClickOutside = false),
+            onDismissRequest = { excludeTarget = null },
+            title = { Text(stringRes(R.string.music_now_exclude_title)) },
+            text = {
+                Text(
+                    stringRes(R.string.music_now_exclude_message, target.title),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    excludeTarget = null
+                    state.excludeMusicNowTrack(target.title, target.artist)
+                }) {
+                    Text(
+                        stringRes(R.string.music_now_exclude_do),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { excludeTarget = null }) {
+                    Text(stringRes(R.string.music_now_exclude_cancel))
+                }
+            }
         )
     }
 }
@@ -540,7 +578,10 @@ private fun MusicNowEmpty() {
 // --------------------------------------------------------------- トップソング --
 
 @Composable
-private fun TopSongsCard(snapshot: MusicNowRepository.MonthSnapshot) {
+private fun TopSongsCard(
+    snapshot: MusicNowRepository.MonthSnapshot,
+    onExclude: (MusicNowRepository.SongStat) -> Unit
+) {
     val songs = snapshot.songs.take(5)
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -561,17 +602,37 @@ private fun TopSongsCard(snapshot: MusicNowRepository.MonthSnapshot) {
             // 使えるようにした（本人の実機フィードバック）。1〜5位だけを縦に並べる。
             Column(Modifier.fillMaxWidth()) {
                 for ((index, song) in songs.withIndex()) {
-                    SongRow(rank = index + 1, song = song)
+                    SongRow(rank = index + 1, song = song, onLongPress = { onExclude(song) })
                     if (index != songs.lastIndex) Spacer(Modifier.height(10.dp))
                 }
             }
+            // v3.3.2: 長押しで「集計から除外」できることを、1行だけ案内する。
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringRes(R.string.music_now_exclude_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SongRow(rank: Int, song: MusicNowRepository.SongStat) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun SongRow(
+    rank: Int,
+    song: MusicNowRepository.SongStat,
+    onLongPress: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { /* タップでは何もしない（曲の画面は開かない）。 */ },
+                onLongClick = onLongPress
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Box(
             Modifier.size(24.dp),
             contentAlignment = Alignment.Center

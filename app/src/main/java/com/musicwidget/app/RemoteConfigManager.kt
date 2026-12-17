@@ -193,7 +193,21 @@ object RemoteConfigManager {
         if (WidgetPrefs.remoteConfigPurgePending(context)) return null
         val pair = readStoredPair(context) ?: return null
         val stamp = pair.stamp
-        cached?.let { if (stamp == cachedStamp) return it }
+        // v3.3.2 (F-03): キャッシュを返すときも、期限を読み出すたびに確かめる。
+        // 以前は検証済みの `config` をそのまま返していたため、アプリを開いたまま
+        // 期限を跨ぐと、期限切れのプリセット・お知らせ・補正ルールが効き続けた
+        // （6時間おきの自動取得まで）。期限切れなら捨てて EXPIRED にする。
+        cached?.let { hit ->
+            if (stamp == cachedStamp) {
+                if (hit.expiresAt in 1..System.currentTimeMillis()) {
+                    cached = null
+                    cachedStamp = ""
+                    WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.EXPIRED)
+                    return null
+                }
+                return hit
+            }
+        }
         if (pair.raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.TOO_LARGE)
             return null

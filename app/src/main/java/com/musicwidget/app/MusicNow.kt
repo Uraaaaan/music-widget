@@ -672,16 +672,23 @@ object MusicNowRepository {
     /** 指定した期間の集計。保存が無ければ空。 */
     fun snapshot(context: Context, period: Period): MonthSnapshot = synchronized(lock) {
         val months = storedMonths(context)
+        // v3.3.2: 利用者が「集計から除外」した曲は、保存データを変えずに
+        // 読み出すときだけ外す（除外リストは [MusicNowExclusions]）。
+        val excluded = MusicNowExclusions.keys(context)
         when (period) {
-            is Period.Month -> snapshotOf(period.key, listOfNotNull(months[period.key]))
+            is Period.Month -> snapshotOf(period.key, listOfNotNull(months[period.key]), excluded)
             is Period.Year -> {
                 val keys = months.keys.filter { yearOf(it) == period.year }.sorted()
-                snapshotOf("${period.year}", keys.mapNotNull { months[it] })
+                snapshotOf("${period.year}", keys.mapNotNull { months[it] }, excluded)
             }
         }
     }
 
-    private fun snapshotOf(label: String, months: List<MonthData>): MonthSnapshot {
+    private fun snapshotOf(
+        label: String,
+        months: List<MonthData>,
+        excluded: Set<String> = emptySet()
+    ): MonthSnapshot {
         var seconds = 0L
         var plays = 0
         val songs = LinkedHashMap<String, SongStat>()
@@ -690,6 +697,13 @@ object MusicNowRepository {
             seconds += month.seconds
             plays += month.plays
             for ((key, song) in month.songs) {
+                // v3.3.2: 除外した曲は、ランキングから外し、合計の回数・秒数からも引く
+                // （保存データ自体は消さない。除外を解除すれば元の数字に戻る）。
+                if (excluded.contains(key)) {
+                    seconds -= song.seconds
+                    plays -= song.plays
+                    continue
+                }
                 // v3.2-bate9: 1回も数えていない曲はランキングに載せない。
                 //
                 // bate8 までは「0回 かつ 0秒」だけを除外していたため、15秒に
@@ -727,8 +741,8 @@ object MusicNowRepository {
         )
         return MonthSnapshot(
             month = label,
-            totalSeconds = seconds,
-            totalPlays = plays,
+            totalSeconds = seconds.coerceAtLeast(0L),
+            totalPlays = plays.coerceAtLeast(0),
             songs = ranked,
             artists = rankedArtists
         )

@@ -1726,6 +1726,16 @@ object WidgetUpdater {
         } catch (e: Exception) {
             return
         }
+        // v3.3.2 (F-01): 強制アップデート中は、通常の絵（曲名・ジャケ写・ボタン）で
+        // 案内カードを上書きしない。以前は provider の単発更新とフェードの後始末だけが
+        // ロックを見ており、曲送り・再生状態の変化で走る全体更新（この関数）が
+        // 通常の絵を送り返していた（ロックと通常表示が交互に出る・再生中は毎秒
+        // バー更新でほぼ常にロックが外れる）。
+        val forced = try {
+            UpdateState.forced(context)
+        } catch (t: Throwable) {
+            null
+        }
         // v3.2-bate9: ウィジェットごとに、その場所の実寸で組み立てる。
         // 以前は1つのウィジェットの options（＝サイズ）で全ウィジェット分の
         // フェード枠を作っていたため、別サイズで置いた2つ目以降は、違う寸法で
@@ -1735,6 +1745,15 @@ object WidgetUpdater {
                 manager.getAppWidgetOptions(id)
             } catch (e: Exception) {
                 Bundle()
+            }
+            if (forced != null) {
+                // ロック中はサイズ別の案内カードを送るだけ（フェードも組み立てない）。
+                try {
+                    manager.updateAppWidget(id, lockedRemoteViews(context, options, forced, style))
+                } catch (e: Exception) {
+                    // ランチャーによっては失敗する。次の更新で追いつく。
+                }
+                continue
             }
             // v3.2-bate11: フェードのステップ2（約80ms 後に setDisplayedChild(1) を送る）が
             // 作れるよう、実際に使った絵とサイズを持ち帰る。
@@ -3270,6 +3289,17 @@ object WidgetUpdater {
         }
         if (batch.isEmpty()) {
             progressQueued.set(false)
+            // v3.3.2: 空で終わる直前に追加された要求を取りこぼさない（Lost Wakeup）。
+            // `progressQueued` を戻す前に要求が積まれると、積んだ側は「実行待ちが
+            // ある」と見て自分では投入せず、こちらは何も残っていないと思って終わる。
+            // 末尾と同じ形で、もう一度確かめてから戻す。
+            val late = synchronized(progressResultLock) { progressRequests.isNotEmpty() }
+            if (late) {
+                val start = synchronized(progressResultLock) {
+                    progressQueued.compareAndSet(false, true)
+                }
+                if (start) queueProgressRun(app)
+            }
             return
         }
         val wantsLyrics = pendingLyric.getAndSet(false) || batch.any { it.lyricChanged }
@@ -3454,6 +3484,20 @@ object WidgetUpdater {
         schedule()
     }
 
+    /**
+     * v3.3.2: ウィジェットIDの取得。例外は null（＝取得できなかった）で返す。
+     *
+     * 「置かれていない」（空の配列）と「取得できなかった」（null）を、呼び出し側で
+     * 区別できるようにするための小さな入口。テストではこの関数に直接、例外を投げる
+     * 処理を渡して確かめる（`AppWidgetManager` は差し替えられないため）。
+     */
+    internal fun readWidgetIds(fetch: () -> IntArray): IntArray? =
+        try {
+            fetch()
+        } catch (e: Exception) {
+            null
+        }
+
     private fun updateProgressProvider(
         context: Context,
         manager: AppWidgetManager,
@@ -3462,11 +3506,22 @@ object WidgetUpdater {
         /** v3.2-bate2: 歌詞の行が変わったとき true（歌詞を描き直す）。 */
         lyricChanged: Boolean = false
     ): ProgressOutcome {
-        val ids = try {
-            manager.getAppWidgetIds(ComponentName(context, provider))
-        } catch (e: Exception) {
-            // 取れないときは「送るものが無い」とみなす（毎回の失敗で再試行しない）。
-            return ProgressOutcome.NO_WIDGETS
+        // v3.3.2 (F-01): 強制アップデート中は、毎秒のバー・歌詞の更新で案内カードを
+        // 上書きしない。何も送らないが「送る先が無い」と同じ扱い（再試行しない）。
+        val forced = try {
+            UpdateState.forced(context)
+        } catch (t: Throwable) {
+            null
+        }
+        if (forced != null) return ProgressOutcome.DELIVERED
+        val ids = readWidgetIds { manager.getAppWidgetIds(ComponentName(context, provider)) }
+        if (ids == null) {
+            // v3.3.2: 取得できなかったことを「置かれていない」と混同しない。
+            // 以前は NO_WIDGETS を返していたため、両方のプロバイダで取得に失敗すると
+            // 「送るものが無い＝成功」になり、再試行もされず、コールバックも
+            // 成功で返っていた（更新できていないのに成功扱い）。
+            Log.i(TAG, "widget ids could not be read: ${provider.simpleName}")
+            return ProgressOutcome.FAILED
         }
         if (ids.isEmpty()) return ProgressOutcome.NO_WIDGETS
         // 送れた数・試した数（1つでも失敗したら再試行する）。

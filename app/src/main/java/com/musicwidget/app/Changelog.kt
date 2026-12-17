@@ -21,6 +21,9 @@ object Changelog {
      * （空の文面は出さない）。
      */
     fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        // v3.3.2: 監査指摘・バグ潰しと新機能（除外・Markdown・バーの密着）。
+        versionName.trim() == "3.3.2" || versionName.contains("3.3.2") ->
+            R.string.update_332_changes
         // v3.3.1: 安定版の更新履歴・更新後ポップアップ。
         versionName.trim() == "3.3.1" || versionName.contains("3.3.1") ->
             R.string.update_331_changes

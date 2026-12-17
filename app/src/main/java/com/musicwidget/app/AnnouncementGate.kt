@@ -3,12 +3,6 @@ package com.musicwidget.app
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 
 /**
  * v3.3: 外部設定（`config.json` + `config.sig`）で配信する「お知らせ」の入口。
@@ -141,24 +135,19 @@ object AnnouncementGate {
      * 開く処理は [AppState.openAnnouncementUrl] が、もう一度 URL を確かめてから行う。
      */
     fun annotatedBody(body: String, linkColor: Color, onLink: (String) -> Unit): AnnotatedString {
-        val styles = TextLinkStyles(
-            style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+        // v3.3.2: お知らせ本文も、更新ダイアログ・更新履歴と同じ Markdown
+        // （見出し・太字・斜体・取り消し線・インラインコード・箇条書き・
+        // 番号付きリスト・引用・水平線）で表示する。
+        //
+        // リンクと装飾は [BoldText] 側で同時に扱う（URL をリンクにしたあと、
+        // その外側の `**` などを装飾する）。リンク先の判定は、ここまでの
+        // [bodySegments] と同じ許可リスト（[RemoteConfigValidator.ANNOUNCEMENT_HOSTS]）
+        // と [SafeInput.safeHttpsUrl] を使うので、リンクにできる範囲は変わらない。
+        return BoldText.annotated(
+            raw = body,
+            style = BoldText.MarkdownStyle(linkColor = linkColor),
+            onLink = onLink,
+            allowedLinkHosts = RemoteConfigValidator.ANNOUNCEMENT_HOSTS
         )
-        return buildAnnotatedString {
-            for (segment in bodySegments(body)) {
-                when (segment) {
-                    is BodySegment.Plain -> append(segment.text)
-                    is BodySegment.Link -> withLink(
-                        LinkAnnotation.Clickable(
-                            tag = segment.url,
-                            styles = styles,
-                            linkInteractionListener = { onLink(segment.url) }
-                        )
-                    ) {
-                        append(segment.text)
-                    }
-                }
-            }
-        }
     }
 }

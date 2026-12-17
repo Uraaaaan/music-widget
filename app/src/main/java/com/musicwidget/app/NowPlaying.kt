@@ -353,7 +353,10 @@ object NowPlaying {
         if (usable(last)) return last!!
         if (usable(saved)) return saved!!
         if (usable(APPLE_MUSIC_PACKAGE)) return APPLE_MUSIC_PACKAGE
-        return enabled.firstOrNull()?.takeIf { supported.contains(it) } ?: APPLE_MUSIC_PACKAGE
+        // v3.3.2: 有効なアプリの先頭のうち、**対応アプリであるもの** を選ぶ。
+        // 以前は先頭が対応外だと `takeIf` で null になり、対応アプリがほかにあるのに
+        // Apple Music へ戻っていた。
+        return enabled.firstOrNull { supported.contains(it) } ?: APPLE_MUSIC_PACKAGE
     }
 
     /**

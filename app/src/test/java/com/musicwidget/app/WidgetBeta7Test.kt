@@ -46,13 +46,14 @@ class WidgetBeta7Test {
 
     @Test
     fun theProgressBarSitsAtTheVeryBottom() {
-        // v3.1-beta7: 1行の One UI はピルの面の下端（上下の余白 5dp）ぴったり。
-        for (name in listOf("widget_1x2.xml", "widget_1x3.xml", "widget_1x4.xml")) {
-            assertEquals(name, 5f, progressBottomMargin(name), 0.01f)
-        }
-        // 2行の One UI はカードの下端（上下の余白 0）に近づける。
-        for (name in listOf("widget_2x2.xml", "widget_2x3.xml", "widget_2x4.xml")) {
-            assertTrue(name, progressBottomMargin(name) <= 2f)
+        // v3.3.2（本人の実機フィードバック「バーが底辺から浮く」）: One UI は
+        // 1行（ピル）・2行（カード）とも、ウィジェットの底辺に密着させる（0dp）。
+        // 角丸のため両端が少し切れるが、下に余白を空けない。
+        for (name in listOf(
+            "widget_1x2.xml", "widget_1x3.xml", "widget_1x4.xml",
+            "widget_2x2.xml", "widget_2x2_lyrics.xml", "widget_2x3.xml", "widget_2x4.xml"
+        )) {
+            assertEquals(name, 0f, progressBottomMargin(name), 0.01f)
         }
         // M3 は枠がそのままウィジェットの端なので 0dp（底辺ぴったり）。
         for (name in listOf(

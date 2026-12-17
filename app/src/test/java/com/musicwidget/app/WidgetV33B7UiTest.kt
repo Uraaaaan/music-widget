@@ -242,7 +242,8 @@ class WidgetV33B7UiTest {
             R.string.update_331_changes,
             Changelog.latestRes("3.3.1")
         )
-        assertEquals(R.string.update_331_changes, Changelog.latestRes())
+        // v3.3.2: いまの版は 3.3.2 の文面（3.3.1 の文面は版を指定したときだけ）。
+        assertEquals(R.string.update_332_changes, Changelog.latestRes())
         assertEquals(R.string.update_33_changes, Changelog.latestRes("3.3"))
         assertEquals(R.string.update_33b7_changes, Changelog.latestRes("3.3-beta7"))
         assertFalse(
@@ -264,7 +265,7 @@ class WidgetV33B7UiTest {
         assertTrue(changes.contains("その他"))
         // v3.3-beta7: 「その他」のサブタイトルも版を固定しない。
         val subtitle = context.getString(R.string.updates_subtitle, BuildConfig.VERSION_NAME)
-        assertEquals("v3.3.1 の変更点", subtitle)
+        assertEquals("v3.3.2 の変更点", subtitle)
         assertFalse(
             "サブタイトルが v3.2.2 のまま",
             subtitle.contains("3.2.2")
