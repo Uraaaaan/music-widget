@@ -1,6 +1,7 @@
 package com.musicwidget.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.util.Locale
 
 /**
@@ -34,6 +35,20 @@ object MusicNowExclusions {
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * v3.3.3: **テスト専用**。Editor を包んで `commit()` の失敗を再現する。
+     *
+     * [MusicNowRepository.editorDecorator] と同じく、実機では作れない
+     * SharedPreferences の保存・削除失敗をテストから確かめるための差し替え口。
+     * リリースの動作では null のまま（包まない）。
+     */
+    @Volatile
+    internal var editorDecorator: ((SharedPreferences.Editor) -> SharedPreferences.Editor)? = null
+
+    /** テスト用の包み（null なら何もしない）。編集を組み立てたあと commit の直前に通す。 */
+    private fun decorate(editor: SharedPreferences.Editor): SharedPreferences.Editor =
+        editorDecorator?.invoke(editor) ?: editor
 
     /** 除外した曲（曲名順）。壊れた記録は読み飛ばす。 */
     fun entries(context: Context): List<Entry> = try {
@@ -82,7 +97,7 @@ object MusicNowExclusions {
 
     /** 完全初期化用。保存領域ごと消す（消せたかを返す）。 */
     fun clear(context: Context): Boolean = try {
-        prefs(context).edit().clear().commit()
+        decorate(prefs(context).edit().clear()).commit()
     } catch (t: Throwable) {
         false
     }
@@ -98,15 +113,31 @@ object MusicNowExclusions {
 
     private fun write(context: Context, entries: List<Entry>): Boolean = try {
         val set = entries.map { encode(it) }.toSet()
-        prefs(context).edit().putStringSet(KEY_ENTRIES, set).commit()
+        decorate(prefs(context).edit().putStringSet(KEY_ENTRIES, set)).commit()
     } catch (t: Throwable) {
         false
     }
 
-    private fun encode(entry: Entry): String = entry.key + SEP + entry.title + SEP + entry.artist
+    private fun encode(entry: Entry): String =
+        entry.key.replace(SEP, "") + SEP + clean(entry.title) + SEP + clean(entry.artist)
 
-    /** 区切り文字が混ざらないようにする（曲名に制御文字は入らない想定だが、安全側）。 */
-    private fun clean(value: String): String = value.replace(SEP, " ").trim()
+    /**
+     * 区切り文字・制御文字が混ざらないようにする。
+     *
+     * v3.3.3: 曲名・アーティスト名に `\u0002`（区切り）や `\u0001` などの
+     * 制御文字が含まれていても、保存形式が壊れないようにまとめて空白へ置き換える。
+     * 通常の文字だけのデータは以前と1文字も変わらない（既存データと互換）。
+     * ただし ID（key）の `\u0001` は [MusicNowRepository.songKey] の区切りなので
+     * ここでは触らない。
+     */
+    private fun clean(value: String): String {
+        if (value.none { it.code < 0x20 || it.code == 0x7F }) return value.trim()
+        return buildString(value.length) {
+            for (ch in value) {
+                if (ch.code < 0x20 || ch.code == 0x7F) append(' ') else append(ch)
+            }
+        }.trim()
+    }
 
     private fun decode(raw: String): Entry? {
         val parts = raw.split(SEP)

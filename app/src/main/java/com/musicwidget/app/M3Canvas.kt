@@ -181,8 +181,10 @@ object M3Canvas {
     // ---------------------------------------------------------------- public --
 
     fun render(context: Context, i: Inputs, scale: Float): Bitmap {
-        val wPx = (i.widthDp * scale).roundToInt().coerceAtLeast(8)
-        val hPx = (i.heightDp * scale).roundToInt().coerceAtLeast(8)
+        // v3.3.3: 極端な寸法・倍率でも巨大な Bitmap を作らないよう上限を設ける
+        // （[RemoteWidgetEngine.MAX_PX] と同じ 1080px）。
+        val wPx = (i.widthDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
+        val hPx = (i.heightDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
         val output = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val geo = geometry(i)
@@ -342,8 +344,8 @@ object M3Canvas {
      * 12時の位置から時計回り。位置が分からないとき（[fraction] < 0）は描かない。
      */
     fun progressRing(i: Inputs, fraction: Float, scale: Float): Bitmap {
-        val wPx = (i.widthDp * scale).roundToInt().coerceAtLeast(8)
-        val hPx = (i.heightDp * scale).roundToInt().coerceAtLeast(8)
+        val wPx = (i.widthDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
+        val hPx = (i.heightDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
         val output = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(output)
         val art = scaled(geometry(i).art, scale)
@@ -428,8 +430,8 @@ object M3Canvas {
      * 選んだときに widget_bg_image へ貼る。
      */
     fun surfaceBitmap(context: Context, i: Inputs, scale: Float): Bitmap {
-        val wPx = (i.widthDp * scale).roundToInt().coerceAtLeast(8)
-        val hPx = (i.heightDp * scale).roundToInt().coerceAtLeast(8)
+        val wPx = (i.widthDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
+        val hPx = (i.heightDp * scale).roundToInt().coerceIn(8, RemoteWidgetEngine.MAX_PX)
         val output = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         // v3.3-beta2: 面も「いま選んでいる M3 の枠の形」で切り抜く。

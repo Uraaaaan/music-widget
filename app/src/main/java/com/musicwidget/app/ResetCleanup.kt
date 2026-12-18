@@ -29,6 +29,9 @@ object ResetCleanup {
     /** at Music の再生履歴（`music_now`）。 */
     const val MUSIC_NOW = "music_now"
 
+    /** at Music の「集計から除外した曲」のリスト（`music_now_excluded`）。v3.3.3 */
+    const val MUSIC_NOW_EXCLUDED = "music_now_excluded"
+
     /** 共有画像のキャッシュ（`cacheDir/…/share`）。 */
     const val SHARE_CARD = "share_card"
 
@@ -42,7 +45,7 @@ object ResetCleanup {
      * ジャケット画像・一時ファイル）。
      */
     val ITEMS: List<String> = LastTrack.ClearResult.ITEMS +
-        listOf(REMOTE_CONFIG, MUSIC_NOW, SHARE_CARD, CRASH)
+        listOf(REMOTE_CONFIG, MUSIC_NOW, MUSIC_NOW_EXCLUDED, SHARE_CARD, CRASH)
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -90,6 +93,7 @@ object ResetCleanup {
         LastTrack.ClearResult.TEMP -> R.string.reset_item_temp
         REMOTE_CONFIG -> R.string.reset_item_remote_config
         MUSIC_NOW -> R.string.reset_item_music_now
+        MUSIC_NOW_EXCLUDED -> R.string.reset_item_music_now_excluded
         SHARE_CARD -> R.string.reset_item_share_card
         CRASH -> R.string.reset_item_crash
         else -> null

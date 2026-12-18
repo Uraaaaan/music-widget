@@ -4,6 +4,7 @@ import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 /**
@@ -115,20 +116,28 @@ object RemoteConfigRepository {
      *
      *  - https であること（http・file・content などは不可）
      *  - ホストが [ALLOWED_HOSTS] のどれか
-     *  - パスが [ALLOWED_PATH_PREFIX] で始まる（このリポジトリの配信だけ）
+     *  - ポートが省略または 443（HTTPS の標準ポート）であること
+     *  - パスを正規化（`..` の除去）したうえで [ALLOWED_PATH_PREFIX] で始まる
      *  - userinfo（`user@host`）を含まない
+     *
+     * v3.3.3: `URI.normalize()` で `..` を解決してから判定する（以前は
+     * `/Uraaaaan/music-widget/a/../../evil` のようなパスを通していた）。
+     * ポートも -1（指定なし）か 443 だけを許可する。
      */
     fun allowedUrl(url: String): Boolean {
         val parsed = try {
-            URL(url)
+            URI(url).normalize()
         } catch (t: Throwable) {
             return false
         }
-        if (parsed.protocol != "https") return false
-        if (parsed.userInfo != null) return false
-        val host = parsed.host.lowercase()
+        if (!parsed.isAbsolute) return false
+        if (!"https".equals(parsed.scheme, ignoreCase = true)) return false
+        if (parsed.rawUserInfo != null) return false
+        val host = parsed.host?.lowercase() ?: return false
         if (!ALLOWED_HOSTS.contains(host)) return false
-        val path = parsed.path ?: return false
+        val port = parsed.port
+        if (port != -1 && port != 443) return false
+        val path = parsed.rawPath ?: return false
         // v3.3.2: `startsWith("/Uraaaaan/music-widget")` のような緩い前置きは使わない。
         // `/Uraaaaan/music-widget-anything/...` も通ってしまうため、配信ファイルの
         // 置かれているパス（[ALLOWED_PATH_PREFIX]）だけを許可する。

@@ -81,25 +81,28 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("3.3.2", BuildConfig.VERSION_NAME)
-        assertEquals(64, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.3", BuildConfig.VERSION_NAME)
+        assertEquals(65, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        // v3.3.2: 版が上がったので、いまの版に合わせる。
-        assertTrue(gradle.contains("versionCode = 64"))
-        assertTrue(gradle.contains("versionName = \"3.3.2\""))
+        // v3.3.3: 版が上がったので、いまの版に合わせる。
+        assertTrue(gradle.contains("versionCode = 65"))
+        assertTrue(gradle.contains("versionName = \"3.3.3\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.2 になっていない", readme.contains("versionCode 64"))
-        assertTrue(readme.contains("3.3.2"))
-        // v3.3.1 の履歴も残す。
+        assertTrue("README が v3.3.3 になっていない", readme.contains("versionCode 65"))
+        assertTrue(readme.contains("3.3.3"))
+        // v3.3.2 以前の履歴も残す。
+        assertTrue(readme.contains("v3.3.2"))
         assertTrue(readme.contains("v3.3.1"))
     }
 
     @Test
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
-        // いまの版（3.3.2）の文面。
-        assertEquals(R.string.update_332_changes, Changelog.latestRes())
+        // いまの版（3.3.3）の文面。
+        assertEquals(R.string.update_333_changes, Changelog.latestRes())
+        // v3.3.2 の文面も残す。
+        assertEquals(R.string.update_332_changes, Changelog.latestRes("3.3.2"))
         // v3.3 の文面も残す（beta の文面も壊さない）。
         assertEquals(R.string.update_33_changes, Changelog.latestRes("3.3"))
         assertEquals(R.string.update_33b7_changes, Changelog.latestRes("3.3-beta7"))
@@ -123,7 +126,7 @@ class WidgetV331Test {
     @Test
     fun thePrivacyPolicyCoversTheExpandedHostsAndNewDate() {
         val body = string(R.string.privacy_body)
-        assertEquals("最終更新日：2026年12月17日", string(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月18日", string(R.string.privacy_updated))
         for (host in listOf(
             "github.com", "www.github.com", "docs.google.com", "forms.gle", "x.com", "twitter.com"
         )) {
@@ -184,16 +187,21 @@ class WidgetV331Test {
     }
 
     @Test
-    fun oneUiResponsiveUsesOnlyTheSizeMapForBothLyricsAndBar() {
+    fun bothResponsiveStylesUseOnlyTheSizeMapForLyricsAndBar() {
         val src = source("WidgetUpdater.kt")
         val provider = src.substringAfter("private fun updateProgressProvider(")
-        val oneUi = provider.substringAfter("if (!m3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {")
-            .substringBefore("// v3.2-bate9 以降: M3")
-        assertTrue("One UI 専用の経路が無い", oneUi.contains("val needsLyrics = lyricChanged"))
-        assertTrue("バーの更新も同じ経路にしていない", oneUi.contains("val needsBar = barOn && fraction >= 0f"))
-        assertTrue("サイズ別 map の updateAppWidget で送っていない", oneUi.contains("manager.updateAppWidget(id, lyricUpdateViews(context, style, options))"))
-        assertFalse("単一レイアウトの部分更新を混ぜている", oneUi.contains("partiallyUpdateAppWidget"))
-        assertTrue("フェードスキップを数えていない", oneUi.contains("skipped++"))
+        // v3.3.3: API 31+ の統一経路は One UI 専用（!m3）ではなく、M3 も同じ道を通る。
+        assertFalse(
+            "API 31+ の統一経路が One UI 専用のまま（M3 が単一レイアウトの部分更新に落ちる）",
+            provider.contains("if (!m3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)")
+        )
+        val responsive = provider.substringBefore("// API 30 以下: 配置も単一レイアウトなので")
+        assertTrue("サイズ別 map の統一経路が無い", responsive.contains("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {"))
+        assertTrue(responsive.contains("val needsLyrics = lyricChanged"))
+        assertTrue(responsive.contains("val needsBar = barOn && fraction >= 0f"))
+        assertTrue("サイズ別 map の updateAppWidget で送っていない", responsive.contains("manager.updateAppWidget(id, lyricUpdateViews(context, style, options))"))
+        assertFalse("API 31+ で単一レイアウトの部分更新を混ぜている", responsive.contains("partiallyUpdateAppWidget"))
+        assertTrue("フェードスキップを数えていない", responsive.contains("skipped++"))
     }
 
     @Test

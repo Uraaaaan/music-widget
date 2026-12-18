@@ -186,7 +186,7 @@ class AtMusicBackupPrivacyTest {
             )
         )
         assertTrue(privacy.contains("パスワードを忘れた場合、開発者側でも復元できません。"))
-        assertEquals("最終更新日：2026年12月17日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月18日", context.getString(R.string.privacy_updated))
     }
 
     @Test
@@ -297,13 +297,15 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
-        assertEquals("3.3.2", BuildConfig.VERSION_NAME)
-        assertEquals(64, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.3", BuildConfig.VERSION_NAME)
+        assertEquals(65, BuildConfig.VERSION_CODE)
         val changes = context.getString(Changelog.latestRes())
-        // v3.3.2: いまの版（3.3.2）の変更点。
-        assertTrue(changes.contains("集計から除外"))
-        assertTrue(changes.contains("Markdown"))
-        assertTrue(changes.contains("再生バー"))
+        // v3.3.3: いまの版（3.3.3）の変更点。
+        assertTrue(changes.contains("Material 3"))
+        assertTrue(changes.contains("歌詞"))
+        assertTrue(changes.contains("再生・停止"))
+        // v3.3.2 の文面も残っている。
+        assertTrue(context.getString(Changelog.latestRes("3.3.2")).contains("集計から除外"))
         // v3.3.1 の文面も残っている。
         assertTrue(context.getString(Changelog.latestRes("3.3.1")).contains("歌詞が途中で固まる問題を修正しました"))
         // v3.3 の文面も残っている（beta7 の Changelog を壊していない）。

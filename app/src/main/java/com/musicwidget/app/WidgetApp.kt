@@ -83,6 +83,18 @@ class WidgetApp : Application() {
                 }.start()
             } catch (t: Throwable) {
                 Log.e(TAG, "could not schedule the process exit", t)
+                // v3.3.3: 終了用スレッドを作れない環境でも、壊れた状態のまま
+                // 動かさない。前のハンドラ（無ければプロセス終了）へその場で渡す。
+                try {
+                    val handler = previous
+                    if (handler != null) {
+                        handler.uncaughtException(thread, error)
+                    } else {
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }
+                } catch (inner: Throwable) {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
             }
         }
     }

@@ -880,7 +880,9 @@ object WidgetBackground {
      * wrap-around 3×3 box blur so the tile repeats without a seam. Drawn through
      * a BitmapShader it reads as fine condensation rather than pixel noise.
      */
+    @Synchronized
     private fun frostGrain(): Bitmap {
+        // v3.3.3: 描画スレッドが同時に呼んでもタイルを二重に作らないよう同期する。
         grain?.let { return it }
         val n = GRAIN_TILE_PX
         val random = java.util.Random(11_251L)

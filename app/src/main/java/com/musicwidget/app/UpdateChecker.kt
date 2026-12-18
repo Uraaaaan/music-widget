@@ -281,11 +281,14 @@ object UpdateChecker {
      */
     private fun releaseInfo(root: JSONObject, version: String, deviceSdk: Int): UpdateInfo? {
         val tag = root.optString("tag_name").trim().ifEmpty { version }
-        val body = root.optString("body").trim().take(SafeInput.MAX_RELEASE_BODY_CHARS)
+        val rawBody = root.optString("body").trim()
         // v3.1.4: [min_sdk: N] は「この版が動く最低の Android」。端末がそれより
         // 古ければ、この版は非対応として **何もしない**（通知・赤ドット・強制ロックの
         // どれも出さない）。新しい版があること自体を知らせない。
-        if (!supportedOn(minSdk(body), deviceSdk)) return null
+        // v3.3.3: 制御タグは本文を切る前の rawBody から読む（切った後ろに
+        // 書かれた [min_sdk: N] を見逃していた）。
+        if (!supportedOn(minSdk(rawBody), deviceSdk)) return null
+        val body = keepControlTags(rawBody.take(SafeInput.MAX_RELEASE_BODY_CHARS), rawBody)
 
         // v3.2: 外部URLは無条件に開かない。https の github.com だけを許し、
         // それ以外（別ホスト・平文・userinfo 付き）はリリース一覧へ落とす。
@@ -316,6 +319,26 @@ object UpdateChecker {
     internal val MIN_VERSION_TAG = Regex("""\[\s*min\s*:\s*v?([0-9][0-9A-Za-z.\-]*)\s*]""")
     internal val MIN_SDK_TAG = Regex("""\[\s*min_sdk\s*:\s*(\d+)\s*]""")
     internal val MANDATORY_TAG = Regex("""\[\s*必須\s*]""")
+
+    /**
+     * v3.3.3: 上限で切った本文（[truncated]）に、切り落とされた制御タグ
+     * （`[min_sdk: N]` `[min: X]` `[必須]`）が元の [rawBody] にあれば補う。
+     *
+     * 表示・通知では [withoutControlTags] が取り除くので、利用者には見えない。
+     * これにより、リリースノートが長くても後ろに書かれた強制アップデート等の
+     * 指定が失われない。
+     */
+    internal fun keepControlTags(truncated: String, rawBody: String): String {
+        val extra = ArrayList<String>()
+        for (regex in listOf(MIN_SDK_TAG, MIN_VERSION_TAG, MANDATORY_TAG)) {
+            for (match in regex.findAll(rawBody)) {
+                val tag = match.value
+                if (!truncated.contains(tag) && extra.none { it == tag }) extra += tag
+            }
+        }
+        if (extra.isEmpty()) return truncated
+        return if (truncated.isEmpty()) extra.joinToString(" ") else truncated + "\n" + extra.joinToString(" ")
+    }
 
     /** `[min: 3.1.5]` の `3.1.5`。指定が無ければ null。 */
     internal fun minVersion(body: String): String? =

@@ -79,7 +79,13 @@ object WidgetTransition {
     @Deprecated("v3.2-bate12: 合成フレーム方式では使わない")
     const val FADE_STEP_TWO_DELAY_MS = 80L
 
-    /** 標準フェードの後始末の世代（新しいフェードで古いタイマーを無効にする）。 */
+    /**
+     * 標準フェードの後始末の世代（新しいフェードで古いタイマーを無効にする）。
+     *
+     * v3.3.3: 書き換え・読み取りはすべて [lock] の中で行う。`@Volatile` は
+     * ロックを取れない場所から誤って読んでも最新値が見えるようにするための保険。
+     */
+    @Volatile
     private var settleGeneration = 0
 
     /**
@@ -238,8 +244,9 @@ object WidgetTransition {
      * ボタンが消える・文字が二重になるバグの原因）。
      * フェードは曲（曲名・アーティスト・長さ）が変わったときだけ。
      */
-    @Synchronized
-    fun observe(): Observation {
+    fun observe(): Observation = synchronized(lock) {
+        // v3.3.3: 他のメソッドと同じ lock を使う（@Synchronized は this を
+        // ロックするため、同じオブジェクトへのロックが2種類に分かれていた）。
         val art = NowPlaying.albumArt
         val title = NowPlaying.title
         val artist = NowPlaying.artist
@@ -247,7 +254,7 @@ object WidgetTransition {
         val key = trackKey(title, artist, duration)
         val changed = lastKey.isNotEmpty() && key != lastKey
         lastKey = key
-        return Observation(changed, art, key)
+        Observation(changed, art, key)
     }
 
     /** v3.2-bate8: フェードを判断する曲のキー（ジャケ写は含めない）。 */
@@ -261,9 +268,10 @@ object WidgetTransition {
      * 途中に来たら、重ねた絵を残さず、今の状態の1枚に戻す。
      */
     fun abort() {
-        fadeArmed = false
-        fadeUntilMs = 0L
+        // v3.3.3: fadeUntilMs・settleGeneration も同じ lock の中で更新する。
         synchronized(lock) {
+            fadeArmed = false
+            fadeUntilMs = 0L
             settleGeneration++
             // v3.2-bate12: 走っているフレーム列も全部捨てる（
             // 新しい曲のフレーム列が古い列に上書きされない）。
@@ -279,8 +287,11 @@ object WidgetTransition {
 
     /** テスト用: フェードの判定を最初の状態に戻す。 */
     internal fun resetForTest() {
-        lastKey = ""
-        abort()
+        // v3.3.3: 曲のキーも observe() と同じ lock の中で戻す。
+        synchronized(lock) {
+            lastKey = ""
+            abort()
+        }
         synchronized(frames) { frames.clear() }
         synchronized(frames) { fadeChild.clear() }
     }
@@ -367,10 +378,13 @@ object WidgetTransition {
 
     /** フェードを実際に出したとき（この間は後片付けで枠を消さない）。 */
     fun markFadeShown(context: Context) {
-        fadeUntilMs = SystemClock.elapsedRealtime() + fadeSettleDelayMs(context)
+        val until = SystemClock.elapsedRealtime() + fadeSettleDelayMs(context)
+        synchronized(lock) { fadeUntilMs = until }
     }
 
-    fun isFadeActive(): Boolean = SystemClock.elapsedRealtime() < fadeUntilMs
+    fun isFadeActive(): Boolean = synchronized(lock) {
+        SystemClock.elapsedRealtime() < fadeUntilMs
+    }
 
     private val refreshScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -384,7 +398,9 @@ object WidgetTransition {
     fun refreshAfterFade(context: Context) {
         val app = context.applicationContext
         if (!refreshScheduled.compareAndSet(false, true)) return
-        val remaining = (fadeUntilMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val remaining = synchronized(lock) {
+            (fadeUntilMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        }
         handler.postDelayed({
             if (isFadeActive()) {
                 // まだ列が走っている（長いフェード・連続曲送り）。もう一度待つ。
@@ -416,8 +432,13 @@ object WidgetTransition {
         val delay = fadeSettleDelayMs(app)
         val token = synchronized(lock) { settleGeneration }
         handler.postDelayed({
-            if (token != settleGeneration) return@postDelayed
-            fadeUntilMs = 0L
+            // v3.3.3: 実行時も同じ lock で世代と期限をまとめて確かめる。
+            val proceed = synchronized(lock) {
+                if (token != settleGeneration) return@synchronized false
+                fadeUntilMs = 0L
+                true
+            }
+            if (!proceed) return@postDelayed
             try {
                 WidgetUpdater.hideFadeOverlay(app)
             } catch (ignored: Throwable) {

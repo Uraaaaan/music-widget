@@ -7,8 +7,10 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.Collections
+import java.util.UUID
 
 /**
  * v3.2.2: at Music の履歴を、Android 標準の共有画面だけで別端末へ渡す。
@@ -125,15 +127,23 @@ object AtMusicTransfer {
             }
             index++
         }
-        // 現実には起きないが、念のための逃げ道（ミリ秒付き）。
+        // 現実には起きないが、念のための逃げ道（ミリ秒 + ランダムな印）。
+        // v3.3.3: 無限ループにせず、有限回で失敗を返す。
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US)
             .format(java.util.Date(nowMs))
-        var n = 1
-        while (true) {
-            val candidate = File(dir, "at-music-backup-$stamp-$n$ext")
-            if (!candidate.exists() && candidate.createNewFile()) return candidate
-            n++
+        val token = UUID.randomUUID().toString().replace("-", "").take(12)
+        for (attempt in 1..16) {
+            val suffix = if (attempt == 1) "" else "-$attempt"
+            val name = "at-music-backup-$stamp-$token$suffix$ext"
+            val candidate = File(dir, name)
+            if (candidate.exists() || inUse[name] != null) continue
+            try {
+                if (candidate.createNewFile()) return candidate
+            } catch (t: Throwable) {
+                // 作れなければ次の候補を試す。
+            }
         }
+        throw IOException("could not create a unique backup file")
     }
 
     /**

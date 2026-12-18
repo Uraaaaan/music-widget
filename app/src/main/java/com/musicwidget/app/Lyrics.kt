@@ -609,7 +609,10 @@ object LyricsSource {
         val value = header?.trim().orEmpty()
         if (value.isEmpty()) return null
         value.toLongOrNull()?.let { seconds ->
-            return (seconds.coerceAtLeast(0L) * 1_000L)
+            // v3.3.3: 極端に大きな秒数で 1_000L 倍が Long の範囲を超えて負に
+            // 戻らないよう、掛ける前に上限で抑える。
+            return seconds.coerceAtLeast(0L)
+                .coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L
         }
         return try {
             val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {

@@ -259,8 +259,17 @@ android {
         //  - お知らせの許可ホストに docs.google.com / forms.gle / x.com / twitter.com を追加。
         //  - 引き継ぎファイル名の一意化と使用中管理（期限付き）の整理。
         //  - 外部設定の案内文・README・コメントの整合性を修正。
-        versionCode = 64
-        versionName = "3.3.2"
+        // v3.3.3（2026-12-18・うめおにぎりさんの AQUOS R10 / Android 17 実機フィードバック）:
+        //  - Material 3 版ウィジェットで歌詞のリアルタイム更新が止まる問題を修正
+        //    （F-02 の実機再現: API 31+ は One UI・M3 とも歌詞もバーもサイズ別 map の
+        //    updateAppWidget だけに統一し、単一レイアウトの partiallyUpdateAppWidget と
+        //    混在させない）。
+        //  - 再生/停止・前へ・次へボタンが無反応になる問題を修正（Android 17 の
+        //    バックグラウンドブロードキャスト制限を避け、PendingIntent.getActivity で
+        //    透明・即終了の中継 Activity「MediaActionActivity」から操作を実行する。
+        //    履歴に残らないよう excludeFromRecents / noHistory / taskAffinity=""）。
+        versionCode = 65
+        versionName = "3.3.3"
     }
 
     signingConfigs {
@@ -358,17 +367,14 @@ android {
         // `./gradlew :app:lintDebug` のレポートで確認できるようにしておく。
         checkDependencies = false
         /**
-         * v3.3-beta6（指示書 1-7）: 既存のエラー15件だけをベースラインに記録し、
+         * v3.3-beta6（指示書 1-7）: 既存のエラーだけをベースラインに記録し、
          * **新しく増えたエラーでは CI を失敗**させる。
          *
-         * 15件の中身（すべて beta6 より前から同じ。今回の変更では増減なし）:
+         * v3.3.3: ベースラインの実数（5件）に合わせてコメントを更新した。
          *  - `WidgetUpdater.kt` の `RemoteViews(map)`（API 31。実行時に API を
-         *    見て分岐しており、lint が追えていない）
-         *  - `values-v31` / `values-night-v31` の `@android:color/system_*`
-         *    （本来は API 34 の色。v34 のフォルダへ移すのが正しい直し方で、
-         *    別の版で対応する）
-         *  - `styles.xml` の `android:windowLightNavigationBar`（API 27）
-         *  - `widget_locked*.xml` の `android:tint`（`app:tint` 推奨）
+         *    見て分岐しており、lint が追えていない）… 1件
+         *  - `styles.xml` の `android:windowLightNavigationBar`（API 27）… 2件
+         *  - `widget_locked*.xml` の `android:tint`（`app:tint` 推奨）… 2件
          * `./gradlew :app:updateLintBaseline` で作り直せる。
          */
         baseline = file("lint-baseline.xml")

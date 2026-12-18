@@ -1001,7 +1001,8 @@ class AppState(
         // v3.3（指示書 4-4）: 再生履歴も同期 commit() の結果を見る。
         val musicNowCleared = MusicNowRepository.clear(activity)
         // v3.3.2: 「集計から除外した曲」のリストも初期化する。
-        MusicNowExclusions.clear(activity)
+        // v3.3.3: 削除できたかを戻り値で確かめ、失敗なら記録して再試行できるようにする。
+        val exclusionsCleared = MusicNowExclusions.clear(activity)
         LyricsRepository.clearCache(activity)
         // v3.2-bate14: 共有画像のキャッシュと、クラッシュの診断情報も消す。
         // v3.3（指示書 4-2 / 4-3）: こちらも戻り値を確かめ、失敗なら成功扱いに
@@ -1018,6 +1019,7 @@ class AppState(
             addAll(trackClear.failed)
             if (!remoteCleared) add(ResetCleanup.REMOTE_CONFIG)
             if (!musicNowCleared) add(ResetCleanup.MUSIC_NOW)
+            if (!exclusionsCleared) add(ResetCleanup.MUSIC_NOW_EXCLUDED)
             if (!shareCleared) add(ResetCleanup.SHARE_CARD)
             if (!crashCleared) add(ResetCleanup.CRASH)
             // 更新の確認履歴・通知の記録は SharedPreferences なので、失敗しても
@@ -1084,6 +1086,9 @@ class AppState(
         }
         if (ResetCleanup.MUSIC_NOW in pending && !MusicNowRepository.clear(activity)) {
             failed += ResetCleanup.MUSIC_NOW
+        }
+        if (ResetCleanup.MUSIC_NOW_EXCLUDED in pending && !MusicNowExclusions.clear(activity)) {
+            failed += ResetCleanup.MUSIC_NOW_EXCLUDED
         }
         if (ResetCleanup.SHARE_CARD in pending && !ShareCard.clear(activity)) {
             failed += ResetCleanup.SHARE_CARD
@@ -1241,6 +1246,10 @@ class AppState(
                             current.file,
                             activity.getString(R.string.at_music_transfer_receive_error)
                         )
+                    } else {
+                        // v3.3.3: 復号の失敗より前にダイアログが閉じられていたら、
+                        // 受信した一時ファイルを残さない。
+                        AtMusicTransfer.discard(current.file)
                     }
                 }
             }

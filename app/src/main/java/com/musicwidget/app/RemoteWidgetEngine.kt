@@ -227,8 +227,14 @@ object RemoteWidgetEngine {
         right: Float,
         bottom: Float
     ): LinearGradient {
-        val colors = gradient.colors.toIntArray()
-        if (colors.size == 1) colors.plus(colors[0])
+        val raw = gradient.colors.toIntArray()
+        // v3.3.3: 単色（1色）のグラデーションでも LinearGradient が落ちないように、
+        // 同じ色を2つ並べた停止点を作る（以前は colors.plus(...) の戻り値を捨てていた）。
+        val colors = when (raw.size) {
+            0 -> intArrayOf(0xFF202124.toInt(), 0xFF202124.toInt())
+            1 -> intArrayOf(raw[0], raw[0])
+            else -> raw
+        }
         val angle = Math.toRadians(gradient.angle.toDouble())
         val cx = (left + right) / 2f
         val cy = (top + bottom) / 2f

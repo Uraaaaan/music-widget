@@ -301,9 +301,14 @@ object MusicNowRepository {
         now: Calendar = Calendar.getInstance(),
         currentMonthKey: String = monthKey()
     ): Boolean {
-        val currentYear = yearOf(currentMonthKey).takeIf { it > 0 }
-            ?: (now.get(Calendar.YEAR))
-        val month = now.get(Calendar.MONTH) + 1
+        // v3.3.3: 年は currentMonthKey、月は now から別々に取っていたため、
+        // 両者が食い違うと「翌年なのに今年の12月として扱う」などの矛盾が起きた。
+        // どちらも同じ currentMonthKey から取り、読めないときだけ両方 now に落とす。
+        val parts = currentMonthKey.split('-')
+        val keyYear = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it > 0 }
+        val keyMonth = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..12 }
+        val currentYear = keyYear ?: now.get(Calendar.YEAR)
+        val month = if (keyYear != null && keyMonth != null) keyMonth else now.get(Calendar.MONTH) + 1
         return when {
             year < currentYear -> true
             year > currentYear -> false
@@ -696,12 +701,18 @@ object MusicNowRepository {
         for (month in months) {
             seconds += month.seconds
             plays += month.plays
+            // v3.3.3: 除外した曲の回数・秒数を、その曲のアーティストの集計からも
+            // 差し引く（本人の仕様決定「アーティスト集計からも外す」）。
+            val excludedByArtist = HashMap<String, LongArray>()
             for ((key, song) in month.songs) {
                 // v3.3.2: 除外した曲は、ランキングから外し、合計の回数・秒数からも引く
                 // （保存データ自体は消さない。除外を解除すれば元の数字に戻る）。
                 if (excluded.contains(key)) {
                     seconds -= song.seconds
                     plays -= song.plays
+                    val acc = excludedByArtist.getOrPut(song.artist) { LongArray(2) }
+                    acc[0] += song.plays.toLong()
+                    acc[1] += song.seconds
                     continue
                 }
                 // v3.2-bate9: 1回も数えていない曲はランキングに載せない。
@@ -721,13 +732,17 @@ object MusicNowRepository {
                 )
             }
             for ((name, artist) in month.artists) {
+                val removed = excludedByArtist[name]
+                val leftPlays = artist.plays - (removed?.get(0)?.toInt() ?: 0)
+                val leftSeconds = (artist.seconds - (removed?.get(1) ?: 0L)).coerceAtLeast(0L)
                 // v3.2-bate9: 曲と同じく、1回も数えていないアーティストは出さない。
-                if (artist.plays <= 0) continue
+                // v3.3.3: 除外で回数が0以下になったアーティストも一覧から外す。
+                if (leftPlays <= 0) continue
                 val current = artists[name]
                 artists[name] = ArtistStat(
                     name,
-                    (current?.plays ?: 0) + artist.plays,
-                    (current?.seconds ?: 0L) + artist.seconds
+                    (current?.plays ?: 0) + leftPlays,
+                    (current?.seconds ?: 0L) + leftSeconds
                 )
             }
         }
@@ -1217,9 +1232,27 @@ object MusicNowRepository {
     // 画面の右側のジャケ写を削除したので、保存も参照も不要になった
     // （プライバシーポリシー 1-4 も「サムネイルは保存しません」に合わせた）。
 
-    /** 曲を区別するキー（曲名とアーティスト名）。 */
+    /**
+     * 曲を区別するキー（曲名とアーティスト名）。
+     *
+     * v3.3.3: 曲名・アーティスト名に制御文字（`\u0001` の区切りや除外リストの
+     * `\u0002` など）が含まれてもキーが壊れないよう、キーを作る前に制御文字を
+     * 空白へ置き換える。通常の文字だけのデータは以前と同じキーになる（互換）。
+     */
     internal fun songKey(title: String, artist: String): String =
-        title.trim().lowercase(Locale.ROOT) + "\u0001" + artist.trim().lowercase(Locale.ROOT)
+        keyPart(title) + "\u0001" + keyPart(artist)
+
+    private fun keyPart(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.none { it.code < 0x20 || it.code == 0x7F }) {
+            return trimmed.lowercase(Locale.ROOT)
+        }
+        return buildString(trimmed.length) {
+            for (ch in trimmed) {
+                if (ch.code < 0x20 || ch.code == 0x7F) append(' ') else append(ch)
+            }
+        }.lowercase(Locale.ROOT)
+    }
 
     // ------------------------------------------------------------ 日ごとの集計 --
 

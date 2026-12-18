@@ -3199,6 +3199,9 @@ object WidgetUpdater {
         val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val inset = insetDp * scale
+        // v3.3.3: 左右の余白でバーの幅が 0 以下になると描画できないので、
+        // その場合は空のビットマップを返す。
+        if (w <= inset * 2f) return output
         val rect = RectF(inset, 0f, w - inset, h.toFloat())
         val radius = h / 2f
         canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = track })
@@ -3561,16 +3564,20 @@ object WidgetUpdater {
             // 実際に置かれているサイズの寸法で文字色を出す（スタイルによって面の色が違う）。
             val variant = variantFor(options, variants(style))
 
-            // v3.3.1: One UI のレスポンシブウィジェット（API 31+）は、歌詞も
+            // v3.3.1: レスポンシブウィジェット（API 31+）は、歌詞も
             // バーも **同じ形式（サイズ別 map の updateAppWidget）だけ** で送る。
             //
-            // 以前は歌詞の行が変わったときだけ map の updateAppWidget、1秒ごとの
-            // バーは単一レイアウトの partiallyUpdateAppWidget で送っていた。
-            // 2つの形式を交互に送ると、One UI Home 側で片方が弾かれて
-            // バーや歌詞が止まることがある（実機報告の「曲の途中で固まる」の
-            // 原因のひとつ）。形式を1つに揃え、送った・送れなかったを正しく数える。
-            if (!m3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val needsLyrics = lyricChanged && lyricsOn && variant.heightDp >= 120f
+            // v3.3.3（F-02 実機再現）: その統一を M3 にも広げた。v3.3.1 は
+            // One UI だけを揃え、M3 は「歌詞の行が変わったときだけ map の
+            // updateAppWidget、1秒ごとのバーは単一レイアウトの部分更新」の
+            // ままだった（API 31+ のコードに部分更新の呼び出しは無い）。M3 も API 31+ では
+            // 同じランチャーにサイズ別 map で置かれるため、2つの形式を交互に
+            // 送るとランチャー側（AQUOS R10 / Android 17 で実機再現）で片方が
+            // 弾かれ、歌詞が更新されず止まる。形式を1つに揃え、送った・
+            // 送れなかったを正しく数える。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val needsLyrics = lyricChanged && lyricsOn && lyricAllowed &&
+                    variant.heightDp >= 120f
                 val needsBar = barOn && fraction >= 0f
                 if (!needsLyrics && !needsBar) {
                     // 1行サイズでバー OFF・歌詞の変化なし等、このウィジェットに
@@ -3597,37 +3604,15 @@ object WidgetUpdater {
                 continue
             }
 
-            // v3.2-bate9 以降: M3（と API 30 以下）の歌詞の更新。
-            if (lyricChanged && lyricsOn && variant.heightDp >= 120f) {
+            // API 30 以下: 配置も単一レイアウトなので、下の部分更新と整合する。
+            if (lyricChanged && lyricsOn && variant.heightDp >= 120f &&
+                WidgetTransition.isFadeActive()
+            ) {
                 // 標準フェードの最中に全体を送ると、枠（ViewFlipper）が
                 // 消えてアニメが途切れる。終わってからもう一度送る。
-                if (WidgetTransition.isFadeActive()) {
-                    retryLyricsAfterFade(context)
-                    skipped++
-                    continue
-                }
-                // v3.2-bate10: bate4〜bate8 で確実に動いていた **サイズ別 map の
-                // `updateAppWidget`** に戻した。
-                //
-                // bate9 は、背景が一瞬ズレて縮んで見えるのを避けるため
-                // `partiallyUpdateAppWidget`（歌詞の id だけの部分更新）にしたが、
-                // One UI Home の Responsive ウィジェットが単一レイアウトの部分更新を
-                // 弾き、実機で歌詞がまったく動かなくなった。本番と同じ形（サイズ別
-                // map・歌詞用の縮小寸法）で送れば One UI でも確実に届く。
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    try {
-                        attempted++
-                        manager.updateAppWidget(
-                            id,
-                            lyricUpdateViews(context, style, options)
-                        )
-                        succeeded++
-                    } catch (e: Exception) {
-                        // このウィジェットは失敗。ほかのウィジェット / 再試行で追いつく。
-                        Log.i(TAG, "lyric update failed: ${e.javaClass.simpleName}")
-                    }
-                    continue
-                }
+                retryLyricsAfterFade(context)
+                skipped++
+                continue
             }
             // v3.1-beta5: 部分更新でも、本番と同じレイアウトの widget_progress を触る。
             val views = RemoteViews(context.packageName, layoutFor(context, variant, style))
@@ -3815,8 +3800,34 @@ object WidgetUpdater {
         return activityIntent(context, intent, RC_UPDATE)
     }
 
-    private fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent {
-        val intent = Intent(context, MediaActionReceiver::class.java).setAction(action)
+    /**
+     * v3.3.3: 再生/停止・前へ・次へボタンのタップ。
+     *
+     * Android 17（AQUOS R10 の実機）では、ウィジェットからの
+     * `PendingIntent.getBroadcast` がバックグラウンドブロードキャストの制限で
+     * [MediaActionReceiver] に届かず、操作ボタンが無反応になっていた。
+     * 曲名・ジャケットのタップ（`PendingIntent.getActivity`）が動いていたのと
+     * 同じ仕組みを使い、透明で即終了する [MediaActionActivity] を一度だけ開いて
+     * その中で操作を実行する。
+     *
+     * 中継 Activity を用意できない環境のときだけ、従来のブロードキャストへ
+     * 落とす（届きやすいよう `FLAG_RECEIVER_FOREGROUND` を付ける）。
+     */
+    internal fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent {
+        val relay = try {
+            PendingIntent.getActivity(
+                context,
+                requestCode,
+                MediaActionActivity.intent(context, action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } catch (t: Throwable) {
+            null
+        }
+        if (relay != null) return relay
+        val intent = Intent(context, MediaActionReceiver::class.java)
+            .setAction(action)
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         return PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -3885,7 +3896,8 @@ object WidgetUpdater {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
 
-        val scale = size.toFloat() / min(source.width, source.height).toFloat()
+        // v3.3.3: 幅・高さが 0 の Bitmap でも 0 除算で落ちないようにする。
+        val scale = size.toFloat() / min(source.width, source.height).coerceAtLeast(1).toFloat()
         val matrix = Matrix().apply {
             setScale(scale, scale)
             postTranslate(

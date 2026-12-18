@@ -264,7 +264,7 @@ class ComplianceV32B13Test {
         assertFalse(body.contains("NetEase"))
         // 「一切外部送信しない」のような、実装と違う断定はしない。
         assertFalse(body.contains("一切外部"))
-        assertEquals("最終更新日：2026年12月17日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月18日", context.getString(R.string.privacy_updated))
     }
 
     @Test

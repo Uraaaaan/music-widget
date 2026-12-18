@@ -109,6 +109,19 @@
             android:taskAffinity=""
             android:theme="@style/PlayerOpenTheme" />
 
+        <!-- v3.3.3: ウィジェットの再生/停止・前へ・次へボタンの中継役。
+             Android 17 のバックグラウンドブロードキャスト制限を避けるため、
+             PendingIntent.getActivity でこの透明な Activity を一瞬だけ開き、
+             操作を実行して即終了する。画面も「最近使ったアプリ」の履歴も
+             残さない（excludeFromRecents / noHistory / taskAffinity=""）。 -->
+        <activity
+            android:name=".MediaActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/PlayerOpenTheme" />
+
         <receiver
             android:name=".MusicWidgetProvider"
             android:exported="true"
