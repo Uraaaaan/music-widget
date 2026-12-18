@@ -768,15 +768,21 @@ class WidgetV332Test {
     @Test
     fun everyOneUiProgressBarHugsTheBottomEdge() {
         // One UI の全面ジャケ（stock）も、実機で「バーの下に余白」と言われた箇所。
-        for (name in listOf(
-            "widget_1x2.xml", "widget_1x3.xml", "widget_1x4.xml",
+        // v3.3.4（本人決定）: 1行ピルだけはピル背景の内側下端に合わせて marginBottom=5dp。
+        val oneRow = listOf("widget_1x2.xml", "widget_1x3.xml", "widget_1x4.xml")
+        val twoRow = listOf(
             "widget_2x2.xml", "widget_2x2_lyrics.xml", "widget_2x2_stock.xml",
             "widget_2x3.xml", "widget_2x4.xml"
-        )) {
+        )
+        for (name in oneRow + twoRow) {
             val xml = File("src/main/res/layout/$name").readText()
             val block = xml.substringAfter("android:id=\"@+id/widget_progress\"")
                 .substringBefore("/>")
-            assertTrue("$name: 下の余白が残っている: $block", block.contains("android:layout_marginBottom=\"0dp\""))
+            val expected = if (name in oneRow) "5dp" else "0dp"
+            assertTrue(
+                "$name: 下の余白が $expected でない: $block",
+                block.contains("android:layout_marginBottom=\"$expected\"")
+            )
             assertTrue("$name: 位置が下端でない", block.contains("android:layout_gravity=\"bottom\"") ||
                 xml.substringBefore("android:id=\"@+id/widget_progress\"").contains("layout_gravity=\"bottom\""))
         }

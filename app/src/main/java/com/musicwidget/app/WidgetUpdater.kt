@@ -2,9 +2,11 @@ package com.musicwidget.app
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -22,10 +24,13 @@ import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * v3.2-bate12: 曲送り直後に「ジャケ写が届くまで描かない」ための純粋な判断。
@@ -361,6 +366,62 @@ object WidgetUpdater {
     private val updateQueued = AtomicBoolean(false)
 
     /**
+     * v3.3.4 (1-6.6): 全体更新の実行中に来た依頼を「もう1回だけ」に畳むフラグ。
+     *
+     * 以前は実行開始時に [updateQueued] を下ろしていたため、実行中に来た依頼が
+     * そのまま別のタスクとして積み上がっていた。実行が終わってから下ろし、
+     * 実行中に増えた分は完了後の1回にまとめる。
+     */
+    private val updateAgain = AtomicBoolean(false)
+
+    /**
+     * v3.3.4 (監査 P1): 送信世代のキー。プロバイダとウィジェット ID の組ごとに数える。
+     *
+     * 以前はプロバイダごとに1本だったため、同じプロバイダの別ウィジェットを
+     * 更新・リサイズするだけで、待機中の遅延送信まで「古い」と判定されて捨てられていた。
+     */
+    private data class ProviderSendKey(val provider: Class<*>, val appWidgetId: Int)
+
+    /**
+     * v3.2-bate14 / v3.3.4 (監査 P1): (プロバイダ, appWidgetId) ごとの送信世代
+     * （18ms 遅延送信の世代管理）。
+     */
+    private val providerSendGenerations = ConcurrentHashMap<ProviderSendKey, AtomicLong>()
+
+    /**
+     * v3.3.4 (監査 P1): 次の送信世代へ進めて返す。
+     * [updateProvider] の各 id と単発の [update] の両方で、送信の前に呼ぶ。
+     */
+    private fun nextSendGeneration(provider: Class<*>, appWidgetId: Int): Long =
+        providerSendGenerations
+            .getOrPut(ProviderSendKey(provider, appWidgetId)) { AtomicLong(0L) }
+            .incrementAndGet()
+
+    /** Style に対応する本番のプロバイダ。送信世代のキーに使う。 */
+    internal fun providerClassFor(style: Style): Class<*> =
+        if (style == Style.M3) MaterialMusicWidgetProvider::class.java
+        else MusicWidgetProvider::class.java
+
+    /**
+     * v3.3.4 (1-3): 直前のバー・歌詞送信で、どのウィジェットに何を送ったか。
+     *
+     * バーだけの更新で、バーの描画ピクセル位置と歌詞行キーが前回と同じなら送らない。
+     * また、曲長から「1px 動くのにかかる時間」を下限にして送信を間引く。
+     */
+    private class SentProgressState(
+        val stateKey: String,
+        val sentAtMs: Long,
+        val lastBarAtMs: Long
+    )
+    private val progressSentLock = Any()
+    private val progressSentStates = HashMap<Int, SentProgressState>()
+
+    /** テスト用: バー送信の記録を空にする。 */
+    internal fun clearProgressSentStateForTest() {
+        synchronized(progressSentLock) { progressSentStates.clear() }
+    }
+
+    /**
      * v3.2-bate11: ウィジェットへの送信を1本に直列化するロック。
      *
      * 曲送りの全体更新（[updateAll]）、1秒ティッカー（[updateProgressOnly]）、
@@ -459,6 +520,11 @@ object WidgetUpdater {
     internal const val RC_OPEN = 14
     private const val RC_LOCK = 15
     private const val RC_UPDATE = 16
+    /** v3.3.4: [PlayerLaunch.open] の中継用。RC_LOCK(15) と重複しないよう分離。 */
+    internal const val RC_OPEN_RELAY = 17
+
+    /** v3.3.4 (監査 P0): 通知アクセス未許可の案内画面用。他の RC_* と重複しない値。 */
+    internal const val RC_NOTIFICATION_GUIDE = 18
 
     /** The white ink the widget uses on dark surfaces. */
     private const val INK_WHITE = 0xFFFFFFFF.toInt()
@@ -1384,13 +1450,67 @@ object WidgetUpdater {
      */
     fun updateAllAsync(context: Context) {
         val app = context.applicationContext
-        if (!updateQueued.compareAndSet(false, true)) return
-        updateExecutor.execute {
+        if (!updateQueued.compareAndSet(false, true)) {
+            // 実行中: 完了後にもう1回だけ走らせる。
+            updateAgain.set(true)
+            return
+        }
+        try {
+            updateExecutor.execute {
+                try {
+                    do {
+                        updateAgain.set(false)
+                        try {
+                            updateAll(app)
+                        } catch (ignored: Throwable) {
+                            // 次の更新で追いつく（アプリを落とさない）。
+                        }
+                    } while (updateAgain.get())
+                } finally {
+                    updateQueued.set(false)
+                    // 解放した直後に積まれた依頼を取りこぼさない。
+                    if (updateAgain.compareAndSet(true, false)) updateAllAsync(app)
+                }
+            }
+        } catch (t: Throwable) {
             updateQueued.set(false)
+            Log.i(TAG, "updateAllAsync could not be queued: ${t.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * v3.3.4 (1-2): AppWidgetProvider の入口（onUpdate / onEnabled /
+     * onAppWidgetOptionsChanged）を、goAsync の PendingResult を伴って
+     * 単一ワーカーへ逃がす。
+     *
+     * - 描画・IPC・PNG デコードをメインスレッドで行わない（ANR 対策）
+     * - 例外は握りつぶさずクラス名をログに残し、プロセスを落とさない
+     * - [BroadcastReceiver.PendingResult.finish] は finally で必ず呼ぶ
+     */
+    internal fun runProviderAsync(
+        pending: BroadcastReceiver.PendingResult?,
+        work: () -> Unit
+    ) {
+        try {
+            updateExecutor.execute {
+                try {
+                    work()
+                } catch (t: Throwable) {
+                    Log.i(TAG, "provider work failed: ${t.javaClass.simpleName}")
+                } finally {
+                    try {
+                        pending?.finish()
+                    } catch (ignored: Throwable) {
+                        // すでに終わっていても落とさない。
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Log.i(TAG, "provider work could not be queued: ${t.javaClass.simpleName}")
             try {
-                updateAll(app)
+                pending?.finish()
             } catch (ignored: Throwable) {
-                // 次の更新で追いつく（アプリを落とさない）。
+                // すでに終わっていても落とさない。
             }
         }
     }
@@ -1689,9 +1809,9 @@ object WidgetUpdater {
                         id,
                         responsive(
                             context, style, null, false,
-                            cellWidthDp = cellWidthDp(options),
-                            cellHeightDp = cellHeightDp(options),
-                            cellVariant = variantFor(options, variants(style)),
+                            cellWidthDp = cellWidthDp(options, context),
+                            cellHeightDp = cellHeightDp(options, context),
+                            cellVariant = variantFor(options, variants(style), context),
                             // 後始末でキャプチャを増やさない。
                             captureFrames = false
                         )
@@ -1741,6 +1861,11 @@ object WidgetUpdater {
         // フェード枠を作っていたため、別サイズで置いた2つ目以降は、違う寸法で
         // 撮った絵を fitXY で引き伸ばして「背景がズレて縮む」ように見えていた。
         for (id in ids) {
+            // v3.3.4 (監査 P1): この (プロバイダ, appWidgetId) の送信世代。待機中に
+            // 同じウィジェットへ新しい更新が走ったら、古い遅延送信は送らない
+            // （古い絵が後着して新しい表示を上書きしない）。別 ID の更新では
+            // この世代は変わらない。
+            val sendGeneration = nextSendGeneration(provider, id)
             val options: Bundle = try {
                 manager.getAppWidgetOptions(id)
             } catch (e: Exception) {
@@ -1763,10 +1888,10 @@ object WidgetUpdater {
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 responsive(
                     context, style, artOverride, fade,
-                    fadeVariant(style, options, fade),
-                    cellWidthDp = cellWidthDp(options),
-                    cellHeightDp = cellHeightDp(options),
-                    cellVariant = variantFor(options, variants(style)),
+                    fadeVariant(context, style, options, fade),
+                    cellWidthDp = cellWidthDp(options, context),
+                    cellHeightDp = cellHeightDp(options, context),
+                    cellVariant = variantFor(options, variants(style), context),
                     fadeCapture = capture
                 )
             } else {
@@ -1779,7 +1904,13 @@ object WidgetUpdater {
                 sendCrossFade(context, manager, id, style, capture, views, sendOffsetMs)
             } else if (sendOffsetMs > 0L) {
                 // v3.2-bate14: ずらす指定があるときは、少し遅らせて送る。
+                // v3.3.4 (18ms): 待機中に新しい更新が走っていたら、この古い送信は捨てる。
                 frameHandler.postDelayed({
+                    val current = providerSendGenerations[ProviderSendKey(provider, id)]?.get()
+                    if (current != null && current != sendGeneration) {
+                        Log.i(TAG, "stale delayed send skipped: ${provider.simpleName}")
+                        return@postDelayed
+                    }
                     try {
                         manager.updateAppWidget(id, views)
                     } catch (e: Exception) {
@@ -1794,6 +1925,9 @@ object WidgetUpdater {
                 }
             }
         }
+        // v3.3.4 (1-3): 全体を描き直したので、バー送信の記録は一度捨てる
+        // （次のバー更新が最新の状態を確実に1回送る）。
+        synchronized(progressSentLock) { progressSentStates.clear() }
     }
 
     fun update(context: Context, manager: AppWidgetManager, appWidgetId: Int, style: Style) {
@@ -1814,22 +1948,44 @@ object WidgetUpdater {
         options: Bundle,
         style: Style
     ) {
-        // v3.1.4 移植: 強制アップデートの対象なら、通常の絵の代わりに案内カード。
-        val forced = try {
-            UpdateState.forced(context)
-        } catch (t: Throwable) {
-            null
+        // v3.3.4 (1-2): 組み立てと送信を pushLock で直列化し、描画・送信の例外で
+        // プロセスを落とさない（クラス名と経路をログに残し、次の更新で回復する）。
+        synchronized(pushLock) {
+            try {
+                // v3.3.4 (監査 P1): 単発の update() も (プロバイダ, appWidgetId) の
+                // 送信世代を進める。直前の updateProvider が 18ms 後に送ろうと
+                // 待機している古い views は、ここで世代が変わるので破棄される
+                // （別 ID の遅延送信は巻き込まない）。
+                nextSendGeneration(providerClassFor(style), appWidgetId)
+                // v3.1.4 移植: 強制アップデートの対象なら、通常の絵の代わりに案内カード。
+                val forced = try {
+                    UpdateState.forced(context)
+                } catch (t: Throwable) {
+                    null
+                }
+                if (forced != null) {
+                    manager.updateAppWidget(
+                        appWidgetId, lockedRemoteViews(context, options, forced, style)
+                    )
+                    return
+                }
+                val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // v3.3.4: 配置されたウィジェットの実寸とサイズ種別を渡す（以前は
+                    // 設計値のまま組み立てていて、リサイズ直後の寸法補正が効かなかった）。
+                    responsive(
+                        context, style, null, false,
+                        cellWidthDp = cellWidthDp(options, context),
+                        cellHeightDp = cellHeightDp(options, context),
+                        cellVariant = variantFor(options, variants(style), context)
+                    )
+                } else {
+                    legacy(context, options, style, null, false)
+                }
+                manager.updateAppWidget(appWidgetId, views)
+            } catch (t: Throwable) {
+                Log.i(TAG, "update failed (options): ${t.javaClass.simpleName}")
+            }
         }
-        if (forced != null) {
-            manager.updateAppWidget(appWidgetId, lockedRemoteViews(context, options, forced, style))
-            return
-        }
-        val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            responsive(context, style, null, false)
-        } else {
-            legacy(context, options, style, null, false)
-        }
-        manager.updateAppWidget(appWidgetId, views)
     }
 
     /**
@@ -1878,12 +2034,11 @@ object WidgetUpdater {
      * 置かれているサイズ1つだけ（6サイズ×2枚を作ると重いため）。
      * サイズが分からないランチャーでは null（フェードせず普通に切り替える）。
      */
-    private fun fadeVariant(style: Style, options: Bundle, fade: Boolean): Variant? {
+    private fun fadeVariant(context: Context, style: Style, options: Bundle, fade: Boolean): Variant? {
         if (!fade) return null
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        if (width <= 0 || height <= 0) return null
-        return variantFor(options, variants(style))
+        val (width, height) = cellSizeDp(options, orientationOf(context))
+        if (width <= 0f || height <= 0f) return null
+        return variantFor(options, variants(style), context)
     }
 
     /** Every size pre-built, so One UI can reflow while the user drags the handle. */
@@ -1962,6 +2117,17 @@ object WidgetUpdater {
             }
             map[SizeF(variant.widthDp, variant.heightDp)] = views
         }
+        // v3.3.4 (1-5): 1回の responsive() で同梱する Bitmap の概算量をデバッグログに出す
+        // （削減前後の比較用。リリースビルドでは出力しない）。
+        if (BuildConfig.DEBUG) {
+            try {
+                var total = 0L
+                for (entry in map.values) total += estimateRemoteViewsBytes(entry)
+                Log.d(TAG, "responsive bitmaps ($style): ${total / 1024L} KB")
+            } catch (t: Throwable) {
+                // 概算が出せなくても描画には影響しない。
+            }
+        }
         // The map must not be touched after the RemoteViews is created.
         return RemoteViews(map)
     }
@@ -1989,8 +2155,8 @@ object WidgetUpdater {
         options: Bundle
     ): RemoteViews = responsive(
         context, style, null, false, null,
-        cellWidthDp = cellWidthDp(options), cellHeightDp = cellHeightDp(options),
-        cellVariant = variantFor(options, variants(style)), captureFrames = false
+        cellWidthDp = cellWidthDp(options, context), cellHeightDp = cellHeightDp(options, context),
+        cellVariant = variantFor(options, variants(style), context), captureFrames = false
     )
 
     /** v3.2-bate2: 寸法だけで「同じサイズの設計」かを比べる（Variant は identity）。 */
@@ -2006,9 +2172,9 @@ object WidgetUpdater {
         fade: Boolean,
         fadeCapture: FadeCapture? = null
     ): RemoteViews {
-        val variant = variantFor(options, variants(style))
-        val cw = cellWidthDp(options)
-        val ch = cellHeightDp(options)
+        val variant = variantFor(options, variants(style), context)
+        val cw = cellWidthDp(options, context)
+        val ch = cellHeightDp(options, context)
         val views = boundViews(
             context, style, variant, artOverride,
             if (cw > 0f && ch > 0f) cw to ch else null
@@ -2040,28 +2206,72 @@ object WidgetUpdater {
     }
 
     /** ランチャーが報告した実際のセル幅（dp）。分からなければ 0。 */
-    private fun cellWidthDp(options: Bundle): Float =
-        maxOf(
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-        ).toFloat()
+    private fun orientationOf(context: Context?): Int =
+        context?.resources?.configuration?.orientation ?: Configuration.ORIENTATION_UNDEFINED
+
+    /** ランチャーが報告した実際のセル幅（dp）。分からなければ 0。 */
+    private fun cellWidthDp(options: Bundle, context: Context? = null): Float =
+        cellSizeDp(options, orientationOf(context)).first
 
     /** ランチャーが報告した実際のセル高さ（dp）。分からなければ 0。 */
-    private fun cellHeightDp(options: Bundle): Float =
-        maxOf(
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        ).toFloat()
+    private fun cellHeightDp(options: Bundle, context: Context? = null): Float =
+        cellSizeDp(options, orientationOf(context)).second
 
-    internal fun variantFor(options: Bundle, list: List<Variant>): Variant {
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        if (width <= 0 || height <= 0) return list[2]
+    /**
+     * v3.3.4 (1-4): `getAppWidgetOptions` の4値（MIN/MAX × 幅/高さ）から、
+     * **同じ向きの組** で実寸（dp）を選ぶ。
+     *
+     * MIN/MAX は縦向き・横向きの両方での寸法なので、幅も高さも max を採ると
+     * 「横向きの幅＋縦向きの高さ」という実在しないセルになりうる（フェードの絵の
+     * 歪み・全面ジャケットの縦横比崩れ・キャンバスのタップ位置ズレの原因）。
+     *
+     *  - 縦向き: 幅 = MIN_WIDTH、高さ = MAX_HEIGHT
+     *  - 横向き: 幅 = MAX_WIDTH、高さ = MIN_HEIGHT
+     *  - MIN=MAX（多くのランチャー）・向き不明・片方の値が 0 のとき: 従来値へ戻す
+     *
+     * 向きは `context` ではなく引数 [orientation] で受け取る（表駆動テスト用）。
+     */
+    internal fun cellSizeDp(options: Bundle, orientation: Int): Pair<Float, Float> {
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        // 従来値（幅・高さとも MIN/MAX の大きいほう）。MIN=MAX のときはこれと一致する。
+        val legacyW = maxOf(minW, maxW).toFloat()
+        val legacyH = maxOf(minH, maxH).toFloat()
+        if (minW == maxW && minH == maxH) return legacyW to legacyH
+        val w: Int
+        val h: Int
+        when (orientation) {
+            Configuration.ORIENTATION_PORTRAIT -> {
+                w = if (minW > 0) minW else maxW
+                h = if (maxH > 0) maxH else minH
+            }
+            Configuration.ORIENTATION_LANDSCAPE -> {
+                w = if (maxW > 0) maxW else minW
+                h = if (minH > 0) minH else maxH
+            }
+            else -> return legacyW to legacyH
+        }
+        return w.toFloat() to h.toFloat()
+    }
 
-        val tall = height >= 120
+    /**
+     * v3.3.4 (1-4): セル実寸から表示するサイズを選ぶ。判定入力も [cellSizeDp] と
+     * 同じ組に揃えた（以前は MIN_WIDTH / MIN_HEIGHT だけを見ていて、寸法の組と
+     * 食い違っていた）。閾値（幅 215/300、高さ 120）は現行の実機調整値のまま。
+     */
+    internal fun variantFor(options: Bundle, list: List<Variant>, context: Context? = null): Variant =
+        variantFor(options, list, orientationOf(context))
+
+    internal fun variantFor(options: Bundle, list: List<Variant>, orientation: Int): Variant {
+        val (width, height) = cellSizeDp(options, orientation)
+        if (width <= 0f || height <= 0f) return list[2]
+
+        val tall = height >= 120f
         val column = when {
-            width < 215 -> 0
-            width < 300 -> 1
+            width < 215f -> 0
+            width < 300f -> 1
             else -> 2
         }
         return list[if (tall) 3 + column else column]
@@ -2078,7 +2288,10 @@ object WidgetUpdater {
         cell: Pair<Float, Float>? = null
     ) {
         val m3 = style == Style.M3
-        val art = artOverride ?: NowPlaying.albumArt
+        // v3.3.4 (Grok 指摘): グレース期間切れや新しい曲名の上に前の曲のジャケ写が
+        // 残らないよう、その曲の絵だけを返す [NowPlaying.albumArtFor] を使う。
+        // プレビュー・テストの差し替え（artOverride）はそのまま優先する。
+        val art = artOverride ?: NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist)
         // v3.2: 文字色（自動 / 白 / 黒）と歌詞。
         val forcedInk = WidgetPrefs.forcedInk(context)
         val twoRowsForLyrics = variant.heightDp >= 120f
@@ -2505,7 +2718,16 @@ object WidgetUpdater {
             )
         }
 
-        if (art != null) {
+        // v3.3-beta4: 外部デザインの背景（[RemoteWidgetEngine]）は、ジャケ写も
+        // 同じ1枚に描く（`components.albumArt` が true のとき）。ここで
+        // widget_art にも同じ絵を入れると、同じジャケ写が二重に・ズレて見えていた。
+        // 選んでいる間は背景側に任せて widget_art を隠す（描画担当を1つに固定）。
+        // v3.3.4 (1-5): GONE にする View には Bitmap を入れない（受け渡しの無駄）。
+        // そのため、外部プリセットの判定を先に行う。
+        val externalPreset = m3 && remotePreset != null
+        if (externalPreset) {
+            views.setViewVisibility(R.id.widget_art, View.GONE)
+        } else if (art != null) {
             if (stock) {
                 // v3.2-bate11: 全面ジャケ写＋下グラデーションを1枚のビットマップに。
                 // 実際のセル寸法で描く（角丸は選んだシェイプ）。
@@ -2545,18 +2767,9 @@ object WidgetUpdater {
                 // ジャケ写が無いときは全面の絵を隠し、下地の面をそのまま見せる。
                 views.setViewVisibility(R.id.widget_art, View.GONE)
             } else {
+                views.setViewVisibility(R.id.widget_art, View.VISIBLE)
                 views.setImageViewResource(R.id.widget_art, M3Style.placeholder(artShape))
             }
-        }
-
-        // v3.3-beta4: 外部デザインの背景（[RemoteWidgetEngine]）は、ジャケ写も
-        // 同じ1枚に描く（`components.albumArt` が true のとき）。ここで
-        // widget_art にも同じ絵を入れると、同じジャケ写が二重に・ズレて見えていた。
-        // 選んでいる間は背景側に任せて widget_art を隠す（描画担当を1つに固定）。
-        // ジャケ写あり/なし・取得中・曲変更・サイズ変更のどれでも、この判定を
-        // 通るので、状態によって二重になったり消えたりしない。
-        if (m3 && remotePreset != null) {
-            views.setViewVisibility(R.id.widget_art, View.GONE)
         }
 
         val playing = NowPlaying.isPlaying
@@ -2620,8 +2833,10 @@ object WidgetUpdater {
         bindProgress(
             context, views, m3, variant,
             palette = if (m3) palette else null,
+            // v3.3.4 (Grok 指摘): ジャケ写ぼかしが明るいときは [albumInk] が濃い文字色に
+            // なる。バーだけ白固定にすると明るいぼかしの上で見えなくなる。
             ink = if (m3) m3Ink else if (stock) stockInk
-            else (if (albumMode) INK_WHITE else oneUiInk)
+            else (if (albumMode) albumInk else oneUiInk)
         )
 
         if (m3 && remotePreset != null) {
@@ -2964,7 +3179,7 @@ object WidgetUpdater {
          * v3.2-bate4: ジャケ写の差し替え用。ジャケ写と背景を
          * 混ぜた1枚に差し替える（null なら今のジャケ写）。
          */
-        art: Bitmap? = NowPlaying.albumArt
+        art: Bitmap? = NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist)
     ): M3Canvas.Inputs {
         val twoRows = variant.heightDp >= 120f
         val resolved = M3Design.resolve(design, variant.widthDp, twoRows)
@@ -3041,7 +3256,7 @@ object WidgetUpdater {
         /** v3.2-bate3: 実際のセル寸法（dp）。fitCenter のレターボックスを補正する。 */
         cell: Pair<Float, Float>? = null,
         /** v3.2-bate4: 差し替えるジャケ写（null = 今の絵。プレビュー・テスト用）。 */
-        art: Bitmap? = NowPlaying.albumArt
+        art: Bitmap? = NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist)
     ) {
         val inputs = canvasInputs(
             context, variant, design, palette, title, artist, showArtist, lines,
@@ -3562,7 +3777,7 @@ object WidgetUpdater {
             if (widthDp <= 0f) widthDp = 255f
             widthDp = widthDp.coerceIn(120f, 480f)
             // 実際に置かれているサイズの寸法で文字色を出す（スタイルによって面の色が違う）。
-            val variant = variantFor(options, variants(style))
+            val variant = variantFor(options, variants(style), context)
 
             // v3.3.1: レスポンシブウィジェット（API 31+）は、歌詞も
             // バーも **同じ形式（サイズ別 map の updateAppWidget）だけ** で送る。
@@ -3575,10 +3790,21 @@ object WidgetUpdater {
             // 送るとランチャー側（AQUOS R10 / Android 17 で実機再現）で片方が
             // 弾かれ、歌詞が更新されず止まる。形式を1つに揃え、送った・
             // 送れなかったを正しく数える。
+            //
+            // v3.3.4 (1-3 / plan 3 + 監査 P0): 形式（サイズ別 map の updateAppWidget）は保ったまま、
+            //  - バーを出さないデザイン（円形・レコード・全面・外部プリセットの progress=false）は
+            //    バー更新の対象から外す
+            //  - バーの描画ピクセルと歌詞行が前回と同じなら送らない
+            //  - 曲長から「1px 動くのにかかる時間」を出し、1〜5秒でバー送信を間引く
+            //  - バーだけの更新も、歌詞と同じ **フルの responsive() サイズ別 map** を送る
+            //    （監査 P0: widget_progress だけの RemoteViews を updateAppWidget で
+            //     送ると、ランチャー再起動・画面回転・リサイズ・ダークモード切替で
+            //     曲名・ジャケ写・操作ボタンの PendingIntent が失われるため）
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val needsLyrics = lyricChanged && lyricsOn && lyricAllowed &&
                     variant.heightDp >= 120f
-                val needsBar = barOn && fraction >= 0f
+                val needsBar = barOn && fraction >= 0f &&
+                    showsProgressBar(context, style, variant)
                 if (!needsLyrics && !needsBar) {
                     // 1行サイズでバー OFF・歌詞の変化なし等、このウィジェットに
                     // 描き直すものは無い。
@@ -3593,10 +3819,50 @@ object WidgetUpdater {
                     skipped++
                     continue
                 }
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                val lineKey = if (lyricsOn && lyricAllowed && variant.heightDp >= 120f) {
+                    LyricsRepository.lineKey(context)
+                } else null
+                val barKey = if (needsBar) barStateKey(context, style, variant, fraction) else null
+                val stateKey = "${barKey ?: "-"}|${lineKey ?: "-"}"
+                val previous = synchronized(progressSentLock) { progressSentStates[id] }
+                if (!needsLyrics) {
+                    // バーだけの更新。同じ絵（同じピクセル位置・同じ歌詞行）なら送らない。
+                    if (previous != null && previous.stateKey == stateKey) {
+                        nothingToDo++
+                        continue
+                    }
+                    // 曲長に応じた間引き（1px 動くのに必要な時間。1〜5秒）。
+                    if (previous != null && previous.lastBarAtMs > 0L) {
+                        val minInterval = barSendIntervalMs(
+                            NowPlaying.durationMs, variant.widthDp, progressScale(context),
+                            progressInsetDp(containerRadiusDp(context, variant, m3))
+                        )
+                        if (nowMs - previous.lastBarAtMs < minInterval) {
+                            nothingToDo++
+                            continue
+                        }
+                    }
+                }
                 try {
                     attempted++
+                    // v3.3.4 監査 (P0): バーだけの更新でも、歌詞の更新と同じ
+                    // フルのサイズ別 map（responsive()）を送る。widget_progress だけを
+                    // 差し替える RemoteViews を updateAppWidget で送ると、ランチャーが
+                    // レイアウトを作り直したとき（再起動・画面回転・リサイズ・
+                    // ダークモード切替）に曲名・ジャケ写・ボタンの PendingIntent が
+                    // 失われる。軽さは stateKey スキップ・barSendIntervalMs の間引き・
+                    // Bitmap 上限で保つ。
                     manager.updateAppWidget(id, lyricUpdateViews(context, style, options))
                     succeeded++
+                    synchronized(progressSentLock) {
+                        if (progressSentStates.size > 64) progressSentStates.clear()
+                        progressSentStates[id] = SentProgressState(
+                            stateKey = stateKey,
+                            sentAtMs = nowMs,
+                            lastBarAtMs = if (needsBar) nowMs else 0L
+                        )
+                    }
                 } catch (e: Exception) {
                     // このウィジェットは失敗。ほかのウィジェット / 再試行で追いつく。
                     Log.i(TAG, "lyric update failed: ${e.javaClass.simpleName}")
@@ -3616,7 +3882,12 @@ object WidgetUpdater {
             }
             // v3.1-beta5: 部分更新でも、本番と同じレイアウトの widget_progress を触る。
             val views = RemoteViews(context.packageName, layoutFor(context, variant, style))
-            val palette = if (m3) M3Style.palette(context, WidgetPrefs.m3Color(context), NowPlaying.albumArt) else null
+            val palette = if (m3) {
+                M3Style.palette(
+                    context, WidgetPrefs.m3Color(context),
+                    NowPlaying.albumArtFor(NowPlaying.title, NowPlaying.artist)
+                )
+            } else null
             // 外側が透明な2×2スタイルは、バーを出さない（全体の更新と同じ判断）。
             var design = M3Design.CLASSIC
             if (m3) {
@@ -3635,7 +3906,7 @@ object WidgetUpdater {
                     val artist = NowPlaying.artist
                     val lines = WidgetPrefs.titleLines(context)
                     val showArtist = WidgetPrefs.showArtist(context) && artist.isNotBlank()
-                    val cell = canvasCell(options)
+                    val cell = canvasCell(options, context)
                     if (lyricChanged && lyricsOn) {
                         bindCanvas(
                             context, views, variant, design, palette!!,
@@ -3739,10 +4010,110 @@ object WidgetUpdater {
     }
 
     /** v3.2-bate3: 実際のセル寸法（分かるときだけ）。キャンバスの当たり判定補正用。 */
-    private fun canvasCell(options: Bundle): Pair<Float, Float>? {
-        val w = cellWidthDp(options)
-        val h = cellHeightDp(options)
+    private fun canvasCell(options: Bundle, context: Context? = null): Pair<Float, Float>? {
+        val w = cellWidthDp(options, context)
+        val h = cellHeightDp(options, context)
         return if (w > 0f && h > 0f) w to h else null
+    }
+
+    // ------------------------------------------- v3.3.4: バーだけ更新の軽量化 --//
+
+    /** v3.3.4 (1-3): 曲長に応じたバー送信の最大間隔（曲が長いときの上限）。 */
+    internal const val MAX_BAR_SEND_INTERVAL_MS = 5_000L
+
+    /**
+     * v3.3.4 (1-3 / plan 3): そのサイズでバー（widget_progress）を出すか。
+     *
+     * [bindProgress] と同じ判定をここ一か所にまとめる。バーを出さないデザインを
+     * 毎秒の更新対象から外す。
+     *
+     *  - M3 の円形・レコード（2行のキャンバス描画）はバーを出さない
+     *  - 全面ジャケットは専用レイアウトで widget_progress 自体が無い
+     *  - 外部デザインのプリセットが `components.progress = false` なら出さない
+     */
+    internal fun showsProgressBar(context: Context, style: Style, variant: Variant): Boolean {
+        if (!WidgetPrefs.showProgress(context)) return false
+        if (style != Style.M3) return true
+        val twoRows = variant.heightDp >= 120f
+        val design = M3Design.resolve(WidgetPrefs.m3Design(context), variant.widthDp, twoRows)
+        if (M3Design.isFullCover(design)) return false
+        if (twoRows && (design == M3Design.CIRCLE || design == M3Design.VINYL)) return false
+        if (RemoteConfigApplier.widgetPresetSupported(design)) {
+            val preset = RemoteConfigApplier.widgetPreset(
+                context, WidgetPrefs.remoteWidgetPreset(context)
+            )
+            if (preset != null && !preset.components.progress) return false
+        }
+        return true
+    }
+
+    /**
+     * v3.3.4 (1-3): バーの「塗られている幅（px）」。[progressStrip] と同じ寸法で計算する。
+     * この値が前回送信時と変わらないなら、見た目も変わらないので送信を省く。
+     */
+    internal fun barFillPx(widthDp: Float, fraction: Float, scale: Float, insetDp: Float): Int {
+        val w = (widthDp * scale).toInt().coerceAtLeast(8)
+        val inset = insetDp * scale
+        val barWidth = (w - inset * 2f).coerceAtLeast(0f)
+        return (barWidth * fraction.coerceIn(0f, 1f)).roundToInt()
+    }
+
+    /**
+     * v3.3.4 (1-3): バーだけの更新を送る最小間隔（ms）。
+     *
+     * 曲長（ms）÷ バーの幅（px）で「1px 動くのにかかる時間」を求め、1秒〜5秒に丸める。
+     * 長い曲でも 1 秒ごとに同じ絵を送り続けない。
+     */
+    internal fun barSendIntervalMs(
+        durationMs: Long,
+        widthDp: Float,
+        scale: Float,
+        insetDp: Float
+    ): Long {
+        if (durationMs <= 0L) return ProgressSync.TICK_MS
+        val w = (widthDp * scale).toInt().coerceAtLeast(8)
+        val barPx = (w - insetDp * scale * 2f).coerceAtLeast(1f)
+        val msPerPixel = durationMs.toDouble() / barPx.toDouble()
+        return msPerPixel.roundToLong().coerceIn(ProgressSync.TICK_MS, MAX_BAR_SEND_INTERVAL_MS)
+    }
+
+    /** バーの状態キー（送信済みの見た目と比べるための文字列）。 */
+    private fun barStateKey(
+        context: Context,
+        style: Style,
+        variant: Variant,
+        fraction: Float
+    ): String {
+        val m3 = style == Style.M3
+        val scale = progressScale(context)
+        val inset = progressInsetDp(containerRadiusDp(context, variant, m3))
+        val px = barFillPx(variant.widthDp, fraction, scale, inset)
+        return "${style.name}:${variant.widthDp.toInt()}:$px"
+    }
+
+    /** v3.3.4 (1-5): 1つの RemoteViews に同梱された Bitmap の概算バイト数（デバッグ用）。 */
+    private fun estimateRemoteViewsBytes(views: RemoteViews): Long {
+        var total = 0L
+        try {
+            val actionsField = RemoteViews::class.java.getDeclaredField("mActions")
+            actionsField.isAccessible = true
+            val actions = actionsField.get(views) as? List<*> ?: return 0L
+            for (action in actions) {
+                if (action == null) continue
+                val bitmapField = try {
+                    action.javaClass.getDeclaredField("mBitmap")
+                } catch (e: NoSuchFieldException) {
+                    continue
+                }
+                bitmapField.isAccessible = true
+                val bmp = bitmapField.get(action) as? Bitmap ?: continue
+                total += bmp.rowBytes.toLong() * bmp.height
+            }
+        } catch (t: Throwable) {
+            // リフレクションの形が違う OS でも落とさない。
+            return total
+        }
+        return total
     }
 
     /** そのウィジェットの枠の角丸（dp）。M3 は設定の枠、One UI はカプセル/カード。 */
@@ -3801,30 +4172,43 @@ object WidgetUpdater {
     }
 
     /**
-     * v3.3.3: 再生/停止・前へ・次へボタンのタップ。
+     * 再生/停止・前へ・次へボタンのタップ。
      *
-     * Android 17（AQUOS R10 の実機）では、ウィジェットからの
-     * `PendingIntent.getBroadcast` がバックグラウンドブロードキャストの制限で
-     * [MediaActionReceiver] に届かず、操作ボタンが無反応になっていた。
-     * 曲名・ジャケットのタップ（`PendingIntent.getActivity`）が動いていたのと
-     * 同じ仕組みを使い、透明で即終了する [MediaActionActivity] を一度だけ開いて
-     * その中で操作を実行する。
-     *
-     * 中継 Activity を用意できない環境のときだけ、従来のブロードキャストへ
-     * 落とす（届きやすいよう `FLAG_RECEIVER_FOREGROUND` を付ける）。
+     * v3.3.4（ユーザー決定）: Galaxy Android 16 の実機で、中継 Activity 方式
+     * （v3.3.3）だと操作ボタンが全て無反応になった。そのため通常は
+     * `PendingIntent.getBroadcast([MediaActionReceiver])` ＋
+     * `Intent.FLAG_RECEIVER_FOREGROUND` に戻す。
+     * 中継 Activity（[MediaActionActivity]）は `useRelay = true` のときだけ使う
+     * 保険・検証用として残す。
      */
-    internal fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent {
-        val relay = try {
-            PendingIntent.getActivity(
-                context,
-                requestCode,
-                MediaActionActivity.intent(context, action),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        } catch (t: Throwable) {
-            null
+    internal fun actionIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+        /**
+         * v3.3.4: 中継 Activity（[MediaActionActivity]）経由にするか。
+         *
+         * Galaxy Android 16 の実機で中継 Activity 方式だとボタンが全て無反応に
+         * なったため、**通常は false**（ブロードキャスト＋FLAG_RECEIVER_FOREGROUND）。
+         * 中継 Activity は保険・検証用として残し、ここを true にしたときだけ使う。
+         */
+        useRelay: Boolean = false
+    ): PendingIntent {
+        if (useRelay) {
+            val relay = try {
+                PendingIntent.getActivity(
+                    context,
+                    requestCode,
+                    MediaActionActivity.intent(context, action),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } catch (t: Throwable) {
+                null
+            }
+            if (relay != null) return relay
         }
-        if (relay != null) return relay
+        // v3.3.4: 全機種標準。Android 17 以降の制限を受けにくいよう
+        // FLAG_RECEIVER_FOREGROUND を付け、MediaActionReceiver で直接実行する。
         val intent = Intent(context, MediaActionReceiver::class.java)
             .setAction(action)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
@@ -3914,5 +4298,28 @@ object WidgetUpdater {
         cachedPx = size
         cachedArt = output
         return output
+    }
+}
+
+/**
+ * v3.3.4 (監査 P1): appWidgetId ごとに世代を数える。
+ *
+ * 連続リサイズで「同じウィジェットの最新の options だけ」を処理し、
+ * 別 ID のウィジェットの更新を巻き込まない（以前はプロバイダ全体で1本だった）。
+ */
+internal class PerWidgetGeneration {
+    private val generations = ConcurrentHashMap<Int, AtomicLong>()
+
+    /** この appWidgetId の世代を1つ進めて返す。 */
+    fun next(appWidgetId: Int): Long =
+        generations.getOrPut(appWidgetId) { AtomicLong(0L) }.incrementAndGet()
+
+    /** [generation] がこの appWidgetId の最新の世代か。 */
+    fun isCurrent(appWidgetId: Int, generation: Long): Boolean =
+        generations[appWidgetId]?.get() == generation
+
+    /** テスト用: 記録を空にする。 */
+    fun clearForTest() {
+        generations.clear()
     }
 }

@@ -390,7 +390,7 @@ class WidgetV32B9Test {
         val src = File("src/main/java/com/musicwidget/app/WidgetUpdater.kt").readText()
         val provider = src.substringAfter("private fun updateProvider(")
             .substringBefore("fun update(context: Context, manager: AppWidgetManager, appWidgetId")
-        assertTrue("ウィジェットごとの寸法を使っていない", provider.contains("cellWidthDp(options)"))
+        assertTrue("ウィジェットごとの寸法を使っていない", provider.contains("cellWidthDp(options"))
         assertTrue("ウィジェットごとの options を読んでいない", provider.contains("getAppWidgetOptions(id)"))
         // 後始末も実寸で組み直す。
         val settle = src.substringAfter("private fun hideFadeOverlayProvider(")

@@ -268,8 +268,8 @@ android {
         //    バックグラウンドブロードキャスト制限を避け、PendingIntent.getActivity で
         //    透明・即終了の中継 Activity「MediaActionActivity」から操作を実行する。
         //    履歴に残らないよう excludeFromRecents / noHistory / taskAffinity=""）。
-        versionCode = 65
-        versionName = "3.3.3"
+        versionCode = 66
+        versionName = "3.3.4"
     }
 
     signingConfigs {

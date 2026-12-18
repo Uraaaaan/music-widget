@@ -29,6 +29,15 @@ object RemoteWidgetEngine {
     /** 生成するビットマップの長辺の上限（メモリ保護）。 */
     const val MAX_PX = 1080
 
+    /**
+     * v3.3.4 (1-5): ウィジェット背景として1枚に描くときの長辺の上限（px）。
+     *
+     * 全面ジャケット・外部プリセットは6サイズ分（最大 2×4 で約2MB/枚）を
+     * 同時に RemoteViews へ同梱していた。M3 キャンバス（長辺 520px）と同方針で
+     * 640px に抑え、6枚でも受け渡しが重すぎないようにする。
+     */
+    const val BACKGROUND_MAX_PX = 640
+
     private const val CACHE_BYTES_LIMIT = 12 * 1024 * 1024
 
     private val cache = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
@@ -76,9 +85,14 @@ object RemoteWidgetEngine {
          */
         configVersion: Int = 0
     ): Bitmap {
-        val width = (widthDp * scale).toInt().coerceIn(120, MAX_PX)
+        val rawWidth = (widthDp * scale).toInt().coerceIn(120, MAX_PX)
+        val rawPerDp = rawWidth / widthDp.coerceAtLeast(1f)
+        val rawHeight = (heightDp * rawPerDp).toInt().coerceIn(60, MAX_PX)
+        // v3.3.4 (1-5): 長辺を BACKGROUND_MAX_PX 以内に収める（縦横の比率は保つ）。
+        val shrink = minOf(1f, BACKGROUND_MAX_PX.toFloat() / maxOf(rawWidth, rawHeight))
+        val width = (rawWidth * shrink).toInt().coerceAtLeast(120)
         val perDp = width / widthDp.coerceAtLeast(1f)
-        val height = (heightDp * perDp).toInt().coerceIn(60, MAX_PX)
+        val height = (heightDp * perDp).toInt().coerceAtLeast(60)
         val key = "${preset.id}|${presetSignature(preset)}|v$configVersion|$width|$height|" +
             "${art?.let { System.identityHashCode(it) } ?: 0}|" +
             "${WidgetShapes.normalize(artShape)}|${WidgetShapes.normalize(containerShape)}"
@@ -242,8 +256,22 @@ object RemoteWidgetEngine {
         val halfH = (bottom - top) / 2f
         val dx = (cos(angle) * halfW).toFloat()
         val dy = (sin(angle) * halfH).toFloat()
+        val x0 = cx - dx
+        val y0 = cy - dy
+        val x1 = cx + dx
+        val y1 = cy + dy
+        // v3.3.4 (Grok 指摘): 幅・高さ 0 の要素や角度の組み合わせで始点と終点が
+        // 同じ（ゼロ長線分）になると LinearGradient が例外を投げる。
+        // そのときは最初の色の単色として描く（1px ぶんの長さで同じ色を2つ並べる）。
+        if (x0 == x1 && y0 == y1) {
+            val solid = colors[0]
+            return LinearGradient(
+                x0, y0, x0 + 1f, y0,
+                intArrayOf(solid, solid), null, Shader.TileMode.CLAMP
+            )
+        }
         return LinearGradient(
-            cx - dx, cy - dy, cx + dx, cy + dy,
+            x0, y0, x1, y1,
             colors, null, Shader.TileMode.CLAMP
         )
     }

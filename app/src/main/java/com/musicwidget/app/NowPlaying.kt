@@ -441,6 +441,13 @@ object NowPlaying {
         isPlaying = playing
     }
 
+    /**
+     * v3.3.4 (1-6.3): タップ直後の楽観表示（[markToggled]）が有効な間か。
+     * 連打時は controller の古い状態ではなく [isPlaying] を基準に反転するために使う。
+     */
+    fun isOptimisticHold(): Boolean =
+        SystemClock.elapsedRealtime() < optimisticUntilMs
+
     @Suppress("DEPRECATION")
     fun applyMetadata(metadata: MediaMetadata?, expectedEpoch: Long? = null): Boolean =
         synchronized(sessionStateLock) {
@@ -479,12 +486,20 @@ object NowPlaying {
             // v2.1-beta5: 曲送り直後の「ジャケ写なし」は 1.5 秒だけ前の絵を保つ。
             // v3.2-bate8: 保つのは表示だけで、[artTrackKey] は前の曲のまま
             // （新しい曲の絵として保存しない）。
+            // v3.3.4 監査 (P2): グレースタイマーも [sessionStateLock] の中で判定し、
+            // 絵とキーの両方を同じロック内でクリアする（曲送りと同時に走ったときの
+            // 読み書きの競合と、キーだけ残る食い違いを防ぐ）。
             val token = ++artToken
             artHandler.postDelayed({
-                if (token == artToken && albumArt != null) {
-                    albumArt = null
-                    onArtExpired?.invoke()
+                var expired = false
+                synchronized(sessionStateLock) {
+                    if (token == artToken && albumArt != null) {
+                        albumArt = null
+                        artTrackKey = null
+                        expired = true
+                    }
                 }
+                if (expired) onArtExpired?.invoke()
             }, ART_GRACE_MS)
         }
         // v2.1-beta3.0.4: プロセスが終わってもウィジェットに曲名・ジャケ写が
@@ -563,7 +578,14 @@ object NowPlaying {
         attach(context)
         // セッション取得中に fullReset が走った場合、取得前の世代の結果を保存しない。
         val expectedEpoch = sessionEpoch()
-        val controller = SessionAccess.activeController(context) ?: return false
+        val controller = SessionAccess.activeController(context)
+        if (controller == null) {
+            // v3.3.4 (1-1): セッションが無い（タスクキル・対応アプリOFF・通知アクセス
+            // 未許可）ときは、再生中表示・速度を残さない。曲名・ジャケ写は残る。
+            // 未許可でも表示は止める方針で統一する（[clear] は世代も確かめる）。
+            clear(expectedEpoch)
+            return false
+        }
         val accepted = runIfSessionEpochCurrent(expectedEpoch) {
             hasSession = true
             packageName = controller.packageName
@@ -581,11 +603,10 @@ object NowPlaying {
      */
     fun refreshOrRebind(context: Context): Boolean {
         if (refresh(context)) return true
+        // v3.3.4 (1-6.4): startService ではなく requestRebind（NotificationListenerService）
+        // でシステムに再接続を頼む（バックグラウンド起動制限を受けない）。
         try {
-            context.startService(
-                android.content.Intent(context, MusicNotificationListener::class.java)
-                    .setAction(MusicNotificationListener.ACTION_REBIND)
-            )
+            MusicNotificationListener.requestRebind(context)
         } catch (e: Exception) {
             // 起こせない端末では、次の通知で自然に追いつく。
         }

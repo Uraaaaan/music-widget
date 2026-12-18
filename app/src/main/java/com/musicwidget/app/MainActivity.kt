@@ -147,5 +147,8 @@ class MainActivity : ComponentActivity() {
          * ウィジェットの更新ドットの PendingIntent がこれを付けて起動する。
          */
         const val EXTRA_OPEN_UPDATE = "com.musicwidget.app.extra.OPEN_UPDATE"
+
+        /** v3.3.4: 通知アクセス未許可の案内（準備画面）を開く。 */
+        const val EXTRA_OPEN_PREPARE = "com.musicwidget.app.extra.OPEN_PREPARE"
     }
 }

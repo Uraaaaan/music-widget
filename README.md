@@ -2,7 +2,7 @@
 
 Android のホーム画面から音楽アプリを操作するウィジェットアプリです。Samsung One UI をイメージした **One UI** と、Material Design 3 をベースにした **Material 3** の2種類のデザインを用意しています。
 
-本READMEは、`v3.3.3`（`versionCode = 65` / `versionName = "3.3.3"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
+本READMEは、`v3.3.4`（`versionCode = 66` / `versionName = "3.3.4"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
 ## 配布先とアプリ識別子
 
 | 項目 | 内容 |
@@ -12,12 +12,12 @@ Android のホーム画面から音楽アプリを操作するウィジェット
 
 APKは [Uraaaaan/music-widget](https://github.com/Uraaaaan/music-widget) のGitHub Releasesから配布しています。更新の確認先も同じリポジトリです。
 
-- **対象バージョン**: `v3.3.3`（v3.3.2 の修正版）
-- **versionName**: `3.3.3`
-- **versionCode**: `65`
+- **対象バージョン**: `v3.3.4`（v3.3.3 の修正版）
+- **versionName**: `3.3.4`
+- **versionCode**: `66`
 - **署名証明書**: 既存の署名鍵（証明書のCN: `Uraaaaan-629`）を維持します。
 
-**リリース状況（2026-12-18 時点）**: `v3.3.3` は `v3.3.2` の修正版で、**全件ユニットテスト（XML 実測で `@Test` 総数と一致・失敗0）・`lintDebug` / `lintRelease`（新規エラー0）・Debug / Release ビルド・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.3`・任意アップデート・`releases/latest` も `v3.3.3`）。**実機での確認はこれから（未実施）**です。前版の `v3.3.2` も正式版として公開済みです。
+**リリース状況（2026-12-19 時点）**: `v3.3.4` は `v3.3.3` の修正版で、**全件ユニットテスト（XML 実測で `@Test` 総数と一致・失敗0）・`lintDebug` / `lintRelease`（新規エラー0）・Debug / Release ビルド・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.4`・任意アップデート・`releases/latest` も `v3.3.4`）。**実機での確認はこれから（未実施）**です。前版の `v3.3.2` は正式版として公開済みです。`v3.3.3` は実機で操作ボタンが効かなくなったため公開を停止（Release とタグを削除）し、その修正をまとめた `v3.3.4` を公開しました。
 
 `v3.3` は `v3.3-beta7` の機能をすべて維持したうえで、正式版に向けた仕上げを入れています。クラッシュ画面の戻る操作を `OnBackPressedDispatcher` に移して予測型「戻る」ジェスチャーに対応し、ウィジェットプレビューのビュー取得の重複・通知権限の API レベル判定・完全初期化の削除失敗の検知（外部設定・共有画像・診断情報・at Music・最後に再生した曲）を修正しました。あわせて、本人の指定による3点（ポップアップを外側タップで閉じない・at Music 右上のグラフを7日分の実データどおりに・モノクロテーマの青み除去）と、プライバシーポリシーの v3.3 文面への差し替えを行っています。お知らせのダイアログは、本文中のリンクも「詳細を見る」もブラウザを開くだけで、閉じず・既読にもしません（既読になるのは「閉じる」・戻るのときだけ）。更新前のお知らせ・更新履歴・リリースノートは基本の Markdown（見出し・太字・斜体・取り消し線・インラインコード・箇条書きと入れ子・番号付きリスト・引用・水平線）を記号のまま出さずに表示します。
 
@@ -208,7 +208,7 @@ APK を更新しなくても、開発者が GitHub 上の **署名済みJSON** �
 
 v3.3 から **標準機能** として扱います。以前の「設定 > その他 > ラボ > 外部設定」画面と「外部設定を利用する」の ON/OFF、「今すぐ更新」ボタンは廃止しました。アプリの起動時（バージョン確認と同時）と、開いている間の6時間おきに、裏で取得・検証します（前回の試行から6時間以内は通信しません）。
 
-> **プライバシーポリシーとの整合**: アプリ内のプライバシーポリシー（`privacy_body`）は、v3.3.3 の文面（最終更新日 2026年12月18日）に差し替え済みです。外部設定は 2-4 節「外部設定データの自動取得」で、起動時と6時間ごとの自動取得、固定URL、送信しない情報（曲名・再生履歴・端末固有ID・Cookie・認証情報など）を説明しています。お知らせは 2-4 節（含まれる情報・表示条件・再表示しないこと・リンク先を `github.com` / `www.github.com` / `docs.google.com` / `forms.gle` / `x.com` / `twitter.com` の HTTPS・ポート443・利用者情報なし・IP直指定なしに限定すること）、1-3 節（既読IDの保存先・最大50件・自動バックアップ対象外）、1-1 節（通知権限は新しい版を知らせるシステム通知にだけ使い、アプリ内のお知らせには不要）、5 節（完全初期化で既読ID・at Musicの除外リストを削除）で説明しています。Google フォームは 2-3 節で、問い合わせフォームを開くときの事前入力（アプリのバージョン・端末の製造元と機種名・Android のバージョン）、お知らせから案内するアンケートで利用者が任意に送信する回答・スクリーンショット、Google のサービス上での処理・保存、ファイルアップロードに Google アカウントへのログインが必要であること、回答や画像をアプリが自動取得しないことを説明し、5 節でアンインストール後もフォームに送信済みの回答・アップロード済みのファイルは残り、削除はフォーム管理者への連絡が必要であることを説明しています。
+> **プライバシーポリシーとの整合**: アプリ内のプライバシーポリシー（`privacy_body`）は、v3.3.3 の文面（最終更新日 2026年12月18日）のまま v3.3.4 でも変更ありません。外部設定は 2-4 節「外部設定データの自動取得」で、起動時と6時間ごとの自動取得、固定URL、送信しない情報（曲名・再生履歴・端末固有ID・Cookie・認証情報など）を説明しています。お知らせは 2-4 節（含まれる情報・表示条件・再表示しないこと・リンク先を `github.com` / `www.github.com` / `docs.google.com` / `forms.gle` / `x.com` / `twitter.com` の HTTPS・ポート443・利用者情報なし・IP直指定なしに限定すること）、1-3 節（既読IDの保存先・最大50件・自動バックアップ対象外）、1-1 節（通知権限は新しい版を知らせるシステム通知にだけ使い、アプリ内のお知らせには不要）、5 節（完全初期化で既読ID・at Musicの除外リストを削除）で説明しています。Google フォームは 2-3 節で、問い合わせフォームを開くときの事前入力（アプリのバージョン・端末の製造元と機種名・Android のバージョン）、お知らせから案内するアンケートで利用者が任意に送信する回答・スクリーンショット、Google のサービス上での処理・保存、ファイルアップロードに Google アカウントへのログインが必要であること、回答や画像をアプリが自動取得しないことを説明し、5 節でアンインストール後もフォームに送信済みの回答・アップロード済みのファイルは残り、削除はフォーム管理者への連絡が必要であることを説明しています。
 
 - 取得先は APK 側で固定: `https://raw.githubusercontent.com/Uraaaaan/music-widget/main/remote-config/config.json` と `config.sig`（HTTPSのみ・GETのみ・リダイレクト先も GitHub 関連ホストに限定）
 - **取得のタイミング**: 起動時（バージョン確認と同時）と、開いている間の6時間おき。前回の試行から6時間以内は通信しません（失敗も記録し、起動のたびに再通信しません）
@@ -425,6 +425,20 @@ LRCLIBのApp IDを設定する場合は、Gradle設定の `LRCLIB_APP_ID` に指
 ---
 
 ## バージョン履歴
+
+### v3.3.4（versionCode 66）
+
+**v3.3.3 の修正版（正式版）**
+
+- ウィジェットの再生/停止・前へ・次へボタンを `PendingIntent.getBroadcast(MediaActionReceiver)` ＋ `Intent.FLAG_RECEIVER_FOREGROUND` に戻した（Galaxy Android 16 実機で中継 Activity 方式だとボタンが全滅したため）。`MediaActionActivity` は保険・検証用（`useRelay = true`）として残す。`PlayerLaunch.open()` は BAL 許可の `ActivityOptions` を、作成側（creator: API 35+）は `PendingIntent.getActivity` の第5引数、送信側（sender: API 34+）は `PendingIntent.send` の options に分けて渡す。中継用 requestCode を `RC_OPEN_RELAY = 17` に分離した。
+- セッションの死角対策: `MediaActionReceiver` で `controller != null` でも `STATE_NONE` / `STATE_ERROR`・対応アクション欠如・`transportControls` 失敗時はログを出して起動へフォールバック。`NowPlaying.refresh()` と `bindController()` のセッション消滅時に再生中表示・速度をクリア（曲名・ジャケ写は残す）。通知アクセス未許可時は音楽アプリを起こさず案内画面（API 30+ は通知リスナー詳細設定）を開く。連打時は楽観ホールド中の `NowPlaying.isPlaying` を基準に反転する。
+- 毎秒更新の軽量化: API 31+ のサイズ別 map 統一は維持したまま、バーを出さないデザイン（円形・レコード・全面ジャケット・外部プリセットの `progress = false`）をバー更新の対象から外し、バーの描画ピクセルと歌詞行が前回と同じなら送信を省略する。曲長から「1px 動くのにかかる時間」を出して 1〜5 秒で間引き、バーだけの更新も歌詞の更新と同じフルの `responsive()` サイズ別 map を送る（軽さは stateKey スキップ・間引き・Bitmap 上限で保つ）。
+- テスト前監査（P0/P1/P2）の反映: 操作ボタンの対応ビット判定を実セッションの再生状態で行い、連打や対応外の操作（前へ・次へ非対応のビット）で音楽アプリが勝手に起動しないようにした。BAL の creator opt-in を `PendingIntent.getActivity` の第5引数に分離し、通知アクセス未許可の案内も専用 requestCode `RC_NOTIFICATION_GUIDE = 18` の PendingIntent 経由にした。リサイズの `optionsGeneration` と 18ms 遅延送信の `providerSendGenerations` を appWidgetId 単位に分離し、単発 `update()` でも世代を進める。グレースタイマーは `sessionStateLock` 内で `albumArt` と `artTrackKey` の両方をクリアする。
+- ウィジェットの Provider（`onUpdate` / `onEnabled` / `onAppWidgetOptionsChanged`）を `goAsync()` ＋ 単一ワーカーへ逃がし、`update()` を `pushLock` 内＋例外捕捉に統一した。`AppState` のウィジェット更新も `updateAllAsync` に統一。
+- セル実寸を MIN/MAX の同じ向きの組（縦: MIN_WIDTH×MAX_HEIGHT、横: MAX_WIDTH×MIN_HEIGHT、MIN=MAX は従来同一）で選ぶようにし、`variantFor` の判定入力も揃えた。
+- Bitmap の上限: 全面ジャケット・外部プリセットの背景は長辺 640px 以内、ぼかし／ガラスの幅は設計幅に比例（上限 480px）にした。外部プリセット時に GONE にする `widget_art` には Bitmap を設定しない。1回の `responsive()` の概算 Bitmap 量をデバッグログに出すようにした。
+- M3 キャンバスのキャッシュキーに `updateAvailable` を追加。One UI 1行ピルの再生バーを `layout_marginBottom="5dp"` にしてピル背景の内側下端に合わせた（2行は変更なし）。ジャケ写は `NowPlaying.albumArtFor()` を使い、明るいぼかし背景ではバーにも `albumInk` を渡す。`RemoteWidgetEngine.linearGradient()` はゼロ長線分で単色フォールバック。`MediaActionActivity` / `PlayerOpenActivity` は API 34+ で `overrideActivityTransition` に分岐。
+- 復旧保険としてウィジェットの `updatePeriodMillis` を 30 分（1800000）にした。`requestRebind` は `NotificationListenerService.requestRebind` を使い、`onStartCommand` は `stopSelf(startId)` で残留しない。ティッカーは回っているときに cancel→再予約しない。`updateAllAsync` は実行中に来た依頼を「もう1回だけ」に畳む。
 
 ### v3.3.3（versionCode 65）
 

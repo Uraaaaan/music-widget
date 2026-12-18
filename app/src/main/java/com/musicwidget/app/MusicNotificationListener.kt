@@ -293,17 +293,18 @@ class MusicNotificationListener : NotificationListenerService() {
     /** 条件を満たすときだけティックを走らせる（何度呼んでもよい）。 */
     private fun syncProgressTicker() {
         if (destroyed) return
-        // 二重起動を防ぐ（画面復帰・省電力切替・サービス再接続で何度呼ばれても1本）。
-        ticker.cancel()
-        if (shouldTick()) {
-            // 再開した直後は、状態が変わっていなくても1回は描き直す。
-            lastLineKey = null
-            lastBarAt = 0L
-            Log.i(TAG, "ticker started")
-            scheduleNextTick(ProgressSync.LYRIC_TICK_MS)
-        } else {
-            Log.i(TAG, "ticker not needed")
+        // v3.3.4 (1-6.6): すでに正しく回っているなら、cancel→再予約しない
+        // （コールバックのたびにティックが後ろ倒しになり、バーも強制再送になっていた）。
+        if (!shouldTick()) {
+            stopProgressTicker("not needed")
+            return
         }
+        if (ticker.isScheduled) return
+        // 再開した直後は、状態が変わっていなくても1回は描き直す。
+        lastLineKey = null
+        lastBarAt = 0L
+        Log.i(TAG, "ticker started")
+        scheduleNextTick(ProgressSync.LYRIC_TICK_MS)
     }
 
     /** 次のティックを1本だけ予約する。 */
@@ -462,7 +463,11 @@ class MusicNotificationListener : NotificationListenerService() {
                 }
                 NowPlaying.clear(expectedEpoch)
             }
-            if (accepted && processed) pushUpdate()
+            if (accepted && processed) {
+                pushUpdate()
+                // v3.3.4 (1-6.1): 破棄後も別の再生セッションがあれば束ね直す。
+                mainHandler.post { if (!destroyed) bindController() }
+            }
         }
     }
 
@@ -499,7 +504,17 @@ class MusicNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (!NowPlaying.isEnabled(this, sbn?.packageName)) return
         val epoch = NowPlaying.sessionEpoch()
-        if (controller == null || callbackEpoch != epoch) {
+        val current = controller
+        // v3.3.4 (1-6.1): 通知元パッケージが購読中ではない、または再生中の
+        // セッションが別アプリに変わっていたら、選び直す。
+        val fromOtherPackage = current != null && sbn?.packageName != current.packageName
+        val playingElsewhere = try {
+            val playing = SessionAccess.playingPackage(this)
+            current != null && playing != null && playing != current.packageName
+        } catch (t: Throwable) {
+            false
+        }
+        if (current == null || callbackEpoch != epoch || fromOtherPackage || playingElsewhere) {
             bindController()
         } else {
             readNow(epoch)
@@ -522,8 +537,10 @@ class MusicNotificationListener : NotificationListenerService() {
         val fresh = SessionAccess.activeController(this)
         if (fresh == null) {
             detach()
+            // v3.3.4 (1-1): セッションが消えたら再生中表示・速度も落とす
+            // （曲名・ジャケ写は残る）。[clear] 側でも世代を確かめている。
             NowPlaying.runIfSessionEpochCurrent(epoch) {
-                NowPlaying.hasSession = false
+                NowPlaying.clear(epoch)
             }
             pushUpdate()
             return
@@ -540,7 +557,12 @@ class MusicNotificationListener : NotificationListenerService() {
             try {
                 fresh.registerCallback(newCallback, mainHandler)
             } catch (e: Exception) {
-                // Session died between lookup and registration. A later session change retries.
+                // v3.3.4 (1-6.8): 登録に失敗したまま controller / callbackEpoch を残すと、
+                // 次の bindController が「同じセッションで登録済み」と見て再試行しなかった。
+                // 失敗時は外して状態を戻し、次の bind で再試行できるようにする。
+                Log.i(TAG, "registerCallback failed: ${e.javaClass.simpleName}")
+                detach()
+                return
             }
         }
         readNow(epoch)
@@ -601,7 +623,15 @@ class MusicNotificationListener : NotificationListenerService() {
             // （再生中にウィジェットを追加してもバーが止まったままにならない）。
             ACTION_SYNC_PROGRESS -> syncProgressTicker()
         }
-        return super.onStartCommand(intent, flags, startId)
+        // v3.3.4 (1-6.4): startService は合図にだけ使い、起動状態を残さない。
+        // （通知リスナー本体はシステムのバインドで動き続ける）
+        try {
+            stopSelf(startId)
+        } catch (t: Throwable) {
+            Log.i(TAG, "stopSelf skipped: ${t.javaClass.simpleName}")
+        }
+        super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
     }
 
     private fun detach() {
@@ -635,15 +665,18 @@ class MusicNotificationListener : NotificationListenerService() {
         /** v3.1-beta8: ウィジェット設置時に 1秒更新を開始してもらうアクション。 */
         const val ACTION_SYNC_PROGRESS = "com.musicwidget.app.action.SYNC_PROGRESS"
 
-        /** 完全初期化後、現在の MediaSession を新しい世代で購読し直す。 */
+        /**
+         * 完全初期化後・アプリ切替後、現在の MediaSession を新しい世代で購読し直す。
+         * v3.3.4 (1-6.4): startService ではなく NotificationListenerService.requestRebind
+         * でシステムに再接続を頼む（バックグラウンド起動制限を受けない）。
+         */
         fun requestRebind(context: Context) {
             try {
-                context.startService(
-                    Intent(context, MusicNotificationListener::class.java)
-                        .setAction(ACTION_REBIND)
+                NotificationListenerService.requestRebind(
+                    ComponentName(context.applicationContext, MusicNotificationListener::class.java)
                 )
             } catch (e: Exception) {
-                // 通知アクセスが無い・バックグラウンド制限などでは次回接続時に再購読する。
+                Log.i("MusicListener", "requestRebind failed: ${e.javaClass.simpleName}")
             }
         }
 
@@ -651,7 +684,7 @@ class MusicNotificationListener : NotificationListenerService() {
         fun requestProgressSync(context: Context) {
             try {
                 context.startService(
-                    Intent(context, MusicNotificationListener::class.java)
+                    Intent(context.applicationContext, MusicNotificationListener::class.java)
                         .setAction(ACTION_SYNC_PROGRESS)
                 )
             } catch (e: Exception) {

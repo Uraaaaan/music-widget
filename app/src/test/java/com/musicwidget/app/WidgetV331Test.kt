@@ -81,16 +81,16 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("3.3.3", BuildConfig.VERSION_NAME)
-        assertEquals(65, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
+        assertEquals(66, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        // v3.3.3: 版が上がったので、いまの版に合わせる。
-        assertTrue(gradle.contains("versionCode = 65"))
-        assertTrue(gradle.contains("versionName = \"3.3.3\""))
+        // v3.3.4: 版が上がったので、いまの版に合わせる。
+        assertTrue(gradle.contains("versionCode = 66"))
+        assertTrue(gradle.contains("versionName = \"3.3.4\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.3 になっていない", readme.contains("versionCode 65"))
-        assertTrue(readme.contains("3.3.3"))
+        assertTrue("README が v3.3.4 になっていない", readme.contains("versionCode 66"))
+        assertTrue(readme.contains("v3.3.4"))
         // v3.3.2 以前の履歴も残す。
         assertTrue(readme.contains("v3.3.2"))
         assertTrue(readme.contains("v3.3.1"))
@@ -99,8 +99,9 @@ class WidgetV331Test {
     @Test
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
-        // いまの版（3.3.3）の文面。
-        assertEquals(R.string.update_333_changes, Changelog.latestRes())
+        // いまの版（3.3.4）の文面。
+        assertEquals(R.string.update_334_changes, Changelog.latestRes())
+        assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
         // v3.3.2 の文面も残す。
         assertEquals(R.string.update_332_changes, Changelog.latestRes("3.3.2"))
         // v3.3 の文面も残す（beta の文面も壊さない）。

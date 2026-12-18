@@ -74,25 +74,26 @@ class WidgetV333Test {
     // ======================================================== 版・更新履歴 --//
 
     @Test
-    fun theVersionIsThreeThreeThree() {
-        assertEquals("3.3.3", BuildConfig.VERSION_NAME)
-        assertEquals(65, BuildConfig.VERSION_CODE)
+    fun theVersionIsThreeThreeFour() {
+        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
+        assertEquals(66, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 65"))
-        assertTrue(gradle.contains("versionName = \"3.3.3\""))
+        assertTrue(gradle.contains("versionCode = 66"))
+        assertTrue(gradle.contains("versionName = \"3.3.4\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.3 になっていない", readme.contains("versionCode 65"))
-        assertTrue(readme.contains("v3.3.3"))
+        assertTrue("README が v3.3.4 になっていない", readme.contains("versionCode 66"))
+        assertTrue(readme.contains("v3.3.4"))
     }
 
     @Test
-    fun theChangelogForThreeThreeThreeIsShortAndHasNoInternalStatus() {
-        assertEquals(R.string.update_333_changes, Changelog.latestRes())
+    fun theChangelogForThreeThreeFourIsShortAndHasNoInternalStatus() {
+        assertEquals(R.string.update_334_changes, Changelog.latestRes())
+        assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
+        // v3.3.3 / v3.3.2 の文面も残っている。
         assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
-        // v3.3.2 の文面も残っている。
         assertEquals(R.string.update_332_changes, Changelog.latestRes("3.3.2"))
-        val text = context.getString(R.string.update_333_changes)
+        val text = context.getString(R.string.update_334_changes)
         assertTrue(
             "M3 の歌詞の修正が書いていない",
             text.contains("Material 3") && text.contains("歌詞")
@@ -103,7 +104,7 @@ class WidgetV333Test {
         )
         assertTrue(
             "リリースページのリンクが無い",
-            text.contains("https://github.com/Uraaaaan/music-widget/releases/tag/v3.3.3")
+            text.contains("https://github.com/Uraaaaan/music-widget/releases/tag/v3.3.4")
         )
         assertFalse("内部の検証状況を書いている", text.contains("テスト") || text.contains("検証"))
         assertFalse(text.contains("[必須]"))
@@ -248,10 +249,10 @@ class WidgetV333Test {
         assertTrue(responsive.contains("skipped++"))
     }
 
-    // ==================================== 操作ボタン（中継 Activity 経由）--//
+    // ============================ 操作ボタン（ブロードキャストが標準）--//
 
     @Test
-    fun thePlayButtonsOnBothStylesOpenTheActionRelayActivity() {
+    fun thePlayButtonsOnBothStylesSendForegroundBroadcasts() {
         val app = RuntimeEnvironment.getApplication()
         val styles = listOf(
             WidgetUpdater.Style.ONE_UI to WidgetUpdater.variants(WidgetUpdater.Style.ONE_UI)[3], // 2×2
@@ -266,39 +267,57 @@ class WidgetV333Test {
                 R.id.widget_play to WidgetUpdater.ACTION_TOGGLE,
                 R.id.widget_next to WidgetUpdater.ACTION_NEXT
             )) {
-                shadowOf(app).clearNextStartedActivities()
+                shadowOf(app).clearBroadcastIntents()
                 val button = root.findViewById<View>(id)
                 assertNotNull("$style: ボタンが無い id=$id", button)
                 assertTrue("$style: ボタンにタップが付いていない id=$id", button!!.hasOnClickListeners())
                 button.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
-                val started = shadowOf(app).nextStartedActivity
-                assertNotNull("$style: ボタンを押しても何も起きない id=$id", started)
+                val sent = shadowOf(app).broadcastIntents.lastOrNull()
+                assertNotNull("$style: ボタンを押してもブロードキャストが飛ばない id=$id", sent)
                 assertEquals(
-                    "$style: ブロードキャストではなく中継 Activity を開いていない id=$id",
-                    MediaActionActivity::class.java.name,
-                    started!!.component?.className
+                    "$style: MediaActionReceiver へ送っていない id=$id",
+                    MediaActionReceiver::class.java.name,
+                    sent!!.component?.className
                 )
-                assertEquals("$style: 操作が違う id=$id", action, started.action)
+                assertEquals("$style: 操作が違う id=$id", action, sent.action)
+                assertTrue(
+                    "$style: FLAG_RECEIVER_FOREGROUND が無い id=$id",
+                    sent.flags and Intent.FLAG_RECEIVER_FOREGROUND != 0
+                )
             }
         }
     }
 
     @Test
-    fun actionButtonsUseTheActivityRelayWithAForegroundBroadcastFallback() {
+    fun actionButtonsUseBroadcastByDefaultAndKeepTheRelayAsAnOptIn() {
         val src = source("WidgetUpdater.kt")
         val fn = src.substringAfter("internal fun actionIntent(").substringBefore("private fun openIntent(")
-        assertTrue("操作ボタンが PendingIntent.getActivity を使っていない", fn.contains("PendingIntent.getActivity("))
-        assertTrue("中継 Activity へ送っていない", fn.contains("MediaActionActivity.intent(context, action)"))
-        val beforeFallback = fn.substringBefore("if (relay != null) return relay")
-        assertFalse("getActivity より前に getBroadcast している", beforeFallback.contains("PendingIntent.getBroadcast"))
-        val fallback = fn.substringAfter("if (relay != null) return relay")
-        assertTrue("保険のブロードキャストに FLAG_RECEIVER_FOREGROUND が無い", fallback.contains("Intent.FLAG_RECEIVER_FOREGROUND"))
-        assertTrue("保険のブロードキャストが無い", fallback.contains("PendingIntent.getBroadcast("))
+        assertTrue("useRelay の既定値が false になっていない", fn.contains("useRelay: Boolean = false"))
+        val relayBranch = fn.substringAfter("if (useRelay) {").substringBefore("val intent = Intent(context, MediaActionReceiver::class.java)")
+        assertTrue("中継 Activity の保険が残っていない", relayBranch.contains("MediaActionActivity.intent(context, action)"))
+        assertTrue("ブロードキャストに FLAG_RECEIVER_FOREGROUND が無い", fn.contains("Intent.FLAG_RECEIVER_FOREGROUND"))
+        assertTrue("ブロードキャストが無い", fn.contains("PendingIntent.getBroadcast("))
+
+        // 既定はブロードキャスト、useRelay=true のときだけ Activity 中継。
+        val default = WidgetUpdater.actionIntent(context, WidgetUpdater.ACTION_TOGGLE, 12)
+        assertTrue("既定がブロードキャストでない", shadowOf(default).isBroadcast)
+        val intent = shadowOf(default).savedIntent
+        assertEquals(MediaActionReceiver::class.java.name, intent.component?.className)
+        assertEquals(WidgetUpdater.ACTION_TOGGLE, intent.action)
+        assertTrue(
+            "FLAG_RECEIVER_FOREGROUND が無い",
+            intent.flags and Intent.FLAG_RECEIVER_FOREGROUND != 0
+        )
+        val relay = WidgetUpdater.actionIntent(
+            context, WidgetUpdater.ACTION_TOGGLE, 12, useRelay = true
+        )
+        assertTrue("useRelay=true で Activity 中継にならない", shadowOf(relay).isActivity)
+        assertEquals(MediaActionActivity::class.java.name, shadowOf(relay).savedIntent.component?.className)
 
         val receiver = source("MediaActionReceiver.kt")
         assertFalse(
-            "操作の中身が Receiver の onReceive に残ったまま（中継 Activity と共有できていない）",
+            "操作の中身が Receiver の onReceive に残ったまま（handleAction と共有できていない）",
             receiver.contains("override fun onReceive(context: Context, intent: Intent) {\n        val app")
         )
         assertTrue("操作の中身を handleAction にまとめていない", receiver.contains("internal fun handleAction("))

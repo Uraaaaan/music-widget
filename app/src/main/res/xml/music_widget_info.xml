@@ -13,4 +13,4 @@
     android:initialLayout="@layout/widget_1x4"
     android:previewLayout="@layout/widget_1x4"
     android:description="@string/widget_description"
-    android:updatePeriodMillis="0" />
+    android:updatePeriodMillis="1800000" />

@@ -307,6 +307,12 @@ class AppState(
             openUpdateOnLaunch = true
             if (update == null) update = UpdateState.pending(activity)
         }
+        // v3.3.4: ウィジェットの操作ボタンから「通知アクセス未許可」の案内で開かれたら
+        // 準備画面（通知アクセスの許可の案内）へ移動する。
+        if (activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_PREPARE, false) == true) {
+            activity.intent.removeExtra(MainActivity.EXTRA_OPEN_PREPARE)
+            open(Route.PREPARE)
+        }
         // v3.1.4 移植: 強制アップデートの対象なら、保存値の時点で先にダイアログを出す。
         forcedUpdate = UpdateState.forced(activity)
         revision++
@@ -334,16 +340,13 @@ class AppState(
      * 1秒間に何十回も走り、プレビューが固まる・チラつく原因になっていた。
      */
     private val widgetUpdateHandler = Handler(Looper.getMainLooper())
-    private val widgetExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "widget-update").apply { isDaemon = true }
-    }
     @Volatile
     private var widgetUpdatePosted = false
     private val widgetUpdateTask = Runnable {
         widgetUpdatePosted = false
         try {
-            val app = activity.applicationContext
-            widgetExecutor.execute { WidgetUpdater.updateAll(app) }
+            // v3.3.4 (1-2): 例外捕捉・直列化済みの updateAllAsync に統一する。
+            WidgetUpdater.updateAllAsync(activity.applicationContext)
         } catch (t: Throwable) {
             // Activity が終わったあとの依頼は捨てる。
         }
@@ -883,14 +886,8 @@ class AppState(
         WidgetPrefs.setPlayerEnabled(activity, packageName, enabled)
         NowPlaying.refresh(activity)
         if (SessionAccess.activeController(activity) == null) NowPlaying.clear()
-        try {
-            activity.startService(
-                Intent(activity, MusicNotificationListener::class.java)
-                    .setAction(MusicNotificationListener.ACTION_REBIND)
-            )
-        } catch (e: Exception) {
-            // サービスを起こせない端末では、次の通知で自然に切り替わる。
-        }
+        // v3.3.4 (1-6.4): startService ではなく requestRebind でシステムに再接続を頼む。
+        MusicNotificationListener.requestRebind(activity)
         push()
         return true
     }

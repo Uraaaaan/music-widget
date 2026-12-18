@@ -21,6 +21,9 @@ object Changelog {
      * （空の文面は出さない）。
      */
     fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        // v3.3.4: ボタン復旧・セッション死角・更新の軽量化・描画の安定化。
+        versionName.trim() == "3.3.4" || versionName.contains("3.3.4") ->
+            R.string.update_334_changes
         // v3.3.3: M3 の歌詞更新停止と操作ボタン無反応の修正。
         versionName.trim() == "3.3.3" || versionName.contains("3.3.3") ->
             R.string.update_333_changes

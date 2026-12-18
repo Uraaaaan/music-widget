@@ -125,7 +125,8 @@ object PlayerLaunch {
         }
         return activityIntent(
             context,
-            PlayerOpenActivity.intent(context, pkg, allowStore)
+            PlayerOpenActivity.intent(context, pkg, allowStore),
+            creatorOptions = creatorBalBundle()
         )
     }
 
@@ -159,7 +160,11 @@ object PlayerLaunch {
      * @return 何かを開けたら true（ストアを開いた場合も true）
      */
     fun openVerified(context: Context, packageName: String?, allowStore: Boolean): Boolean {
-        val pkg = safe(packageName) ?: return false
+        val pkg = safe(packageName)
+        if (pkg == null) {
+            Log.i(TAG, "open skipped: invalid package")
+            return false
+        }
         if (!mayOpenNow(context, pkg)) {
             Log.i(TAG, "open skipped: not allowed now")
             return false
@@ -186,6 +191,7 @@ object PlayerLaunch {
         // 外部設定で追加したアプリは、ストアへ逃げない（起動できる手段が無ければ終了）。
         val external = !NowPlaying.SUPPORTED_PACKAGES.contains(pkg)
         if (allowStore && !external) return openStore(context, pkg)
+        Log.i(TAG, "open failed: no route (allowStore=$allowStore external=$external)")
         return false
     }
 
@@ -201,15 +207,88 @@ object PlayerLaunch {
         val pending = activityIntent(
             context,
             PlayerOpenActivity.intent(context, pkg, allowStore = false),
-            requestCode = WidgetUpdater.RC_OPEN + 1
+            // v3.3.4: RC_LOCK(15) との重複を避け、専用の要求コードを使う。
+            requestCode = WidgetUpdater.RC_OPEN_RELAY,
+            // v3.3.4 監査 (P0): creator の BAL opt-in は PendingIntent.getActivity の
+            // 第5引数（Bundle）に渡す（send 側の sender とは別物）。
+            creatorOptions = creatorBalBundle()
         ) ?: return false
-        return try {
+        // v3.3.4 監査 (P0): 送信側の BAL opt-in は pending.send の options に渡す。
+        val opened = sendPendingIntent(context, pending)
+        if (!opened) Log.i(TAG, "revalidation activity failed to send")
+        return opened
+    }
+
+    /**
+     * v3.3.4 監査 (P0): PendingIntent を、送信側（sender）の BAL opt-in を付けて送る。
+     *
+     * creator の opt-in は [activityIntent] が PendingIntent.getActivity の第5引数に渡し、
+     * sender の opt-in はここで pending.send(..., options) に渡す（別物なので混ぜない）。
+     */
+    internal fun sendPendingIntent(context: Context, pending: PendingIntent): Boolean = try {
+        val sender = senderBalBundle()
+        if (sender != null) {
+            pending.send(context.applicationContext, 0, null, null, null, null, sender)
+        } else {
             pending.send()
-            true
-        } catch (t: Throwable) {
-            Log.i(TAG, "revalidation activity failed: ${t.javaClass.simpleName}")
-            false
         }
+        true
+    } catch (t: Throwable) {
+        Log.i(TAG, "pending send failed: ${t.javaClass.simpleName}")
+        false
+    }
+
+    /**
+     * v3.3.4 監査 (P0): 作成側（creator）の BAL opt-in（Android 15 / API 35+）。
+     *
+     * PendingIntent.getActivity(context, requestCode, intent, flags, options) の
+     * 第5引数（Bundle）に渡す。送信側の [senderBalBundle] とは別物。
+     */
+    internal fun creatorBalBundle(): android.os.Bundle? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            return try {
+                creatorBalOptions().toBundle()
+            } catch (t: Throwable) {
+                Log.i(TAG, "creator bal options failed: ${t.javaClass.simpleName}")
+                null
+            }
+        }
+        return null
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private fun creatorBalOptions(): android.app.ActivityOptions {
+        val options = android.app.ActivityOptions.makeBasic()
+        options.setPendingIntentCreatorBackgroundActivityStartMode(
+            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        )
+        return options
+    }
+
+    /**
+     * v3.3.4 監査 (P0): 送信側（sender）の BAL opt-in（Android 14 / API 34+）。
+     *
+     * pending.send(context, 0, null, null, null, null, options) に渡す。
+     */
+    internal fun senderBalBundle(): android.os.Bundle? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return try {
+                senderBalOptions().toBundle()
+            } catch (t: Throwable) {
+                Log.i(TAG, "sender bal options failed: ${t.javaClass.simpleName}")
+                null
+            }
+        }
+        return null
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun senderBalOptions(): android.app.ActivityOptions {
+        val options = android.app.ActivityOptions.makeBasic()
+        options.setPendingIntentBackgroundActivityStartMode(
+            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        )
+        return options
     }
 
     /** Play ストアの詳細ページ。ストアが無い端末ではブラウザ。 */
@@ -239,17 +318,32 @@ object PlayerLaunch {
         return startSafely(context, webStoreIntent(pkg))
     }
 
-    private fun activityIntent(
+    /**
+     * v3.3.4 監査 (P0): 作成時に creator の BAL opt-in を Bundle で受け取り、
+     * PendingIntent.getActivity の **第5引数** に渡す。
+     */
+    internal fun activityIntent(
         context: Context,
         intent: Intent,
-        requestCode: Int = WidgetUpdater.RC_OPEN
+        requestCode: Int = WidgetUpdater.RC_OPEN,
+        creatorOptions: android.os.Bundle? = null
     ): PendingIntent? = try {
-        PendingIntent.getActivity(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        if (creatorOptions != null) {
+            PendingIntent.getActivity(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                creatorOptions
+            )
+        } else {
+            PendingIntent.getActivity(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
     } catch (t: Throwable) {
         null
     }

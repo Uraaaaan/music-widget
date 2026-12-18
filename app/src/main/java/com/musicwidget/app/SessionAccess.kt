@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.provider.Settings
 
 /** Small helpers around the media-session manager and notification access. */
@@ -37,12 +38,52 @@ object SessionAccess {
         if (supported.isEmpty()) return null
 
         val last = WidgetPrefs.lastMusicPackage(context)
-        // v2.0-beta3: 3番目の「とりあえず先頭」は無し。Apple Music を落としたときに
-        // 眠っている Amazon Music のセッションを拾って、勝手に鳴らしてしまうため。
-        // どれも再生中でなく、最後に使ったアプリのセッションも無ければ null を返し、
-        // 呼び出し側は「最後に使ったアプリを起こす」だけにする。
-        return supported.firstOrNull { NowPlaying.isPlayingState(it.playbackState?.state) }
-            ?: supported.firstOrNull { it.packageName == last }
+        // v2.0-beta3: 「とりあえず先頭」は無し。最後に使ったアプリのセッションも
+        // 無ければ null を返し、呼び出し側は「最後に使ったアプリを起こす」だけにする。
+        //
+        // v3.3.4 (1-6.2): 優先順位を3段にした。
+        //  1. STATE_PLAYING（実際に鳴っている）
+        //  2. STATE_BUFFERING / STATE_CONNECTING（鳴る方向）
+        //  3. 最後に使ったアプリ（[WidgetPrefs.lastMusicPackage]）
+        return pickSession(supported, last)
+    }
+
+    /**
+     * v3.3.4 (1-6.2): セッション選択の優先順位（MediaController 用）。
+     */
+    internal fun pickSession(
+        candidates: List<MediaController>,
+        last: String?
+    ): MediaController? = pickByPriority(
+        items = candidates,
+        packageOf = { it.packageName },
+        stateOf = { it.playbackState?.state },
+        last = last
+    )
+
+    /**
+     * v3.3.4 (1-6.2): セッション選択の優先順位（テストできる純粋関数）。
+     *
+     * 1. STATE_PLAYING
+     * 2. STATE_BUFFERING / STATE_CONNECTING
+     * 3. 最後に使ったアプリ（固定順ではなく [last]）
+     * それ以外は null。
+     */
+    internal fun <T> pickByPriority(
+        items: List<T>,
+        packageOf: (T) -> String,
+        stateOf: (T) -> Int?,
+        last: String?
+    ): T? {
+        items.firstOrNull { stateOf(it) == PlaybackState.STATE_PLAYING }?.let { return it }
+        items.firstOrNull {
+            val s = stateOf(it)
+            s == PlaybackState.STATE_BUFFERING || s == PlaybackState.STATE_CONNECTING
+        }?.let { return it }
+        if (last != null) {
+            items.firstOrNull { packageOf(it) == last }?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -72,10 +113,11 @@ object SessionAccess {
         val enabled = WidgetPrefs.enabledPlayers(context)
         val usable = NowPlaying.supportedPackages(context).filter { enabled.contains(it) }
         if (usable.isEmpty()) return null
-        return sessions.firstOrNull {
-            usable.contains(it.packageName) &&
-                NowPlaying.isPlayingState(it.playbackState?.state)
-        }?.packageName
+        // v3.3.4 (1-6.2): activeController と同じ選択関数を使う。
+        val candidates = sessions.filter { usable.contains(it.packageName) }
+        val picked = pickSession(candidates, WidgetPrefs.lastMusicPackage(context))
+        // 「再生中」の意味は従来どおり（PLAYING / BUFFERING / CONNECTING）。
+        return picked?.takeIf { NowPlaying.isPlayingState(it.playbackState?.state) }?.packageName
     }
 
     private fun activeSessions(context: Context): List<MediaController>? {

@@ -492,6 +492,9 @@ object M3Canvas {
         append('|').append(i.playing).append('|').append(i.saturation).append('|').append(scale)
         // v3.2: 文字色の強制と歌詞もキャッシュキーに含める。
         append('|').append(i.inkOverride).append('|').append(i.lyricNow).append('|').append(i.lyricNext)
+        // v3.3.4 (2-1/4): 更新ありドットもキャッシュに含める。以前は同じ曲のまま
+        // 更新が見つかっても、キャッシュから古い（ドットなしの）絵が返っていた。
+        append('|').append(i.updateAvailable)
     }
 
     /**

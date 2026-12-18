@@ -3,6 +3,7 @@ package com.musicwidget.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 
@@ -33,7 +34,26 @@ class MediaActionActivity : Activity() {
             }
         }
         finish()
-        overridePendingTransition(0, 0)
+        finishWithoutTransition()
+    }
+
+    /**
+     * v3.3.4: 画面のアニメーションなしで閉じる。
+     * `overridePendingTransition` は API 34 で非推奨になったため、
+     * API 34 以上は `overrideActivityTransition` に分岐する。
+     */
+    private fun finishWithoutTransition() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            } else {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
+            }
+        } catch (t: Throwable) {
+            Log.i(TAG, "transition override skipped: ${t.javaClass.simpleName}")
+        }
     }
 
     companion object {

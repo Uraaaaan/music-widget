@@ -297,10 +297,10 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
-        assertEquals("3.3.3", BuildConfig.VERSION_NAME)
-        assertEquals(65, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
+        assertEquals(66, BuildConfig.VERSION_CODE)
         val changes = context.getString(Changelog.latestRes())
-        // v3.3.3: いまの版（3.3.3）の変更点。
+        // v3.3.4: いまの版（3.3.4）の変更点。
         assertTrue(changes.contains("Material 3"))
         assertTrue(changes.contains("歌詞"))
         assertTrue(changes.contains("再生・停止"))

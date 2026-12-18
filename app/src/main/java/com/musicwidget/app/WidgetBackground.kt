@@ -45,6 +45,15 @@ object WidgetBackground {
     /** 480px keeps a 1dp rim sharp after the launcher scales it up. */
     private const val GLASS_WIDTH_PX = 480
 
+    /**
+     * v3.3.4 (1-5): ぼかし・ガラスのラスタ幅（px）。設計幅に比例させ、上限 480px。
+     *
+     * 340dp で 480px（1dp ≒ 1.4px）を保ち、小さいバリアント（1×2 の 170dp など）では
+     * そのぶん軽くする（以前は 170dp でも 480px 固定だった）。
+     */
+    private fun rasterWidthPx(widthDp: Float, maxPx: Int): Int =
+        (widthDp.coerceAtLeast(1f) * 1.4f).toInt().coerceIn(96, maxPx)
+
     private val cache = LinkedHashMap<String, Bitmap>(16, 0.75f, true)
     private var cacheBytes = 0L
 
@@ -142,9 +151,9 @@ object WidgetBackground {
         val key = "g|$widthDp|$heightDp|$radiusDp|$darkSurface|$rim|$milkColor|$normalizedShape"
         cacheGet(key)?.let { return it }
 
-        val width = GLASS_WIDTH_PX
-        val perDp = width / widthDp
-        val height = (width * (heightDp / widthDp)).toInt().coerceAtLeast(48)
+        val width = rasterWidthPx(widthDp, GLASS_WIDTH_PX)
+        val perDp = width / widthDp.coerceAtLeast(1f)
+        val height = (width * (heightDp / widthDp.coerceAtLeast(1f))).toInt().coerceAtLeast(48)
         val w = width.toFloat()
         val h = height.toFloat()
         val radius = (radiusDp?.let { it * perDp } ?: (h / 2f)).coerceAtMost(h / 2f)
@@ -229,7 +238,8 @@ object WidgetBackground {
 
     // --------------------------------------------------- v2.0 ジャケ写ぼかし --
 
-    /** Resolution the blurred cover is rasterised at (about 1dp = 1.4px on 340dp). */
+    /** Resolution the blurred cover is rasterised at (about 1dp = 1.4px on 340dp).
+     *  v3.3.4 (1-5): 上限は 480px のまま、設計幅に比例させる（[rasterWidthPx]）。 */
     private const val BLUR_WIDTH_PX = 480
 
     /** Cover pixels the blur runs on: tiny on purpose, the upscale does the rest. */
@@ -323,13 +333,14 @@ object WidgetBackground {
         val key = "a|${fingerprint(art)}|$widthDp|$heightDp|$radiusDp|$scrim|$fadeBottom|$sat|$sourcePx|$radius|$normalizedShape|$masked"
         cacheGet(key)?.let { return it }
 
-        val width = BLUR_WIDTH_PX
-        val height = (width * (heightDp / widthDp)).toInt().coerceAtLeast(48)
+        val width = rasterWidthPx(widthDp, BLUR_WIDTH_PX)
+        val perDp = width / widthDp.coerceAtLeast(1f)
+        val height = (width * (heightDp / widthDp.coerceAtLeast(1f))).toInt().coerceAtLeast(48)
         val w = width.toFloat()
         val h = height.toFloat()
-        val radiusPx = (radiusDp?.let { it * (width / widthDp) } ?: (h / 2f)).coerceAtMost(h / 2f)
+        val radiusPx = (radiusDp?.let { it * perDp } ?: (h / 2f)).coerceAtMost(h / 2f)
         val radii = OneUiShape.radiiPx(
-            widthDp, heightDp, radiusDp, normalizedShape, width / widthDp
+            widthDp, heightDp, radiusDp, normalizedShape, perDp
         )
 
         // 1-2. 小さく縮めて2回ぼかした「芯」はジャケ写ごとに1回だけ作る
@@ -945,9 +956,17 @@ object WidgetBackground {
          */
         shrink: Boolean = false
     ): Bitmap {
-        val width = (widthDp * 3f).toInt().coerceIn(240, 1400)
+        val rawWidth = (widthDp * 3f).toInt().coerceIn(240, 1400)
+        val rawPerDp = rawWidth / widthDp.coerceAtLeast(1f)
+        val rawHeight = (heightDp * rawPerDp).toInt().coerceAtLeast(120)
+        // v3.3.4 (1-5): 全面ジャケットも長辺を 640px 以内に抑える（6サイズ分を
+        // 同時に受け渡しても重すぎないように。比率・余白の計算は perDp で追従する）。
+        val capScale = minOf(
+            1f, RemoteWidgetEngine.BACKGROUND_MAX_PX.toFloat() / maxOf(rawWidth, rawHeight)
+        )
+        val width = (rawWidth * capScale).toInt().coerceAtLeast(64)
         val perDp = width / widthDp.coerceAtLeast(1f)
-        val height = (heightDp * perDp).toInt().coerceAtLeast(120)
+        val height = (heightDp * perDp).toInt().coerceAtLeast(16)
         val normalized = WidgetShapes.normalize(shape)
         val aspect = artAspect(art)
         val key = "fc|${art?.let { fingerprint(it) } ?: "none"}|$widthDp|$heightDp|" +
