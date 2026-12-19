@@ -649,6 +649,9 @@ object LyricsSource {
 
     // ------------------------------------------------------------- LRCLIB --//
 
+    /** v3.3.5: 長さが未設定の検索候補に足すペナルティ（日本語の劣後 5M/10M より小さい）。 */
+    private const val DURATION_UNKNOWN_PENALTY = 2_000_000L
+
     /**
      * 検索結果（JSON 配列）から `syncedLyrics` 付きの歌詞を取る。
      *
@@ -684,9 +687,20 @@ object LyricsSource {
                 if (wantJapanese && !hasKana(synced)) score += 10_000_000L
                 if (wantJapanese && isChineseOnly(synced)) score += 5_000_000L
                 if (durationMs > 0L) {
-                    val candidate = (item.optDouble("duration", -1.0) * 1000.0).toLong()
-                    if (candidate <= 0L) continue
-                    score += kotlin.math.abs(candidate - durationMs)
+                    val rawDuration = item.optDouble("duration", -1.0)
+                    val candidate = if (rawDuration.isFinite() && rawDuration > 0.0) {
+                        (rawDuration * 1000.0).toLong()
+                    } else {
+                        0L
+                    }
+                    if (candidate <= 0L) {
+                        // v3.3.5: 長さが未設定の候補を continue で捨てると、全候補が
+                        // 長さなしのとき先頭の歌詞（中国語のみ等）が選ばれてしまう。
+                        // 残しつつ、長さの合う候補より後ろに置くペナルティだけ足す。
+                        score += DURATION_UNKNOWN_PENALTY
+                    } else {
+                        score += kotlin.math.abs(candidate - durationMs)
+                    }
                 }
                 if (score < bestScore) {
                     bestScore = score
@@ -1078,7 +1092,9 @@ object LyricsRepository {
     internal var transportForTest: ((Context, String) -> String?)? = null
 
     fun key(title: String, artist: String): String {
-        val raw = (title.trim().lowercase() + "\u0000" + artist.trim().lowercase()).toByteArray()
+        // v3.3.5: ロケールで結果が変わらない lowercase(Locale.ROOT) に統一する。
+        val raw = (title.trim().lowercase(Locale.ROOT) + "\u0000" +
+            artist.trim().lowercase(Locale.ROOT)).toByteArray()
         return MessageDigest.getInstance("SHA-1").digest(raw)
             .joinToString("") { "%02x".format(it) }
     }
@@ -1156,11 +1172,15 @@ object LyricsRepository {
         // セッションと一緒に更新する。ここで代入すると、別のスレッドが曲Bへ
         // 切り替えた直後に曲Aの値で上書きしてしまう。
         // 曲が変わったら、前の曲のメモリは捨てる。
-        if (inMemoryKey != null && inMemoryKey != k) {
-            inMemoryKey = null
-            inMemoryLines = null
-            failedKey = null
-            failedAt = 0L
+        // v3.3.5: 曲切り替えと並列リクエストが重なっても壊れないよう、
+        // sessionLock の中でまとめて行う。
+        synchronized(sessionLock) {
+            if (inMemoryKey != null && inMemoryKey != k) {
+                inMemoryKey = null
+                inMemoryLines = null
+                failedKey = null
+                failedAt = 0L
+            }
         }
         // v3.2: 同じ曲の再生セッション中は、自動では同じ取得処理を繰り返さない。
         // 手動の「この曲の歌詞を取り直す」（force）だけは、まだ1回も試していないか
@@ -1243,15 +1263,16 @@ object LyricsRepository {
                 // v3.3-beta2: 判定は曲名だけで行う（アーティスト名だけ日本語の
                 // 英語曲＝例 `AKUMA！` / いよわ の英語歌詞まで捨てないため）。
                 // 指定した曲は、日本語/英語のフィルタで弾かない（そのまま表示）。
+                val lyricsText = text
                 val usable = if (pinnedId != null) {
-                    shouldStoreLyrics(text)
+                    shouldStoreLyrics(lyricsText)
                 } else {
-                    LyricsSource.acceptsLyrics(title, artist, text)
+                    LyricsSource.acceptsLyrics(title, artist, lyricsText)
                 }
                 if (!stale()) {
-                    if (usable) {
+                    if (usable && lyricsText != null) {
                         inMemoryKey = k
-                        inMemoryLines = Lrc.parse(text!!)
+                        inMemoryLines = Lrc.parse(lyricsText)
                         failedKey = null
                         failedAt = 0L
                     } else if (fetchSession.rateLimited || isCoolingDown(app)) {
@@ -1489,7 +1510,13 @@ object LyricsRepository {
         // v3.2.1: 間奏（・・・）に入った瞬間も「行が変わった」とみなす。
         // ここが変わらないと、間奏の表示に切り替わってもウィジェットが塗り直されない。
         val interlude = WidgetPrefs.interludeDetection(context) &&
-            Lrc.isInterlude(lines, index, position)
+            Lrc.isInterlude(
+                lines,
+                index,
+                position,
+                // v3.3.5: 外部設定のしきい値を currentWindow() と同じく渡す。
+                RemoteConfigApplier.lyricsTiming(context)
+            )
         return NowPlaying.title + "\u0000" + NowPlaying.artist + "\u0000" + index +
             (if (interlude) "\u0000i" else "")
     }
@@ -1508,21 +1535,6 @@ object LyricsRepository {
             // v3.3-beta1: 外部設定のしきい値（OFF・未取得なら既定値）。
             RemoteConfigApplier.lyricsTiming(context)
         )
-    }
-
-    /**
-     * v3.2-bate8: いちばん最近の「前の行」。
-     *
-     * 歌詞の切り替えアニメで、上へ抜ける側に置く文字。いまの行より前で、
-     * 空白でない最後の行を返す（無ければ空）。
-     */
-    fun previousLine(context: Context): String {
-        val lines = lines(context) ?: return ""
-        if (lines.isEmpty()) return ""
-        val index = Lrc.indexAt(lines, lyricPosition(context))
-        if (index <= 0) return ""
-        return (index - 1 downTo 0).firstOrNull { lines[it].text.isNotBlank() }
-            ?.let { lines[it].text }.orEmpty()
     }
 
     /** 1回ぶんの応答（v3.2-bate15: テストからも作れるよう internal）。 */
@@ -1592,49 +1604,77 @@ object LyricsRepository {
 
     /** 1回だけ投げる（リトライ・スロットリングは [request] が受け持つ）。 */
     private fun send(url: String): Reply? {
-        val connection = try {
-            URL(url).openConnection() as? HttpURLConnection
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        return try {
-            connection.connectTimeout = 4_000
-            connection.readTimeout = 5_000
-            connection.requestMethod = "GET"
-            connection.instanceFollowRedirects = true
-            // v3.2-bate13: LRCLIB 公式の作法（アプリ名・バージョン・URL）。
-            connection.setRequestProperty("User-Agent", LyricsSource.userAgent())
-            // v3.2-bate15: 正式登録のアプリ ID（未設定なら送らない）。
-            // `Lrclib-Api-Key` は送らない（APK・ソースに埋め込まない）。
-            LyricsSource.appIdHeader()?.let { connection.setRequestProperty("Lrclib-App-Id", it) }
-            connection.setRequestProperty("Accept", "application/json, text/plain, */*")
-            val code = connection.responseCode
-            val body = if (code in 200..299) {
-                // v3.2: 応答が異常に大きくてもメモリを使い切らない（上限つき）。
-                // v3.2.1: 読み込みに失敗した応答は「歌詞無し」にせず、失敗として
-                // 扱う（不完全な本文を正常取得と誤認しない）。
-                when (
-                    val read = connection.inputStream.bufferedReader().use {
-                        SafeInput.read(it, SafeInput.MAX_LYRICS_CHARS)
-                    }
-                ) {
-                    // v3.2.1（追加レビュー）: 上限で切れた応答は「不完全な歌詞」で
-                    // あり、正常に取れた本文ではない。取得失敗（null）にする。
-                    is SafeInput.ReadResult.Ok -> lyricsBodyOrNull(read)
-                    is SafeInput.ReadResult.Failed -> return null
-                }
-            } else {
+        var currentUrl = url
+        // v3.3.5: リダイレクトは同じホストの HTTPS だけ最大3回まで追う
+        // （別ホストへヘッダーを運ばない）。
+        for (hop in 0..3) {
+            val connection = try {
+                URL(currentUrl).openConnection() as? HttpURLConnection
+            } catch (e: Exception) {
                 null
+            } ?: return null
+            try {
+                connection.connectTimeout = 4_000
+                connection.readTimeout = 5_000
+                connection.requestMethod = "GET"
+                connection.instanceFollowRedirects = false
+                // v3.2-bate13: LRCLIB 公式の作法（アプリ名・バージョン・URL）。
+                connection.setRequestProperty("User-Agent", LyricsSource.userAgent())
+                // v3.2-bate15: 正式登録のアプリ ID（未設定なら送らない）。
+                // `Lrclib-Api-Key` は送らない（APK・ソースに埋め込まない）。
+                LyricsSource.appIdHeader()?.let { connection.setRequestProperty("Lrclib-App-Id", it) }
+                connection.setRequestProperty("Accept", "application/json, text/plain, */*")
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val next = allowedRedirect(currentUrl, connection.getHeaderField("Location"))
+                    if (next == null) {
+                        return Reply(code, null, connection.getHeaderField("Retry-After"))
+                    }
+                    currentUrl = next
+                    continue
+                }
+                val body = if (code in 200..299) {
+                    // v3.2: 応答が異常に大きくてもメモリを使い切らない（上限つき）。
+                    // v3.2.1: 読み込みに失敗した応答は「歌詞無し」にせず、失敗として
+                    // 扱う（不完全な本文を正常取得と誤認しない）。
+                    when (
+                        val read = connection.inputStream.bufferedReader().use {
+                            SafeInput.read(it, SafeInput.MAX_LYRICS_CHARS)
+                        }
+                    ) {
+                        // v3.2.1（追加レビュー）: 上限で切れた応答は「不完全な歌詞」で
+                        // あり、正常に取れた本文ではない。取得失敗（null）にする。
+                        is SafeInput.ReadResult.Ok -> lyricsBodyOrNull(read)
+                        is SafeInput.ReadResult.Failed -> return null
+                    }
+                } else {
+                    null
+                }
+                return Reply(code, body, connection.getHeaderField("Retry-After"))
+            } catch (e: Exception) {
+                return null
+            } finally {
+                try {
+                    connection.disconnect()
+                } catch (ignored: Throwable) {
+                    // 切断できなくても結果は変わらない。
+                }
             }
-            Reply(code, body, connection.getHeaderField("Retry-After"))
+        }
+        return null
+    }
+
+    /** v3.3.5: リダイレクト先が同じホストの HTTPS のときだけ返す。 */
+    private fun allowedRedirect(fromUrl: String, location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        return try {
+            val from = URL(fromUrl)
+            val next = URL(from, location)
+            if (next.protocol != "https") return null
+            if (!next.host.equals(from.host, ignoreCase = true)) return null
+            next.toString()
         } catch (e: Exception) {
             null
-        } finally {
-            try {
-                connection.disconnect()
-            } catch (ignored: Throwable) {
-                // 切断できなくても結果は変わらない。
-            }
         }
     }
 }

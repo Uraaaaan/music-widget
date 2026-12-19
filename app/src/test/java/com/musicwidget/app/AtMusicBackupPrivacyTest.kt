@@ -176,7 +176,7 @@ class AtMusicBackupPrivacyTest {
 
     @Test
     fun thePrivacyPolicyHasTheNewSectionAndDate() {
-        val privacy = context.getString(R.string.privacy_body)
+        val privacy = PrivacyPolicy.body(context)
         assertTrue(privacy.contains("1-7. at Musicの手動引き継ぎ"))
         // v3.3-beta5: 「（追記）」の重複見出しは、既存の3・4・5章へ統合した。
         assertFalse(privacy.contains("（追記）"))
@@ -186,7 +186,7 @@ class AtMusicBackupPrivacyTest {
             )
         )
         assertTrue(privacy.contains("パスワードを忘れた場合、開発者側でも復元できません。"))
-        assertEquals("最終更新日：2026年12月18日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月19日", context.getString(R.string.privacy_updated))
     }
 
     @Test
@@ -297,13 +297,14 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
-        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
-        assertEquals(66, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
+        assertEquals(67, BuildConfig.VERSION_CODE)
         val changes = context.getString(Changelog.latestRes())
-        // v3.3.4: いまの版（3.3.4）の変更点。
-        assertTrue(changes.contains("Material 3"))
-        assertTrue(changes.contains("歌詞"))
+        // v3.3.5: いまの版（3.3.5）の変更点。
+        assertTrue(changes.contains("Apple Music"))
         assertTrue(changes.contains("再生・停止"))
+        // v3.3.4 の文面も残っている。
+        assertTrue(context.getString(Changelog.latestRes("3.3.4")).contains("Material 3"))
         // v3.3.2 の文面も残っている。
         assertTrue(context.getString(Changelog.latestRes("3.3.2")).contains("集計から除外"))
         // v3.3.1 の文面も残っている。

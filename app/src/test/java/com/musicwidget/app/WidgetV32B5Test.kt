@@ -48,8 +48,8 @@ class WidgetV32B5Test {
 
     @Test
     fun theVersionAndChangelogAreForTheCurrentBuild() {
-        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
-        assertEquals(66, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
+        assertEquals(67, BuildConfig.VERSION_CODE)
 
         // v3.2: 現在の更新ダイアログ／更新履歴は v3.2 の内容。
         val body = context.getString(R.string.update_32_changes)
@@ -175,7 +175,7 @@ class WidgetV32B5Test {
     fun nowLineAllowsTwoLinesInTheTwoRowLayouts() {
         val dir = layoutDir()
         for (name in listOf(
-            "widget_2x2_lyrics.xml", "widget_2x3.xml", "widget_2x4.xml",
+            "widget_2x3.xml", "widget_2x4.xml",
             "widget_m3_2x2.xml", "widget_m3_2x3.xml", "widget_m3_2x4.xml"
         )) {
             val text = File(dir, name).readText()

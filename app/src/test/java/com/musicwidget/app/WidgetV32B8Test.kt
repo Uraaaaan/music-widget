@@ -241,7 +241,7 @@ class WidgetV32B8Test {
     @Test
     fun lyricLayoutsHaveNoFlipperAndKeepTwoLines() {
         for (layout in listOf(
-            "widget_2x2_lyrics.xml", "widget_2x3.xml", "widget_2x4.xml",
+            "widget_2x3.xml", "widget_2x4.xml",
             "widget_m3_2x2.xml", "widget_m3_2x3.xml", "widget_m3_2x4.xml"
         )) {
             val xml = File("src/main/res/layout/$layout").readText()
@@ -369,8 +369,6 @@ class WidgetV32B8Test {
         val xml = File("src/main/res/layout/widget_2x2.xml").readText()
         assertTrue("One UI 2×2 が上寄せのまま", xml.contains("android:gravity=\"center_vertical\""))
         assertFalse("widget_root が top のまま", xml.contains("android:gravity=\"top\""))
-        val lyrics = File("src/main/res/layout/widget_2x2_lyrics.xml").readText()
-        assertTrue(lyrics.contains("android:gravity=\"center_vertical\""))
     }
 
     @Test

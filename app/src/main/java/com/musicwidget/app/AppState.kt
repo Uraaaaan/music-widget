@@ -317,11 +317,14 @@ class AppState(
         forcedUpdate = UpdateState.forced(activity)
         revision++
         if (granted) scheduleWidgetUpdate()
+        // v3.3.5: アプリを開くたび（起動・フォアグラウンド復帰）に外部設定を取りに行く。
+        // 短時間の連続 onResume は autoCheck 側の連打防止（AUTO_CHECK_INTERVAL_MS）で抑える。
+        fetchRemoteConfigInBackground()
         // v3.1.2 移植: 起動したときに一度だけ最新版を見に行く。
         if (!updateCheckStarted) {
             updateCheckStarted = true
             checkForUpdates()
-            // v3.3-beta7: 開いている間は、一定間隔でも外部設定を見に行く。
+            // v3.3.5: 開いている間の定期確認は従来どおり6時間おき。
             scheduleRemoteConfigChecks()
         }
     }
@@ -623,19 +626,13 @@ class AppState(
     var remoteVersion by mutableIntStateOf(0)
         private set
 
-    fun remoteState(): RemoteConfigState = RemoteConfigManager.state(activity)
-
     fun remoteColorPresets(): List<RemoteColorPreset> = RemoteConfigApplier.colorPresets(activity)
-
-    fun remoteWidgetPresets(): List<RemoteWidgetPreset> = RemoteConfigApplier.widgetPresets(activity)
-
-    fun remoteTips(): List<RemoteTip> = RemoteConfigApplier.tips(activity)
 
     // v3.3-beta7: 外部設定の専用画面・ON/OFF スイッチ・「今すぐ更新」は廃止した。
     // バージョン確認と同じ裏の処理で、間隔を空けて自動で取得する（[checkForUpdates]）。
 
     /**
-     * v3.3-beta7: 外部設定の自動取得（タスクキーが押されたとき・定期）。
+     * v3.3-beta7 / v3.3.5: 外部設定の自動取得（起動時・アプリを開くたび・定期）。
      *
      * 通信は裏のスレッドで行う。新しい設定が入ったときだけ画面とウィジェットを
      * 塗り直す（失敗しても今の設定は壊れないので、何も知らせない）。
@@ -643,44 +640,59 @@ class AppState(
     private fun fetchRemoteConfigInBackground() {
         if (remoteFetching) return
         remoteFetching = true
-        // v3.3.2: 裏のスレッドへ Activity ではなく applicationContext を渡す
-        // （Activity を掴んだまま通信・保存しない）。
-        val appContext = activity.applicationContext
-        Thread({
-            val applied = try {
-                RemoteConfigManager.autoCheck(appContext)
-            } catch (t: Throwable) {
-                false
-            }
-            updateCheckHandler.post {
-                remoteFetching = false
-                if (!applied) return@post
-                remoteVersion++
-                refreshAnnouncement()
-                push()
-                scheduleWidgetUpdate()
-            }
-        }, "remote-config-auto").apply { isDaemon = true }.start()
+        try {
+            // v3.3.2: 裏のスレッドへ Activity ではなく applicationContext を渡す
+            // （Activity を掴んだまま通信・保存しない）。
+            val appContext = activity.applicationContext
+            Thread({
+                val applied = try {
+                    RemoteConfigManager.autoCheck(appContext)
+                } catch (t: Throwable) {
+                    false
+                }
+                updateCheckHandler.post {
+                    remoteFetching = false
+                    if (!applied) return@post
+                    remoteVersion++
+                    refreshAnnouncement()
+                    push()
+                    scheduleWidgetUpdate()
+                }
+            }, "remote-config-auto").apply { isDaemon = true }.start()
+        } catch (t: Throwable) {
+            // v3.3.5: スレッドの作成・起動自体が失敗しても、次の取得が
+            // remoteFetching のまま止まらないように戻す。
+            remoteFetching = false
+        }
     }
 
     /** 自動取得の多重実行を防ぐ。 */
     @Volatile
     private var remoteFetching = false
 
-    /** v3.3-beta7: 外部設定の定期取得の間隔と、その予約。 */
+    /** v3.3-beta7 / v3.3.5: 開いている間の定期取得（6時間おき）の予約。 */
     private val remoteCheckHandler = Handler(Looper.getMainLooper())
     private val remoteCheckTask = object : Runnable {
         override fun run() {
             if (activity.isDestroyed || activity.isFinishing) return
             fetchRemoteConfigInBackground()
-            remoteCheckHandler.postDelayed(this, RemoteConfigManager.AUTO_CHECK_INTERVAL_MS)
+            remoteCheckHandler.postDelayed(this, RemoteConfigManager.PERIODIC_CHECK_INTERVAL_MS)
         }
     }
 
     /** アプリが開いている間、一定間隔で外部設定を見に行く（6時間おき）。 */
     private fun scheduleRemoteConfigChecks() {
         remoteCheckHandler.removeCallbacks(remoteCheckTask)
-        remoteCheckHandler.postDelayed(remoteCheckTask, RemoteConfigManager.AUTO_CHECK_INTERVAL_MS)
+        remoteCheckHandler.postDelayed(remoteCheckTask, RemoteConfigManager.PERIODIC_CHECK_INTERVAL_MS)
+    }
+
+    /**
+     * v3.3.5: Activity の破棄時に、予約済みの定期タスクと未処理の UI コールバックを解除する。
+     * main looper のキューが AppState → Activity を掴んだままにしないため。
+     */
+    fun dispose() {
+        remoteCheckHandler.removeCallbacks(remoteCheckTask)
+        updateCheckHandler.removeCallbacksAndMessages(null)
     }
 
     fun setRemoteColorPreset(id: String) {
@@ -765,17 +777,6 @@ class AppState(
         push()
     }
 
-    fun shapeLabel(value: String): String = activity.getString(
-        when (value) {
-            OneUiShape.LEAF_A -> R.string.shape_leaf_a
-            OneUiShape.LEAF_B -> R.string.shape_leaf_b
-            OneUiShape.DROP_RIGHT -> R.string.shape_drop_right
-            OneUiShape.DROP_LEFT -> R.string.shape_drop_left
-            OneUiShape.ROUND -> R.string.shape_round
-            else -> R.string.shape_standard
-        }
-    )
-
     fun setRim(enabled: Boolean) {
         WidgetPrefs.setGlassRim(activity, enabled)
         push()
@@ -830,15 +831,6 @@ class AppState(
         }
         push()
     }
-
-    /** いまプレビューしているサイズの幅（dp）。2×2 専用スタイルの判定に使う。 */
-    private fun sizeWidthDp(): Float = when (sizeIndex) {
-        0, 3 -> 170f
-        1, 4 -> 255f
-        else -> 340f
-    }
-
-    private fun sizeTwoRows(): Boolean = sizeIndex >= 3
 
     fun setM3Button(value: String) {
         WidgetPrefs.setM3ButtonShape(activity, value)
@@ -1446,16 +1438,6 @@ class AppState(
         return parts.joinToString(" ・ ")
     }
 
-    fun m3ColorLabel(value: String): String = activity.getString(
-        when (value) {
-            M3Style.COLOR_AUTO -> R.string.m3_color_auto
-            M3Style.COLOR_ALBUM -> R.string.m3_color_album
-            M3Style.COLOR_DARK -> R.string.m3_color_dark
-            M3Style.COLOR_LIGHT -> R.string.m3_color_light
-            else -> R.string.m3_color_dynamic
-        }
-    )
-
     /**
      * v3.3-beta1: 枠・ジャケット・ボタンの形は、35 種類のカタログ
      * （[WidgetShapes]）の名前をそのまま使う。
@@ -1463,8 +1445,6 @@ class AppState(
     fun m3ContainerLabel(value: String): String = activity.getString(
         WidgetShapes.labelRes(M3Style.containerShape(value))
     )
-
-    fun m3ArtLabel(value: String): String = activity.getString(WidgetShapes.labelRes(value))
 
     /** v3.1-beta1: スタイル名。 */
     fun m3DesignLabel(value: String): String = activity.getString(
@@ -1476,40 +1456,6 @@ class AppState(
             M3Design.VINYL -> R.string.design_vinyl
             M3Design.FULL_COVER -> R.string.design_full_cover
             else -> R.string.design_classic
-        }
-    )
-
-    /** v3.1-beta1: 背景色ソース名。 */
-    fun m3BgLabel(value: String): String = activity.getString(
-        when (value) {
-            M3Background.ALBUM -> R.string.m3_bg_album
-            M3Background.TWOTONE -> R.string.m3_bg_twotone
-            M3Background.BLUR -> R.string.m3_bg_blur
-            M3Background.MANUAL -> R.string.m3_bg_manual
-            M3Background.NONE -> R.string.m3_bg_none
-            else -> R.string.m3_bg_dynamic
-        }
-    )
-
-    fun m3ButtonLabel(value: String): String = activity.getString(WidgetShapes.labelRes(value))
-
-    private fun modeLabel(value: String): String = activity.getString(
-        when (value) {
-            AppTheme.MODE_LIGHT -> R.string.mode_light
-            AppTheme.MODE_DARK -> R.string.mode_dark
-            else -> R.string.mode_system
-        }
-    )
-
-    private fun colorLabel(value: String): String = activity.getString(
-        when (value) {
-            AppTheme.COLOR_RED -> R.string.color_red
-            AppTheme.COLOR_BLUE -> R.string.color_blue
-            AppTheme.COLOR_PURPLE -> R.string.color_purple
-            AppTheme.COLOR_GREEN -> R.string.color_green
-            AppTheme.COLOR_MONO -> R.string.color_mono
-            AppTheme.COLOR_CUSTOM -> R.string.color_custom
-            else -> R.string.color_dynamic
         }
     )
 

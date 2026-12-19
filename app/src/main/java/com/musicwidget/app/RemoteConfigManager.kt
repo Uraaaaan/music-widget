@@ -118,13 +118,19 @@ object RemoteConfigManager {
     data class UpdateOutcome(val status: String, val state: RemoteConfigState)
 
     /**
-     * v3.3-beta7: 自動取得の間隔（6時間）。
+     * v3.3.5: 自動取得の「連打防止」の最小間隔（10秒）。
      *
-     * アプリの起動時（バージョン確認と同時）と、開いている間の定期確認で使う。
-     * 何度も起動しても通信が増えないよう、前回の試行からこの時間が経つまで
-     * 取りに行かない。
+     * 以前は 6時間に1回の制限で、アプリを開き直しても新しいお知らせをすぐ
+     * 拾えなかった。v3.3.5 からはアプリを開くたび（起動・フォアグラウンド復帰）に
+     * 取得しに行き、この短い間隔だけ連続の再取得を抑える。
      */
-    const val AUTO_CHECK_INTERVAL_MS: Long = 6L * 60L * 60L * 1000L
+    const val AUTO_CHECK_INTERVAL_MS: Long = 10_000L
+
+    /**
+     * v3.3.5: アプリを開いている間の定期確認の間隔（従来どおり6時間）。
+     * 開き直さなくても、長時間開いているときはこの間隔で更新を拾う。
+     */
+    const val PERIODIC_CHECK_INTERVAL_MS: Long = 6L * 60L * 60L * 1000L
 
     /**
      * v3.3-beta7: 外部設定は「標準機能」になった。
@@ -137,8 +143,8 @@ object RemoteConfigManager {
     fun isEnabled(context: Context): Boolean = true
 
     /**
-     * v3.3-beta7: 裏の自動取得。前回の試行から [AUTO_CHECK_INTERVAL_MS] 以内なら
-     * 何もしない（通信の回数を増やさない）。
+     * v3.3-beta7 / v3.3.5: 裏の自動取得。前回の試行から [AUTO_CHECK_INTERVAL_MS]
+     * （ごく短い連打防止の間隔）以内なら何もしない。それ以外は毎回取りに行く。
      *
      * 見つかった設定が前回と同じ（configVersion も内容も同じ）でも、保存と検証は
      * 行う（`OK` を返す）。失敗しても今の設定は壊れない。
@@ -382,10 +388,6 @@ object RemoteConfigManager {
         if (!fileOps.delete(dir)) ok = false
         return ok
     }
-
-    private fun configFile(context: Context) = File(directory(context), FILE_CONFIG)
-
-    private fun signatureFile(context: Context) = File(directory(context), FILE_SIG)
 
     private fun currentFile(context: Context) = File(directory(context), FILE_CURRENT)
 

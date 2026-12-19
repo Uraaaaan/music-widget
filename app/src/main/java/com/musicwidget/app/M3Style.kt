@@ -58,21 +58,13 @@ object M3Style {
     const val ART_SQUARE = "square"
     const val ART_SCALLOP = "scallop"
 
-    /** v3.3-beta1: ジャケットは 35 種類の形から選ぶ。 */
-    val ART_SHAPES = WidgetShapes.IDS
-
     // --------------------------------------------------------- button frame --
     const val BUTTON_CIRCLE = "circle"
     const val BUTTON_ROUND = "round"
-    const val BUTTON_SQUARE = "square"
     const val BUTTON_SCALLOP = "scallop"
-
-    /** v3.3-beta1: ボタンの形も 35 種類から選ぶ。 */
-    val BUTTON_SHAPES = WidgetShapes.IDS
 
     /** Corner radius of a rounded-square album art, as a fraction of its size. */
     const val ART_SQUIRCLE_RATIO = 0.2f
-    const val ART_SQUARE_RATIO = 0.06f
 
     /** The colour roles the widget paints with. */
     data class Palette(

@@ -39,10 +39,6 @@ object ExpressiveMotion {
     fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.8f, stiffness = 380f)
 
-    /** 小さくて速い反応（押し込み・チップ）。 */
-    fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.6f, stiffness = 800f)
-
     /** ゆったりした移動（大きなレイアウト変化）。 */
     fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.8f, stiffness = 200f)
@@ -54,30 +50,6 @@ object ExpressiveMotion {
     /** すばやい色・フェード。 */
     fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 1f, stiffness = 3800f)
-
-    /**
-     * v3.1-beta7: 下部フローティングバー（島）の**横バネ**。
-     *
-     * 本人の「バーが横バネ対応してくれるとありがまい」を受けて、`Nowbar Hub v1.2`
-     * と同じ `Spring.StiffnessLow`（200f）＋ `Spring.DampingRatioMediumBouncy`（0.5）に。
-     * ゆっくり動いて、行き過ぎてから「びよん」と戻る。
-     */
-    fun <T> horizontalSpringSpec(): FiniteAnimationSpec<T> =
-        spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        )
-
-    /**
-     * v3.1-beta9: 下部の島のピルが横にすべるバネ。
-     *
-     * 本人の「StiffnessMedium は速すぎる」という指摘（別アプリ）と、
-     * Music Widget の「横バネがほしい」を受けて、Nowbar Hub の 200f より
-     * もう一段遅い **150f**、減衰は 0.58 にした。約 0.9 秒で、行き過ぎて
-     * から戻る幅がはっきり見える。「早すぎず気持ちよく弾む」ための値。
-     */
-    fun <T> islandSpringSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.58f, stiffness = 150f)
 
     /**
      * v2.1-beta3.0.3: 押し込み → 離したときの跳ね返り。

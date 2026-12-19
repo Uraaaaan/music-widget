@@ -554,9 +554,6 @@ object TintInk {
     /** 幕の色に合う文字色（暗い幕→白、明るい幕→黒。従来の単純な判定）。 */
     fun ink(argb: Int): Int = if (isLight(argb)) DARK else WHITE
 
-    /** 幕の一番下の不透明度（従来の目安。実際の決定は [chooseInk]）。 */
-    fun veilAlpha(argb: Int): Int = if (isLight(argb)) LIGHT_VEIL_ALPHA else DARK_VEIL_ALPHA
-
     /**
      * ジャケットから取った色を、幕に向いた「暗すぎず・明るすぎない」トーンにする。
      *

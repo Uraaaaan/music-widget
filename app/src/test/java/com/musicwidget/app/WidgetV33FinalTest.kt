@@ -525,7 +525,8 @@ class WidgetV33FinalTest {
     @Test
     fun everyAlertDialogIgnoresTapsOutside() {
         val expected = mapOf(
-            "SettingsScreens.kt" to 5,
+            // v3.3.5: 設定 > at Music に「曲を除外する」の選択ダイアログを1つ足した（5 → 6）。
+            "SettingsScreens.kt" to 6,
             // v3.3.2: 「集計から除外」の確認ダイアログを足した（2つ）。
             "MusicNowScreen.kt" to 2,
             "UpdateNotice.kt" to 4,
@@ -546,14 +547,14 @@ class WidgetV33FinalTest {
 
     @Test
     fun theVersionIsTheFinalThirtyThree() {
-        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
-        assertEquals(66, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
+        assertEquals(67, BuildConfig.VERSION_CODE)
     }
 
     @Test
     fun thePrivacyPolicyIsTheFinalThirtyThreeText() {
-        val body = string(R.string.privacy_body)
-        assertEquals("最終更新日：2026年12月18日", string(R.string.privacy_updated))
+        val body = PrivacyPolicy.body(context)
+        assertEquals("最終更新日：2026年12月19日", string(R.string.privacy_updated))
         assertTrue("外部設定の自動取得の節が無い", body.contains("2-4. 外部設定データの自動取得"))
         assertTrue("6時間ごとの取得を書いていない", body.contains("6時間ごと"))
         assertTrue(

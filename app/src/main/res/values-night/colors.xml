@@ -8,14 +8,11 @@
     <color name="card_bg">#1C1C1E</color>
     <color name="text_primary">#F5F6F8</color>
     <color name="text_secondary">#9BA1AA</color>
-    <color name="ok">#2ECC8A</color>
-    <color name="off">#FF6B5E</color>
     <color name="widget_text">#FFFFFFFF</color>
 
     <!-- Material 3 widget: baseline M3 dark tonal palette (pre Android 12). -->
     <color name="m3_surface">#211F26</color>
     <color name="m3_on_surface">#E6E1E5</color>
-    <color name="m3_on_surface_variant">#CAC4D0</color>
     <color name="m3_accent">#4F378B</color>
     <color name="m3_on_accent">#EADDFF</color>
 
@@ -24,6 +21,4 @@
     <color name="surface_subtle">#2A2A2E</color>
     <color name="surface_subtle_stroke">#3E4046</color>
 
-    <color name="seg_container">#2A2A2E</color>
-    <color name="seg_selected">#3E4046</color>
 </resources>

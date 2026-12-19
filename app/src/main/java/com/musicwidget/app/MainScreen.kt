@@ -207,19 +207,6 @@ private fun DesignTab(state: AppState) {
  */
 internal const val TWO_BY_TWO_INDEX = 3
 
-/** 下部グラデーションの色の名前（カードの1行目）。 */
-@Composable
-internal fun stockGradientLabel(mode: String): String = stringRes(
-    when (mode) {
-        // v3.2.2: ジャケットの色に応じて白 / 黒を自動で選ぶ「自動」。
-        WidgetPrefs.STOCK_GRADIENT_AUTO -> R.string.stock_gradient_auto
-        WidgetPrefs.STOCK_GRADIENT_WHITE -> R.string.stock_gradient_white
-        WidgetPrefs.STOCK_GRADIENT_ALBUM -> R.string.stock_gradient_album
-        WidgetPrefs.STOCK_GRADIENT_CUSTOM -> R.string.stock_gradient_custom
-        else -> R.string.stock_gradient_black
-    }
-)
-
 /**
  * v3.2.1: One UI 2×2 の「下部グラデーション」の設定。
  *
@@ -1566,16 +1553,6 @@ private fun M3Swatch(kind: String) {
         else -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE6E7EA)))
     }
     Box(Modifier.size(22.dp).clip(CircleShape).background(brush))
-}
-
-@Composable
-private fun ShapeIcon(res: Int) {
-    Icon(
-        painter = painterResource(res),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(22.dp)
-    )
 }
 
 

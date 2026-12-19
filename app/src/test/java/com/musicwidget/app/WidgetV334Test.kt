@@ -192,10 +192,11 @@ class WidgetV334Test {
     }
 
     @Test
-    fun unsupportedActionsAreNotTreatedAsOptimisticSuccess() {
-        // 実セッションは一時停止中（ACTION_PLAY が無い特殊なセッション）。
-        // ビット判定は実セッションの状態で行うため、対応外なら楽観表示も変えず、
-        // 音楽アプリも勝手に起こさない（v3.3.4 監査 P0）。
+    fun actionWithoutMatchingBitStillTriesTheTransportInsteadOfSilentlyReturning() {
+        // v3.3.5: 実セッションは一時停止中（ACTION_PLAY が無いセッション）。
+        // v3.3.4 はビット不一致で何も送らず終わっていた（無反応の原因）。
+        // いまはログを残して transportControls を試す。成功なら楽観表示を変え、
+        // 音楽アプリは勝手に起動しない。
         val fake = FakeControls(
             playbackState = state(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PAUSE.toLong())
         )
@@ -205,9 +206,9 @@ class WidgetV334Test {
         NowPlaying.isPlaying = false
 
         handleActionNow(WidgetUpdater.ACTION_TOGGLE) {
-            assertTrue("対応外の操作を送っている", fake.calls.isEmpty())
-            assertFalse("対応外なのに楽観表示を変えた", NowPlaying.isPlaying)
-            assertNull("対応外の操作で音楽アプリを起動した", shadowOf(app).nextStartedActivity)
+            assertEquals("ビット不一致でも transportControls を試みていない", listOf("play"), fake.calls.toList())
+            assertTrue("transportControls が成功したのに楽観表示を変えていない", NowPlaying.isPlaying)
+            assertNull("transportControls が成功したのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
         }
     }
 
@@ -271,9 +272,9 @@ class WidgetV334Test {
     }
 
     @Test
-    fun skipWithoutItsActionBitDoesNotWakeThePlayer() {
-        // STATE_PLAYING で ACTION_PAUSE だけ。前へ・次へのビットが無いので、
-        // 押しても音楽アプリを起動せず、ログを残して描き直しだけ行う。
+    fun skipWithoutItsActionBitStillTriesTheTransportWithoutWakingThePlayer() {
+        // v3.3.5: STATE_PLAYING で ACTION_PAUSE だけ（前へ・次へのビットが無い）。
+        // ビットだけで握りつぶさず transportControls を試す。成功なら起動しない。
         val fake = FakeControls(
             playbackState = state(PlaybackState.STATE_PLAYING, PlaybackState.ACTION_PAUSE.toLong())
         )
@@ -282,19 +283,23 @@ class WidgetV334Test {
         installLaunchable(NowPlaying.APPLE_MUSIC_PACKAGE)
 
         handleActionNow(WidgetUpdater.ACTION_NEXT) {
-            assertTrue("対応外の次へを送っている", fake.calls.isEmpty())
-            assertNull("次へ非対応なのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
+            assertEquals("ビットが無くても次へを送っていない", listOf("next"), fake.calls.toList())
+            assertNull("次への送信が成功したのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
         }
         handleActionNow(WidgetUpdater.ACTION_PREVIOUS) {
-            assertTrue("対応外の前へを送っている", fake.calls.isEmpty())
-            assertNull("前へ非対応なのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
+            assertEquals(
+                "ビットが無くても前へを送っていない",
+                listOf("next", "previous"),
+                fake.calls.toList()
+            )
+            assertNull("前への送信が成功したのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
         }
     }
 
     @Test
-    fun toggleWithNeitherPlayNorPauseBitStillFallsBackToWakingThePlayer() {
-        // 再生・停止のどちらのビットも持たない特殊なセッションだけは、
-        // 従来どおりアプリを開くフォールバックへ逃がす。
+    fun toggleWithNeitherPlayNorPauseBitStillTriesTheTransportFirst() {
+        // v3.3.5: 再生・停止のどちらのビットも持たないセッションでも、
+        // まず transportControls を試す（ビット欠如だけで起動に逃がさない）。
         val fake = FakeControls(
             playbackState = state(
                 PlaybackState.STATE_PLAYING,
@@ -306,12 +311,9 @@ class WidgetV334Test {
         installLaunchable(NowPlaying.APPLE_MUSIC_PACKAGE)
 
         handleActionNow(WidgetUpdater.ACTION_TOGGLE) {
-            assertTrue("特殊セッションなのに操作を送っている", fake.calls.isEmpty())
-            assertEquals(
-                "特殊セッションのフォールバック起動が無い",
-                PlayerOpenActivity::class.java.name,
-                shadowOf(app).nextStartedActivity?.component?.className
-            )
+            assertEquals("ビットが無くても transportControls を試みていない", listOf("pause"), fake.calls.toList())
+            assertFalse("一時停止の楽観表示にならない", NowPlaying.isPlaying)
+            assertNull("送信が成功したのに音楽アプリを起動した", shadowOf(app).nextStartedActivity)
         }
     }
 
@@ -414,6 +416,16 @@ class WidgetV334Test {
         }
     }
 
+    @Test
+    fun toggleRequiredActionBitsIncludePlayPause() {
+        val pauseOnly = MediaActionReceiver.requiredActions(WidgetUpdater.ACTION_TOGGLE, playing = true)
+        val playOnly = MediaActionReceiver.requiredActions(WidgetUpdater.ACTION_TOGGLE, playing = false)
+        assertTrue("ACTION_PLAY_PAUSE が含まれていない", pauseOnly and PlaybackState.ACTION_PLAY_PAUSE.toLong() != 0L)
+        assertTrue("ACTION_PLAY_PAUSE が含まれていない", playOnly and PlaybackState.ACTION_PLAY_PAUSE.toLong() != 0L)
+        assertTrue("再生中の向きに ACTION_PAUSE が含まれていない", pauseOnly and PlaybackState.ACTION_PAUSE.toLong() != 0L)
+        assertTrue("停止中の向きに ACTION_PLAY が含まれていない", playOnly and PlaybackState.ACTION_PLAY.toLong() != 0L)
+    }
+
     // ======================================== 2. セッション消滅時のクリア --//
 
     @Test
@@ -507,8 +519,9 @@ class WidgetV334Test {
                 last = "com.c"
             )
         )
-        // 最後に使ったアプリも無ければ選ばない。
-        assertEquals(null, pick(listOf(S("com.a", PlaybackState.STATE_PAUSED)), last = "com.x"))
+        // v3.3.5: 再生中でも最後に使ったアプリでもない一時停止セッションしか
+        // 無いときは、先頭の対応セッションを選ぶ（null にして別アプリを起こさない）。
+        assertEquals("com.a", pick(listOf(S("com.a", PlaybackState.STATE_PAUSED)), last = "com.x"))
         assertEquals(null, pick(emptyList(), last = "com.x"))
     }
 

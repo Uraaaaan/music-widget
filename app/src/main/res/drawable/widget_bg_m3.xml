@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Material 3 ウィジェット用: M3 の 28dp 角丸コンテナ。
-     色は Material You（Android 12+ のダイナミックカラー）で、
-     濃さは One UI 版と同じく setImageAlpha で与える。 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <corners android:radius="28dp" />
-    <solid android:color="@color/m3_surface" />
-</shape>

@@ -118,7 +118,8 @@ object AtMusicTransfer {
         while (index < 10_000) {
             val name = if (index == 1) base else "$stem-$index$ext"
             val candidate = File(dir, name)
-            if (!candidate.exists() && inUse[name] == null) {
+            // v3.3.5: 期限切れの使用中記録も掃除する isInUse() で判定する。
+            if (!candidate.exists() && !isInUse(candidate, nowMs)) {
                 try {
                     if (candidate.createNewFile()) return candidate
                 } catch (t: Throwable) {
@@ -136,7 +137,7 @@ object AtMusicTransfer {
             val suffix = if (attempt == 1) "" else "-$attempt"
             val name = "at-music-backup-$stamp-$token$suffix$ext"
             val candidate = File(dir, name)
-            if (candidate.exists() || inUse[name] != null) continue
+            if (candidate.exists() || isInUse(candidate, nowMs)) continue
             try {
                 if (candidate.createNewFile()) return candidate
             } catch (t: Throwable) {

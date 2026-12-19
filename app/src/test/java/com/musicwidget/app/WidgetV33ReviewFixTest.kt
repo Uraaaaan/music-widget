@@ -274,7 +274,7 @@ class WidgetV33ReviewFixTest {
 
     @Test
     fun thePrivacyPolicyRendersNewlinesAndQuotesAsText() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         assertTrue("改行が実際の改行になっていない", body.contains("\n\n"))
         assertFalse("「\\n」がそのまま出ている", body.contains("\\n"))
         assertFalse("「\\\"」がそのまま出ている", body.contains("\\\""))
@@ -290,7 +290,10 @@ class WidgetV33ReviewFixTest {
     @Test
     fun thePrivacyPolicyCoversTheAnnouncementFeature() {
         val strings = File("src/main/res/values/strings.xml").readText()
-        val body = strings.substringAfter("name=\"privacy_body\"").substringBefore("</string>")
+        // v3.3.5: 本文は aapt2 の1文字列 32KB 上限を避けるため privacy_body_1〜3 に分割。
+        val body = listOf("privacy_body_1", "privacy_body_2", "privacy_body_3").joinToString("") { name ->
+            strings.substringAfter("name=\"$name\"").substringAfter(">").substringBefore("</string>")
+        }
 
         // 1-1: 通知権限は新しい版のシステム通知だけに使い、お知らせは権限不要。
         assertTrue(
@@ -357,10 +360,10 @@ class WidgetV33ReviewFixTest {
             body.contains("- 外部設定データおよびそのキャッシュ\\n- お知らせの表示済みID\\n- 共有画像のキャッシュ")
         )
 
-        // v3.3.3: プライバシーポリシー 5 節に除外リストを追記したので、最終更新日を 2026年12月18日に更新。
+        // v3.3.5: 1-1 節・2-4 節を更新したので、最終更新日を 2026年12月19日に更新。
         assertTrue(
             "最終更新日を変えている",
-            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月18日</string>")
+            strings.contains("<string name=\"privacy_updated\">最終更新日：2026年12月19日</string>")
         )
         // XML として読めること（エスケープ漏れの検出）。
         org.json.JSONObject("{}")

@@ -21,6 +21,9 @@ object Changelog {
      * （空の文面は出さない）。
      */
     fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        // v3.3.5: Apple Music の通知 Action 対応・確定バグ修正・整理。
+        versionName.trim() == "3.3.5" || versionName.contains("3.3.5") ->
+            R.string.update_335_changes
         // v3.3.4: ボタン復旧・セッション死角・更新の軽量化・描画の安定化。
         versionName.trim() == "3.3.4" || versionName.contains("3.3.4") ->
             R.string.update_334_changes

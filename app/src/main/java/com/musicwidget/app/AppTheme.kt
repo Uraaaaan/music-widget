@@ -1,21 +1,8 @@
 package com.musicwidget.app
 
-import android.app.Activity
 import android.content.Context
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
-import androidx.core.view.WindowCompat
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.slider.Slider
-import com.google.android.material.tabs.TabLayout
 
 /**
  * v2.0-beta2 アプリテーマ: 設定画面そのものの配色。
@@ -475,125 +462,6 @@ object AppTheme {
             outline = attr(com.google.android.material.R.attr.colorOutline, 0xFF8E9099.toInt()),
             outlineVariant = attr(com.google.android.material.R.attr.colorOutlineVariant, if (dark) 0xFF3A3D44.toInt() else 0xFFE0E3E8.toInt())
         )
-    }
-
-    /**
-     * 画面に塗る。`previous` は前回塗った配色（初回はテーマの色）。
-     * 塗ったあとの配色を返すので、次に呼ぶときはそれを渡す。
-     */
-    fun applyTo(activity: Activity, previous: Scheme? = null): Scheme {
-        val dark = isNight(activity)
-        val next = scheme(activity, dark)
-        val old = previous ?: fromTheme(activity, dark)
-        // v3.3-beta2: 濃くするスイッチが入っていると、以前の配色から全役割が
-        // 変わるので、テーマ色との一致で塗り直すだけでは追いつかない。
-        // 画面は Compose が主なので、ここはウィンドウの色だけを合わせる。
-        if (old == next) return next
-
-        skin(activity.window.decorView, old, next)
-        activity.window?.let { window ->
-            window.statusBarColor = next.surface
-            window.navigationBarColor = next.surface
-            window.setBackgroundDrawable(ColorDrawable(next.surface))
-            WindowCompat.getInsetsController(window, window.decorView)
-                .isAppearanceLightStatusBars = !dark
-            WindowCompat.getInsetsController(window, window.decorView)
-                .isAppearanceLightNavigationBars = !dark
-        }
-        return next
-    }
-
-    /** View の木をたどって、テーマ色に一致する色だけを新しい役割色に差し替える。 */
-    private fun skin(view: View, old: Scheme, next: Scheme) {
-        if (view is TextView) {
-            val current = view.currentTextColor
-            val mapped = when (current) {
-                old.onSurface -> next.onSurface
-                old.onSurfaceVariant -> next.onSurfaceVariant
-                old.primary -> next.primary
-                old.onPrimary -> next.onPrimary
-                old.onPrimaryContainer -> next.onPrimaryContainer
-                old.onSecondaryContainer -> next.onSecondaryContainer
-                else -> null
-            }
-            if (mapped != null) view.setTextColor(mapped)
-        }
-
-        when (view) {
-            is MaterialButton -> {
-                view.backgroundTintList?.defaultColor?.let { tint ->
-                    when (tint) {
-                        old.primary -> view.backgroundTintList = ColorStateList.valueOf(next.primary)
-                        old.primaryContainer ->
-                            view.backgroundTintList = ColorStateList.valueOf(next.primaryContainer)
-                        old.secondaryContainer ->
-                            view.backgroundTintList = ColorStateList.valueOf(next.secondaryContainer)
-                    }
-                }
-                view.strokeColor?.defaultColor?.let { stroke ->
-                    if (stroke == old.outline || stroke == old.primary) {
-                        view.strokeColor = ColorStateList.valueOf(next.outline)
-                    }
-                }
-            }
-
-            is MaterialSwitch -> {
-                view.thumbTintList = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(next.onPrimary, next.outline)
-                )
-                view.trackTintList = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(next.primary, next.surfaceVariant)
-                )
-            }
-
-            is Slider -> {
-                view.thumbTintList = ColorStateList.valueOf(next.primary)
-                view.trackActiveTintList = ColorStateList.valueOf(next.primary)
-                view.trackInactiveTintList = ColorStateList.valueOf(next.surfaceVariant)
-                view.haloTintList = ColorStateList.valueOf(withAlpha(next.primary, 0x26))
-            }
-
-            is TabLayout -> {
-                view.setSelectedTabIndicatorColor(next.primary)
-                view.setTabTextColors(next.onSurfaceVariant, next.primary)
-                view.setTabRippleColor(ColorStateList.valueOf(withAlpha(next.primaryContainer, 0x66)))
-                view.setBackgroundColor(next.surface)
-            }
-        }
-
-        if (view is MaterialCardView) {
-            val card = view.cardBackgroundColor.defaultColor
-            when (card) {
-                old.surfaceContainer -> view.setCardBackgroundColor(next.surfaceContainer)
-                old.surfaceContainerHigh -> view.setCardBackgroundColor(next.surfaceContainerHigh)
-                old.surface -> view.setCardBackgroundColor(next.surface)
-            }
-            // MaterialCardView.getStrokeColor() は int（ColorStateList ではない）。
-            val stroke = view.strokeColor
-            if (stroke == old.outlineVariant) view.strokeColor = next.outlineVariant
-        }
-
-        val background = view.background
-        if (background is ColorDrawable) {
-            when (background.color) {
-                old.surface -> view.setBackgroundColor(next.surface)
-                old.surfaceContainer -> view.setBackgroundColor(next.surfaceContainer)
-            }
-        } else if (background is GradientDrawable) {
-            // badge_bg / value_pill のような「テーマ色の塗り」の形。
-            when (background.color?.defaultColor) {
-                old.primaryContainer ->
-                    view.backgroundTintList = ColorStateList.valueOf(next.primaryContainer)
-                old.secondaryContainer ->
-                    view.backgroundTintList = ColorStateList.valueOf(next.secondaryContainer)
-            }
-        }
-
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) skin(view.getChildAt(i), old, next)
-        }
     }
 
     // ------------------------------------------------------------- helpers --

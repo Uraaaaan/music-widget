@@ -53,6 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -68,13 +71,19 @@ import java.util.Calendar
 @Composable
 fun MusicNowScreen(state: AppState) {
     val context = LocalContext.current
+    // v3.3.5: 集計が OFF のときは 3 秒ごとの再読込を止める。
+    val atMusicOn = remember(state.revision) { state.atMusicEnabled() }
     // 再生中は数秒おきに読み直して、ヒーローの数字を生かしておく。
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state.tab) {
-        if (state.tab != MainTab.MUSIC_NOW) return@LaunchedEffect
-        while (true) {
-            delay(3_000)
-            tick++
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(state.tab, atMusicOn, lifecycleOwner) {
+        if (state.tab != MainTab.MUSIC_NOW || !atMusicOn) return@LaunchedEffect
+        // v3.3.5: 画面が前面（RESUMED）のときだけ回す（バックグラウンドでは止める）。
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(3_000)
+                tick++
+            }
         }
     }
     val period = state.musicNowPeriod
@@ -106,12 +115,11 @@ fun MusicNowScreen(state: AppState) {
         )
         // v3.2-bate13: 集計が OFF のときは、その旨を先に案内する
         // （過去の保存データは消さないので、下の集計はそのまま見せる）。
-        val atMusicOn = remember(state.revision) { state.atMusicEnabled() }
         if (!atMusicOn) {
             AtMusicOffNotice()
         }
         // v3.2-bate9: 集計のリセットは「設定 > リセット」へ集約した（画面の ↻ は廃止）。
-        MusicNowHero(snapshot, period, periods, days, state = state)
+        MusicNowHero(snapshot, periods, days, state = state)
         if (snapshot.isEmpty) {
             MusicNowEmpty()
         } else {
@@ -175,7 +183,6 @@ fun MusicNowScreen(state: AppState) {
 @Composable
 private fun MusicNowHero(
     snapshot: MusicNowRepository.MonthSnapshot,
-    period: MusicNowRepository.Period,
     periods: List<MusicNowRepository.PeriodLabel>,
     days: List<MusicNowRepository.DayStat>,
     state: AppState
@@ -397,7 +404,8 @@ private fun TrendGraph(
             drawPath(path, barPaint)
         }
         // ---- 右上がり矢印 ----
-        val arrow = arrowPoints(heights, w, h)
+        val arrow = arrowPoints(heights, w, h, bottom)
+        if (arrow.size < 2) return@Canvas
         val stroke = 3.6f.dp.toPx()
         val tip = arrow.last()
         val prev = arrow[arrow.size - 2]
@@ -479,9 +487,15 @@ internal const val TREND_BAR_MAX_FRACTION = 0.72f
  * 矢印だけ 0.80h ＋ 0.06h 上を通していたため、棒とずれて浮いて見えていた
  * （本人の「矢印がグラフの中央を通ってない」）。棒と同じ式（上端）に合わせる。
  */
-internal fun arrowPoints(heights: List<Float>, width: Float, height: Float): List<Offset> {
-    if (heights.isEmpty()) return listOf(Offset(0f, height), Offset(width, 0f))
-    val bottom = height - 1f
+internal fun arrowPoints(
+    heights: List<Float>,
+    width: Float,
+    height: Float,
+    bottomPx: Float = height - 1f
+): List<Offset> {
+    if (heights.isEmpty()) return listOf(Offset(0f, bottomPx), Offset(width, 0f))
+    // v3.3.5: 棒グラフと同じ基準（h - 1dp）を共有できるよう bottomPx を受け取る。
+    val bottom = bottomPx.coerceIn(0f, height)
     val maxBar = height * TREND_BAR_MAX_FRACTION
     val barW = width / heights.size
     return heights.mapIndexed { index, value ->
@@ -606,13 +620,8 @@ private fun TopSongsCard(
                     if (index != songs.lastIndex) Spacer(Modifier.height(10.dp))
                 }
             }
-            // v3.3.2: 長押しで「集計から除外」できることを、1行だけ案内する。
-            Spacer(Modifier.height(10.dp))
-            Text(
-                stringRes(R.string.music_now_exclude_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // v3.3.5: 長押しの案内テキストは削除した（本人の指定）。長押しで集計から
+            // 除外できる機能自体は SongRow の onLongPress としてそのまま残している。
         }
     }
 }

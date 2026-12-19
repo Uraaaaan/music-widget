@@ -500,7 +500,7 @@ class WidgetV32B14Test {
 
     @Test
     fun thePrivacyPolicyMatchesTheBehaviour() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         // at Music は新規インストール・完全初期化で OFF。
         assertTrue(
             "at Music の初期値が OFF と書かれていない",

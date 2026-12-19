@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1012,11 +1014,14 @@ private fun AtMusicDetail(state: AppState) {
  * v3.3.2: 設定 > at Music の「除外した曲」。
  *
  * 長押しで除外した曲をここに並べ、1曲ずつ・まとめて戻せる。除外は保存データを
- * 消さずに読み出し時に外しているだけなので、戻すと回数・再生時間も元に戻る。
+ * 消さずに読み出し時に外しているだけなので、戻すと回数・再生時間も元に戻る。 *
+ * v3.3.5: 長押しだけでなく、このカードの「＋ 曲を除外する」から記録されている
+ * 曲を選んで除外できるようにした（一覧はダイアログ）。
  */
 @Composable
 private fun AtMusicExcludedCard(state: AppState) {
     val entries = remember(state.revision) { state.musicNowExcluded() }
+    var picking by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -1075,8 +1080,125 @@ private fun AtMusicExcludedCard(state: AppState) {
                     Text(stringRes(R.string.at_music_excluded_restore_all))
                 }
             }
+            // v3.3.5: 記録されている曲から選んで除外する導線。
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = { picking = true }) {
+                Text(stringRes(R.string.at_music_exclude_add))
+            }
         }
     }
+    if (picking) {
+        AtMusicExcludePicker(state = state, onDismiss = { picking = false })
+    }
+}
+
+/**
+ * v3.3.5: 記録されている曲から、集計から除外する曲を選ぶダイアログ。
+ *
+ * 一覧は [MusicNowRepository.recordedSongs]（再生回数の多い順、除外済みは出さない）。
+ * 曲名・アーティスト名で絞り込める。曲をタップすると、長押しと同じ
+ * [AppState.excludeMusicNowTrack] で除外リストに追加して閉じる。
+ *
+ * 導線が「曲を除外する」ボタンなので、タップのたびの確認ダイアログは挟まない
+ * （誤って除外しても、このカードの一覧からすぐ戻せる）。
+ */
+@Composable
+private fun AtMusicExcludePicker(state: AppState, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val songs = remember(state.revision) { MusicNowRepository.recordedSongs(context) }
+    var query by remember { mutableStateOf("") }
+    val shown = remember(songs, query) {
+        MusicNowRepository.filterRecordedSongs(songs, query)
+    }
+    BackHandler { onDismiss() }
+    AlertDialog(
+        // v3.3: 範囲外をタップしても閉じない（誤操作で入力・確認を消さない）。
+        properties = DialogProperties(dismissOnClickOutside = false),
+        onDismissRequest = onDismiss,
+        title = { Text(stringRes(R.string.at_music_exclude_pick_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth().imePadding()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text(stringRes(R.string.at_music_exclude_pick_search)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                when {
+                    songs.isEmpty() -> Text(
+                        stringRes(R.string.at_music_exclude_pick_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    shown.isEmpty() -> Text(
+                        stringRes(R.string.at_music_exclude_pick_no_match),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        for ((index, song) in shown.withIndex()) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        state.excludeMusicNowTrack(song.title, song.artist)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        song.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (song.artist.isNotBlank()) {
+                                        Text(
+                                            song.artist,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringRes(R.string.music_now_plays, song.plays),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (index != shown.lastIndex) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringRes(R.string.at_music_exclude_pick_close))
+            }
+        }
+    )
 }
 
 // ---------------------------------------------------------------- ラボ --
@@ -1536,13 +1658,16 @@ private fun MiscDetail(state: AppState) {
  */
 @Composable
 private fun PrivacyDetail() {
+    val context = LocalContext.current
+    // v3.3.5: 本文は aapt2 の1文字列 32KB 上限を避けるため3つのリソースに分かれている。
+    val body = remember { PrivacyPolicy.body(context) }
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Text(
-                stringRes(R.string.privacy_body),
+                body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight

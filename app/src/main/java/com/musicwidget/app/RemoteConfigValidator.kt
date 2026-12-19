@@ -98,13 +98,13 @@ object RemoteConfigValidator {
         // 厳格に見る（`1.9` を 1 に切り捨てて受理しない）。
         val schemaValue = root.opt("schemaVersion")
         if (schemaValue !is Number) return fail(RemoteConfigStatus.INVALID, "schemaVersion type")
-        val schema = strictInt(schemaValue, "schemaVersion", 0, 1_000_000) ?: return fail(RemoteConfigStatus.INVALID, "schemaVersion")
+        val schema = strictInt(schemaValue, 0, 1_000_000) ?: return fail(RemoteConfigStatus.INVALID, "schemaVersion")
         if (schema != REMOTE_SCHEMA_VERSION) {
             return fail(RemoteConfigStatus.INVALID, "schemaVersion")
         }
         val versionValue = root.opt("configVersion")
         if (versionValue !is Number) return fail(RemoteConfigStatus.INVALID, "configVersion type")
-        val configVersion = strictInt(versionValue, "configVersion", 1, 1_000_000) ?: return fail(
+        val configVersion = strictInt(versionValue, 1, 1_000_000) ?: return fail(
             RemoteConfigStatus.INVALID, "configVersion"
         )
         val generatedAt = parseInstant(root.optString("generatedAt"))
@@ -125,7 +125,7 @@ object RemoteConfigValidator {
 
         val minAppValue = root.opt("minAppVersionCode") ?: 0
         if (minAppValue !is Number) return fail(RemoteConfigStatus.INVALID, "minAppVersionCode type")
-        val minApp = strictInt(minAppValue, "minAppVersionCode", 0, 1_000_000)
+        val minApp = strictInt(minAppValue, 0, 1_000_000)
             ?: return fail(RemoteConfigStatus.INVALID, "minAppVersionCode")
         if (minApp > appVersionCode) return fail(RemoteConfigStatus.OLD_APP, "minAppVersionCode")
 
@@ -249,7 +249,8 @@ object RemoteConfigValidator {
         if (raw !is String) throw Invalid("announcement $key type")
         val text = raw.trim()
         if (text.isEmpty()) throw Invalid("announcement $key empty")
-        if (raw.length > max) throw Invalid("announcement $key length")
+        // v3.3.5: 上限は返す文字列（trim 後）で判定する。
+        if (text.length > max) throw Invalid("announcement $key length")
         return text
     }
 
@@ -262,7 +263,7 @@ object RemoteConfigValidator {
         return raw.trim()
     }
 
-    /** お知らせの版の範囲（`3.3` など [UpdateChecker] が讀める形だけ）。 */
+    /** お知らせの版の範囲（`3.3` など [UpdateChecker] が読める形だけ）。 */
     private fun optionalVersion(obj: JSONObject, key: String): String? {
         val text = optionalText(obj, key, MAX_ANNOUNCEMENT_VERSION) ?: return null
         if (text.isEmpty()) return null
@@ -307,7 +308,7 @@ object RemoteConfigValidator {
                 RemoteLabSpec.Kind.INT -> {
                     val value = obj.opt(key)
                     if (value !is Number) throw Invalid("lab $key not a number")
-                    val number = strictInt(value, "lab $key", spec.min, spec.max)
+                    val number = strictInt(value, spec.min, spec.max)
                         ?: throw Invalid("lab $key range")
                     out[key] = RemoteLabValue.Number(number)
                 }
@@ -388,7 +389,15 @@ object RemoteConfigValidator {
         return items.map { obj ->
             val id = id(obj, expectedTarget, seen)
             val target = text(obj, "target", 20) ?: expectedTarget
-            if (target != expectedTarget && target != "title" && target != "artist") {
+            // v3.3.5: titleNormalization は曲名・アーティスト名の両方のルールを
+            // 持てる（target は title / artist）。lyricsNormalization は
+            // 歌詞用だけ（target は lyrics）に限る。
+            val allowedTargets = if (expectedTarget == "title") {
+                setOf("title", "artist")
+            } else {
+                setOf(expectedTarget)
+            }
+            if (target !in allowedTargets) {
                 throw Invalid("normalization target")
             }
             val rulesJson = obj.optJSONArray("rules") ?: JSONArray()
@@ -514,7 +523,7 @@ object RemoteConfigValidator {
      *
      * @return 受理できれば Int。拒否なら null（呼び出し側が全体を拒否する）。
      */
-    private fun strictInt(raw: Any?, field: String, min: Int, max: Int): Int? {
+    private fun strictInt(raw: Any?, min: Int, max: Int): Int? {
         if (raw == null) return null
         if (raw !is Number) return null
         val value = raw.toDouble()
@@ -528,7 +537,9 @@ object RemoteConfigValidator {
     /** 任意の整数項目（欠落は [fallback]、不正は拒否）。 */
     private fun optionalInt(raw: Any?, field: String, min: Int, max: Int, fallback: Int): Int {
         if (raw == null) return fallback
-        return strictInt(raw, field, min, max) ?: throw Invalid("$field")
+        // v3.3.5: JSON の明示的な null も欠落と同じ扱い（既定値へ）。
+        if (raw == JSONObject.NULL) return fallback
+        return strictInt(raw, min, max) ?: throw Invalid("$field")
     }
 
     private fun array(root: JSONObject, key: String, max: Int): List<JSONObject> {
@@ -562,7 +573,7 @@ object RemoteConfigValidator {
 
     /** #RRGGBB / #AARRGGBB だけ。null / 欠落は null（既定値へ）。 */
     fun color(raw: Any?, field: String): Int? {
-        if (raw == null) return null
+        if (raw == null || raw == JSONObject.NULL) return null
         if (raw !is String) throw Invalid("$field type")
         if (!COLOR_PATTERN.matches(raw)) throw Invalid("$field color")
         val hex = raw.removePrefix("#")
@@ -607,7 +618,11 @@ object RemoteConfigValidator {
                     depth++
                     if (depth > MAX_DEPTH) return false
                 }
-                '}', ']' -> depth--
+                '}', ']' -> {
+                    depth--
+                    // v3.3.5: 対応する開き括弧が無い閉じ括弧（例: `}{`）を弾く。
+                    if (depth < 0) return false
+                }
             }
         }
         return depth == 0

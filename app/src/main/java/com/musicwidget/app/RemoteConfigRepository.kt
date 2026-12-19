@@ -60,8 +60,7 @@ object RemoteConfigRepository {
     data class FetchResult(
         val ok: Boolean,
         val status: String,
-        val bytes: ByteArray? = null,
-        val finalUrl: String? = null
+        val bytes: ByteArray? = null
     )
 
     /** config と sig の組。 */
@@ -177,7 +176,7 @@ object RemoteConfigRepository {
                         val stream = connection.inputStream
                         val bytes = readLimited(stream, maxBytes)
                             ?: return FetchResult(false, RemoteConfigStatus.TOO_LARGE)
-                        return FetchResult(true, RemoteConfigStatus.OK, bytes, current)
+                        return FetchResult(true, RemoteConfigStatus.OK, bytes)
                     }
                     if (code in REDIRECT_CODES) {
                         val location = connection.getHeaderField("Location")

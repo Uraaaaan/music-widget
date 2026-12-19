@@ -37,6 +37,12 @@ object MusicNowExclusions {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
+     * v3.3.5: 読み書きの排他。exclude / restore / restoreAll / clear は
+     * 読み出し→変更→書き込みの間に別スレッドが入ると変更を失うため、まとめて同期する。
+     */
+    private val lock = Any()
+
+    /**
      * v3.3.3: **テスト専用**。Editor を包んで `commit()` の失敗を再現する。
      *
      * [MusicNowRepository.editorDecorator] と同じく、実機では作れない
@@ -71,7 +77,7 @@ object MusicNowExclusions {
      *
      * 同じ曲を二重に持たないよう、ID で確かめてから足す。
      */
-    fun exclude(context: Context, title: String, artist: String): Boolean {
+    fun exclude(context: Context, title: String, artist: String): Boolean = synchronized(lock) {
         val key = MusicNowRepository.songKey(title, artist)
         if (key.isBlank() || title.isBlank()) return false
         val current = entries(context)
@@ -82,7 +88,7 @@ object MusicNowExclusions {
     }
 
     /** 除外を取り消す（元の履歴・秒数がそのまま戻る）。入っていなければ false。 */
-    fun restore(context: Context, key: String): Boolean {
+    fun restore(context: Context, key: String): Boolean = synchronized(lock) {
         val current = entries(context)
         val next = current.filterNot { it.key == key }
         if (next.size == current.size) return false
@@ -90,16 +96,18 @@ object MusicNowExclusions {
     }
 
     /** すべての除外を取り消す。 */
-    fun restoreAll(context: Context): Boolean {
+    fun restoreAll(context: Context): Boolean = synchronized(lock) {
         if (entries(context).isEmpty()) return false
         return write(context, emptyList())
     }
 
     /** 完全初期化用。保存領域ごと消す（消せたかを返す）。 */
-    fun clear(context: Context): Boolean = try {
-        decorate(prefs(context).edit().clear()).commit()
-    } catch (t: Throwable) {
-        false
+    fun clear(context: Context): Boolean = synchronized(lock) {
+        try {
+            decorate(prefs(context).edit().clear()).commit()
+        } catch (t: Throwable) {
+            false
+        }
     }
 
     /** テスト用: 初期状態に戻す。 */

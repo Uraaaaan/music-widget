@@ -3,7 +3,6 @@
     <!-- Android 14+: Material 3 widget colors follow the system wallpaper palette. -->
     <color name="m3_surface">@android:color/system_surface_container_light</color>
     <color name="m3_on_surface">@android:color/system_on_surface_light</color>
-    <color name="m3_on_surface_variant">@android:color/system_on_surface_variant_light</color>
     <color name="m3_accent">@android:color/system_primary_container_light</color>
     <color name="m3_on_accent">@android:color/system_on_primary_container_light</color>
 </resources>

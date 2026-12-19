@@ -22,7 +22,8 @@ object SessionAccess {
      *     Apple Music by default) — v2.0-beta3. Before this, a stopped Apple Music
      *     could lose to a dormant Amazon Music session and the widget would open
      *     and control the wrong app,
-     *  3. the first supported session.
+     *  3. the app the user last drove from the widget,
+     *  4. the first supported session.
      *
      * Only apps the user switched on in 設定・更新 → 対応アプリ take part.
      */
@@ -67,7 +68,11 @@ object SessionAccess {
      * 1. STATE_PLAYING
      * 2. STATE_BUFFERING / STATE_CONNECTING
      * 3. 最後に使ったアプリ（固定順ではなく [last]）
-     * それ以外は null。
+     * 4. それでも決まらないときは先頭の対応セッション（v3.3.5: 最後の砦。
+     *    再生中でも最後に使ったアプリでもない一時停止セッションだけが残っている
+     *    ときに null を返して別アプリを起動してしまうのを防ぐ）。
+     *
+     * 候補が空なら null。
      */
     internal fun <T> pickByPriority(
         items: List<T>,
@@ -75,6 +80,7 @@ object SessionAccess {
         stateOf: (T) -> Int?,
         last: String?
     ): T? {
+        if (items.isEmpty()) return null
         items.firstOrNull { stateOf(it) == PlaybackState.STATE_PLAYING }?.let { return it }
         items.firstOrNull {
             val s = stateOf(it)
@@ -83,7 +89,7 @@ object SessionAccess {
         if (last != null) {
             items.firstOrNull { packageOf(it) == last }?.let { return it }
         }
-        return null
+        return items.firstOrNull()
     }
 
     /**

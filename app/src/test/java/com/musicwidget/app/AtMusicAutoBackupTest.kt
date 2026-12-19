@@ -241,7 +241,7 @@ class AtMusicAutoBackupTest {
 
     @Test
     fun thePrivacyPolicyDescribesAutoBackupVerbatim() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         for (phrase in listOf(
             "1-8. at Musicの再生履歴の自動バックアップ",
             "Android OSが提供する自動バックアップ機能（Auto Backup）を利用し、at Musicの再生履歴をバックアップ対象とします",
@@ -252,7 +252,7 @@ class AtMusicAutoBackupTest {
         )) {
             assertTrue("記載が無い: $phrase", body.contains(phrase))
         }
-        assertEquals("最終更新日：2026年12月18日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月19日", context.getString(R.string.privacy_updated))
         // 既存の章（通知・LRCLIB・引き継ぎ）は消さない。
         assertTrue(body.contains("通知へのアクセス権限"))
         assertTrue(body.contains("LRCLIB"))

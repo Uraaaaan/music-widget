@@ -1,5 +1,6 @@
 package com.musicwidget.app
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -11,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import java.util.Locale
 
 /**
  * Handles the widget's previous / play-pause / next buttons.
@@ -45,6 +47,12 @@ import android.util.Log
  *  - 通知へのアクセスが未許可なら、音楽アプリを起こさず案内（設定画面）を開く
  *  - 連打時は楽観表示（[NowPlaying.isOptimisticHold]）中なら [NowPlaying.isPlaying] を
  *    基準に反転する
+ *
+ * v3.3.5: Apple Music（com.apple.android.music）だけは MediaSession の transportControls を
+ * 無視する。実機で確認したとおり、Apple Music 自身の通知 Action の PendingIntent を送る
+ * 経路（前のアイテム / 一時停止・再生トグル / 次のアイテム）なら確実に動くため、
+ * Apple Music のときだけ通知 Action を最優先し、見つからないときは従来の
+ * transportControls → 起動フォールバックへ戻す。Spotify などは従来どおり。
  */
 class MediaActionReceiver : BroadcastReceiver() {
 
@@ -107,9 +115,23 @@ class MediaActionReceiver : BroadcastReceiver() {
         @Volatile
         internal var controlsProvider: (Context) -> PlayerControls? = DEFAULT_CONTROLS
 
+        /**
+         * v3.3.5: Apple Music の通知 Action の取り出し口（通常は
+         * [MusicNotificationListener.activeAppleNotificationActions]）。
+         */
+        private val DEFAULT_APPLE_ACTIONS: () -> List<MusicNotificationListener.NotificationActionEntry>? = {
+            MusicNotificationListener.activeAppleNotificationActions()
+        }
+
+        /** v3.3.5: テスト用の差し替え口（通常は [DEFAULT_APPLE_ACTIONS]）。 */
+        @Volatile
+        internal var appleActionsProvider: () -> List<MusicNotificationListener.NotificationActionEntry>? =
+            DEFAULT_APPLE_ACTIONS
+
         /** テスト用: 差し替え口を本番の実装へ戻す。 */
         internal fun resetControlsProviderForTest() {
             controlsProvider = DEFAULT_CONTROLS
+            appleActionsProvider = DEFAULT_APPLE_ACTIONS
         }
 
         /** 操作ボタンとして扱う action か（それ以外は何もしない）。 */
@@ -118,13 +140,99 @@ class MediaActionReceiver : BroadcastReceiver() {
                 action == WidgetUpdater.ACTION_TOGGLE ||
                 action == WidgetUpdater.ACTION_NEXT
 
-        /** action に必要な PlaybackState.actions のビット（再生中かどうかで変わる）。 */
+        /**
+         * action に必要な PlaybackState.actions のビット（再生中かどうかで変わる）。
+         *
+         * v3.3.5: トグルは ACTION_PLAY_PAUSE だけを広告するセッションも扱う
+         * （再生/停止の向きに応じたビットか、ACTION_PLAY_PAUSE のどちらかがあれば可）。
+         */
         internal fun requiredActions(action: String?, playing: Boolean): Long = when (action) {
             WidgetUpdater.ACTION_PREVIOUS -> PlaybackState.ACTION_SKIP_TO_PREVIOUS.toLong()
             WidgetUpdater.ACTION_NEXT -> PlaybackState.ACTION_SKIP_TO_NEXT.toLong()
             WidgetUpdater.ACTION_TOGGLE ->
-                (if (playing) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY).toLong()
+                (if (playing) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY).toLong() or
+                    PlaybackState.ACTION_PLAY_PAUSE.toLong()
             else -> 0L
+        }
+
+        /**
+         * v3.3.5: Apple Music の通知 Action をタイトルで探すときの一致判定。
+         *
+         * NEXT: 次 / next / skip、PREV: 前 / prev / previous、
+         * TOGGLE: 再生 / 一時停止 / play / pause。
+         * （例: 「前のアイテム」「一時停止」「次のアイテム」）。
+         */
+        internal fun matchesAppleActionTitle(action: String?, title: String?): Boolean {
+            val text = title?.trim()?.lowercase(Locale.ROOT) ?: return false
+            if (text.isEmpty()) return false
+            val prev = text.contains("前") || text.contains("prev")
+            val next = text.contains("次") || text.contains("next") ||
+                (text.contains("skip") && !prev)
+            return when (action) {
+                WidgetUpdater.ACTION_PREVIOUS -> prev
+                WidgetUpdater.ACTION_NEXT -> next
+                // v3.3.5: 前後スキップのタイトルは TOGGLE として拾わない。
+                // 英語の play / pause は単語境界で判定する（"replay" などを拾わない）。
+                WidgetUpdater.ACTION_TOGGLE -> !prev && !next && (
+                    text.contains("再生") || text.contains("一時停止") ||
+                        PLAY_WORD.containsMatchIn(text) || PAUSE_WORD.containsMatchIn(text)
+                    )
+                else -> false
+            }
+        }
+
+        private val PLAY_WORD = Regex("\\bplay\\b")
+        private val PAUSE_WORD = Regex("\\bpause\\b")
+
+        /**
+         * v3.3.5: Apple Music の通知 Action から、押されたボタンに対応するものを選ぶ。
+         *
+         * 1. タイトルの一致（日本語 / 英語）を優先する。
+         * 2. 一致が無く actions が3つ以上なら位置で選ぶ（実機の並びは
+         *    0=前のアイテム / 1=一時停止・再生 / 2=次のアイテム）。
+         * 3. どちらも無ければ null（呼び出し側が従来の経路へ戻す）。
+         */
+        internal fun selectAppleNotificationAction(
+            action: String?,
+            actions: List<MusicNotificationListener.NotificationActionEntry>
+        ): MusicNotificationListener.NotificationActionEntry? {
+            if (actions.isEmpty()) return null
+            actions.firstOrNull { matchesAppleActionTitle(action, it.title) }?.let { return it }
+            if (actions.size >= 3) {
+                val index = when (action) {
+                    WidgetUpdater.ACTION_PREVIOUS -> 0
+                    WidgetUpdater.ACTION_TOGGLE -> 1
+                    WidgetUpdater.ACTION_NEXT -> 2
+                    else -> return null
+                }
+                return actions.firstOrNull { it.index == index } ?: actions.getOrNull(index)
+            }
+            return null
+        }
+
+        /**
+         * v3.3.5: Apple Music の通知 Action の PendingIntent を送る。
+         *
+         * API 34+ は送信側の BAL opt-in を付けて送り、失敗したら opt-in なしで
+         * もう一度試す。戻り値は送れたかどうか。
+         */
+        internal fun sendAppleNotificationAction(context: Context, pending: PendingIntent): Boolean {
+            val sender = PlayerLaunch.senderBalBundle()
+            if (sender != null) {
+                try {
+                    pending.send(context.applicationContext, 0, null, null, null, null, sender)
+                    return true
+                } catch (t: Throwable) {
+                    Log.i(TAG, "apple notification action bal send failed: ${t.javaClass.simpleName}")
+                }
+            }
+            return try {
+                pending.send()
+                true
+            } catch (t: Throwable) {
+                Log.i(TAG, "apple notification action send failed: ${t.javaClass.simpleName}")
+                false
+            }
         }
 
         /**
@@ -221,45 +329,47 @@ class MediaActionReceiver : BroadcastReceiver() {
                 return
             }
 
-            // v3.3.4 監査 (P0): 対応ビットの判定は **実セッションの再生状態** で行う。
-            // 楽観反転後の NowPlaying.isPlaying で判定すると、連打の2回目に
-            // 「まだ実セッションは再生中なのに ACTION_PLAY を要求」してしまい、
-            // ビットが立っていない再生専用/停止専用アプリで wakeUpLastPlayer() が
-            // 誤爆して音楽アプリが前面に出ていた。
+            // v3.3.5: Apple Music だけは通知 Action の PendingIntent を最優先する。
+            // （transportControls を無視するため。実機で通知 Action 経由なら
+            //  前へ・一時停止/再生・次へが確実に動くことを確認済み。）
+            // 通知が見つからない・リスナー未バインド・送信失敗のときだけ、
+            // 下の従来の transportControls 経路へ戻す。
+            if (controls.packageName == NowPlaying.APPLE_MUSIC_PACKAGE) {
+                if (sendAppleNotificationActionOrNull(app, action)) {
+                    WidgetPrefs.setLastMusicPackage(app, controls.packageName)
+                    if (action == WidgetUpdater.ACTION_TOGGLE) {
+                        // 通知の Action は再生中は「一時停止」、一時停止中は「再生」だが、
+                        // 実機では PAUSED 中でも idx=1（「一時停止」）が再生再開トグルとして
+                        // 動く。向きに依存せず、楽観表示だけ反転させる。
+                        NowPlaying.markToggled(!playing)
+                    }
+                    WidgetUpdater.updateAllAsync(app)
+                    scheduleRefresh(REFRESH_DELAY_MS)
+                    return
+                }
+                Log.i(TAG, "apple notification action unavailable (action=$action); fallback to transport")
+            }
+
+            // v3.3.5: ビット判定は診断ログ用に残すが、不一致でも黙って return しない。
+            // v3.3.4 で「ビットが無い」と判断したセッションでも、実際には
+            // transportControls が通る場合があり、何も起きない（無反応）原因になっていた。
+            // まず送ってみて、例外が出たときだけ起動フォールバックへ逃がす
+            // （音楽アプリを勝手に前面へ出す誤爆は防ぐ）。
             val realPlaying = NowPlaying.isPlayingState(state?.state)
             val required = requiredActions(action, realPlaying)
-            val actions = state!!.actions
+            val actions = state?.actions ?: 0L
             if (required == 0L || (actions and required) == 0L) {
-                val toggleBits =
-                    PlaybackState.ACTION_PLAY.toLong() or PlaybackState.ACTION_PAUSE.toLong()
-                val specialToggle = action == WidgetUpdater.ACTION_TOGGLE &&
-                    (actions and toggleBits) == 0L
-                if (specialToggle) {
-                    // 再生・停止のどちらのビットも持たない特殊なセッションだけ、
-                    // 従来どおりアプリを開くフォールバックへ逃がす。
-                    Log.i(
-                        TAG,
-                        "toggle has no play/pause bit (actions=$actions); fallback to wakeUp"
-                    )
-                    wakeUpLastPlayer(app)
-                    WidgetUpdater.updateAllAsync(app)
-                } else {
-                    // 対応していない操作（スキップ不可・連打中に必要なビットが無い等）。
-                    // 音楽アプリを勝手に前面へ出さず、ログを残して描き直しだけ行う。
-                    Log.i(
-                        TAG,
-                        "action unsupported (action=$action actions=$actions " +
-                            "required=$required realPlaying=$realPlaying)"
-                    )
-                }
-                scheduleRefresh(REFRESH_DELAY_MS)
-                return
+                Log.i(
+                    TAG,
+                    "action bit missing (action=$action actions=$actions required=$required " +
+                        "realPlaying=$realPlaying); trying transportControls anyway"
+                )
             }
 
             WidgetPrefs.setLastMusicPackage(app, controls.packageName)
             val sent = sendToSession(controls, action, playing)
             if (!sent) {
-                // v3.3.4: transportControls の呼び出し失敗。例外はログに出して
+                // transportControls の呼び出し失敗。例外はログに出して
                 // フォールバックする。
                 Log.i(TAG, "transport failed (action=$action); fallback to wakeUp")
                 wakeUpLastPlayer(app)
@@ -267,6 +377,27 @@ class MediaActionReceiver : BroadcastReceiver() {
 
             WidgetUpdater.updateAllAsync(app)
             scheduleRefresh(REFRESH_DELAY_MS)
+        }
+
+        /**
+         * v3.3.5: Apple Music の現在の通知から対応する Action を探して送る。
+         * 送れたら true。通知が無い・アクションが無い・送信失敗なら false。
+         */
+        private fun sendAppleNotificationActionOrNull(context: Context, action: String?): Boolean {
+            val actions = try {
+                appleActionsProvider.invoke()
+            } catch (t: Throwable) {
+                Log.i(TAG, "apple notification actions lookup failed: ${t.javaClass.simpleName}")
+                null
+            } ?: return false
+            val chosen = selectAppleNotificationAction(action, actions) ?: return false
+            val pending = chosen.pendingIntent ?: return false
+            val sent = sendAppleNotificationAction(context, pending)
+            Log.i(
+                TAG,
+                "apple notification action idx=${chosen.index} title=${chosen.title} sent=$sent"
+            )
+            return sent
         }
 
         /**
@@ -320,7 +451,7 @@ class MediaActionReceiver : BroadcastReceiver() {
             val opened = try {
                 PlayerLaunch.open(context, packageName)
             } catch (t: Throwable) {
-                Log.i(TAG, "wakeUp failed: ${t.javaClass.simpleName}")
+                Log.i(TAG, "wakeUp failed: ${t.javaClass.simpleName}: ${t.message}")
                 false
             }
             Log.i(TAG, "wakeUp last player: $packageName opened=$opened")

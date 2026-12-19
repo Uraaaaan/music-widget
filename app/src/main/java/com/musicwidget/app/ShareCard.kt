@@ -141,7 +141,7 @@ object ShareCard {
         // ---- よく聴いた曲 ----
         drawCard(canvas, songsTop, songsTop + songsHeight)
         canvas.drawText(text.songsTitle, CARD_LEFT + 40f, songsTop + 70f, paint(42f, INK, bold))
-        drawSongs(canvas, snapshot, songs, songsTop + 96f, font, medium, bold)
+        drawSongs(canvas, songs, songsTop + 96f, font, bold)
 
         // ---- よく聴いたアーティスト ----
         drawCard(canvas, artistsTop, artistsTop + artistsHeight)
@@ -167,11 +167,9 @@ object ShareCard {
 
     private fun drawSongs(
         canvas: Canvas,
-        snapshot: MusicNowRepository.MonthSnapshot,
         songs: List<MusicNowRepository.SongStat>,
         startY: Float,
         font: Typeface,
-        medium: Typeface,
         bold: Typeface
     ) {
         if (songs.isEmpty()) {
@@ -274,6 +272,8 @@ object ShareCard {
         // 0.08h 上へ浮かせていた（本人の「共有画面のグラフの矢印がおかしい」）。
         // 棒と同じ高さの式を使い、最後の日も実データどおりにする。
         val points = chartPoints(area, heights)
+        // v3.3.5: 点が1つ以下だと矢印の向きを決められない（落ちる）ので描かない。
+        if (points.size < 2) return
 
         val stroke = 8f
         val tip = points.last()

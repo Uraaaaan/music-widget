@@ -129,6 +129,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // v3.3.5: 破棄後に定期確認や未処理のコールバックが残らないように解除する。
+        runCatching { appState?.dispose() }
+            .onFailure { Log.w("MainActivity", "app state dispose failed", it) }
+        appState = null
         runCatching { MusicNowRepository.flushOnStop(this) }
             .onFailure { Log.w("MainActivity", "music history flush failed", it) }
         super.onDestroy()

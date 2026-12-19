@@ -27,9 +27,6 @@ object RemoteConfigStatus {
     fun isApplied(status: String): Boolean = status == OK
 }
 
-/** 色の指定（#RRGGBB / #AARRGGBB のみ許可）。 */
-data class RemoteColor(val argb: Int)
-
 /** グラデーション（linear だけ。角度は 0..360）。 */
 data class RemoteGradient(
     val type: String,

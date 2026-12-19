@@ -234,7 +234,7 @@ object PlayerLaunch {
         }
         true
     } catch (t: Throwable) {
-        Log.i(TAG, "pending send failed: ${t.javaClass.simpleName}")
+        Log.i(TAG, "pending send failed: ${t.javaClass.simpleName}: ${t.message}")
         false
     }
 
@@ -289,13 +289,6 @@ object PlayerLaunch {
             android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
         )
         return options
-    }
-
-    /** Play ストアの詳細ページ。ストアが無い端末ではブラウザ。 */
-    fun storeIntent(context: Context, packageName: String?): PendingIntent? {
-        val pkg = safe(packageName) ?: return null
-        activityIntent(context, marketIntent(pkg))?.let { return it }
-        return activityIntent(context, webStoreIntent(pkg))
     }
 
     private fun marketIntent(pkg: String): Intent =

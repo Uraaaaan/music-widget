@@ -185,7 +185,9 @@ class WidgetV311Test {
         // 文面が揃っている。
         for (name in listOf(
             "misc_title", "reset_subtitle",
-            "privacy_title", "privacy_subtitle", "privacy_body", "privacy_updated",
+            "privacy_title", "privacy_subtitle", "privacy_updated",
+            // v3.3.5: 本文は privacy_body_1〜3 に分割（PrivacyPolicy.body で連結）。
+            "privacy_body_1", "privacy_body_2", "privacy_body_3",
             "updates_title", "updates_subtitle", "update_32_changes",
             "update_dialog_title", "update_dialog_ok"
         )) {
@@ -221,7 +223,7 @@ class WidgetV311Test {
 
     @Test
     fun thePrivacyPolicyMatchesWhatTheAppActuallyDoes() {
-        val policy = string("privacy_body")
+        val policy = PrivacyPolicy.body(RuntimeEnvironment.getApplication())
         // 実際に扱うもの。
         assertTrue(policy.contains("通知へのアクセス"))
         assertTrue(policy.contains("メディアセッション"))
@@ -338,8 +340,8 @@ class WidgetV311Test {
         val gradle = File("build.gradle.kts").let {
             if (it.isFile) it else File("app/build.gradle.kts")
         }.readText()
-        assertTrue(gradle.contains("versionCode = 66"))
-        assertTrue(gradle.contains("versionName = \"3.3.4\""))
+        assertTrue(gradle.contains("versionCode = 67"))
+        assertTrue(gradle.contains("versionName = \"3.3.5\""))
     }
 
     // ------------------------------------------------------ helpers ---------

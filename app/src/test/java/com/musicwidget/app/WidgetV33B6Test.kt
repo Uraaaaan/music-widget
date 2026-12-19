@@ -544,9 +544,8 @@ class WidgetV33B6Test {
 
     @Test
     fun thePrivacyPolicyNamesTheLastMusicPackageAndTheResetItems() {
-        val privacy = context.getString(context.resources.getIdentifier(
-            "privacy_body", "string", context.packageName
-        ))
+        // v3.3.5: 本文は privacy_body_1〜3 に分割されている（PrivacyPolicy.body で連結）。
+        val privacy = PrivacyPolicy.body(context)
         assertTrue("last_music_package が無い", privacy.contains("last_music_package"))
         assertTrue("last_track_package が無い", privacy.contains("last_track_package"))
         assertTrue("一時ファイルが無い", privacy.contains("last_art.png.tmp"))

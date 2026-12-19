@@ -8,8 +8,6 @@
     <color name="card_bg">#FFFFFF</color>
     <color name="text_primary">#15171A</color>
     <color name="text_secondary">#6C737C</color>
-    <color name="ok">#17B26A</color>
-    <color name="off">#F04438</color>
     <color name="widget_text">#FFFFFFFF</color>
 
     <!-- v3.1.4 移植: 強制アップデート中の案内カード。 -->
@@ -26,7 +24,6 @@
          where Material You dynamic colours do not exist yet). -->
     <color name="m3_surface">#FFFBFE</color>
     <color name="m3_on_surface">#1C1B1F</color>
-    <color name="m3_on_surface_variant">#49454F</color>
     <color name="m3_accent">#EADDFF</color>
     <color name="m3_on_accent">#21005D</color>
 
@@ -47,6 +44,4 @@
     <color name="surface_subtle_stroke">#E0E3E8</color>
 
     <!-- Background selector -->
-    <color name="seg_container">#E9EAEE</color>
-    <color name="seg_selected">#FFFFFF</color>
 </resources>

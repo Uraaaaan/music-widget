@@ -3,7 +3,6 @@
     <!-- Android 12-13 fallback. Android 14+ uses the system palette in values-v34. -->
     <color name="m3_surface">#FFFBFE</color>
     <color name="m3_on_surface">#1C1B1F</color>
-    <color name="m3_on_surface_variant">#49454F</color>
     <color name="m3_accent">#EADDFF</color>
     <color name="m3_on_accent">#21005D</color>
 </resources>

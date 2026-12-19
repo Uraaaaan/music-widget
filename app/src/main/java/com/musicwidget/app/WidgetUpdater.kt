@@ -347,9 +347,6 @@ object WidgetUpdater {
     /** M3 2×2 の ⏮ ⏭ の一辺（dp）。v3.1-beta11: 24 → 20（▶ を広げた分）。 */
     internal const val M3_SQUARE_SKIP_DP = 20f
 
-    /** 2×2 のボタンどうしのすき間（dp）。 */
-    internal const val M3_SQUARE_SKIP_GAP_DP = 4f
-
     /** v3.1-beta10: 2×2 の縦一列で、▶ の上下に空ける余白（dp）。 */
     internal const val M3_SQUARE_PLAY_MARGIN_DP = 2f
 
@@ -488,9 +485,6 @@ object WidgetUpdater {
 
     /** フェードが終わらずにタイムアウトした回数（通常の更新が通ったら 0 に戻す）。 */
     private val fadeTimeoutRounds = java.util.concurrent.atomic.AtomicInteger(0)
-
-    /** フェードのタイムアウト後に、保留中の歌詞を送り直す上限（無限ループ防止）。 */
-    internal const val FADE_TIMEOUT_REQUEUE_MAX = PlaybackUpdatePolicy.MAX_FADE_TIMEOUT_REQUEUE
 
     /** v3.1-beta8: 2×2 でジャケ写と曲名の間に空ける隙間（dp）。 */
     internal const val M3_SQUARE_TITLE_GAP_DP = 7f
@@ -799,13 +793,6 @@ object WidgetUpdater {
      */
     internal fun oneRowControlsDp(artDp: Float): Float =
         (artDp * 0.60f).coerceIn(27f, 34f)
-
-    /**
-     * 1行のときの内側余白（上下・左で同じ値）。ジャケ写を縦いっぱいに置いた
-     * 残りを等分する（v3.1-beta1: 左だけ広い／上下と違う、をやめた）。
-     */
-    internal fun oneRowPaddingDp(artDp: Float, cellDp: Float = 78f): Float =
-        ((cellDp - artDp) / 2f).coerceAtLeast(3f)
 
     /**
      * 1行で曲名の下にアーティスト名を出せるか。曲名を読める大きさ（9.5sp）

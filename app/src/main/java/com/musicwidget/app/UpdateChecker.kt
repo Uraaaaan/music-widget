@@ -208,6 +208,9 @@ object UpdateChecker {
             requestMethod = "GET"
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
+            // v3.3.5: 取得先は固定の HTTPS（api.github.com）だけ。リダイレクトは
+            // 追わない（別ホストへヘッダーを運ばない。RemoteConfigRepository と同じ方針）。
+            instanceFollowRedirects = false
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
@@ -507,9 +510,6 @@ object UpdateChecker {
         }
         return ax.size.compareTo(ay.size)
     }
-
-    /** `v3.1.2` → `[3, 1, 2]`。数字だけを取り出して桁ごとに比べる（旧API・テスト互換）。 */
-    internal fun versionParts(version: String): List<Int> = parseVersion(version)?.core ?: emptyList()
 
     /**
      * ダイアログに出すリリースノートの概要。

@@ -1,5 +1,6 @@
 package com.musicwidget.app
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.util.Log
 import android.service.notification.StatusBarNotification
+import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -328,6 +330,9 @@ class MusicNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        // v3.3.5: Apple Music の通知 Action を MediaActionReceiver から読めるよう、
+        // バインド中のインスタンスを覚えておく。
+        liveInstance = this
         // fullReset() clears NowPlaying's application Context. Reattach it when this
         // long-lived service is recreated so fresh, post-reset metadata can be saved.
         NowPlaying.attach(this)
@@ -345,7 +350,11 @@ class MusicNotificationListener : NotificationListenerService() {
         // 多重登録しない（サービスが作り直されたときも1回だけ）。
         if (!receiverRegistered) {
             try {
-                registerReceiver(screenReceiver, filter)
+                // v3.3.5: API 34+ の推奨に合わせ、システム保護ブロードキャストを
+                // RECEIVER_NOT_EXPORTED で受け取る。
+                ContextCompat.registerReceiver(
+                    this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 receiverRegistered = true
             } catch (t: Throwable) {
                 Log.i(TAG, "receiver not registered: ${t.javaClass.simpleName}")
@@ -356,6 +365,7 @@ class MusicNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         Log.i(TAG, "service destroyed")
+        if (liveInstance === this) liveInstance = null
         destroyed = true
         // v3.3-beta3: onListenerDisconnected() と同じ片付けを、サービスの終了時にも
         // 必ず行う（MediaSession のリスナー・MediaController のコールバックが
@@ -477,6 +487,7 @@ class MusicNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        liveInstance = this
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         if (!sessionListenerRegistered) {
             try {
@@ -618,7 +629,6 @@ class MusicNotificationListener : NotificationListenerService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 設定画面で対応アプリを切り替えたとき、購読先を選び直す。
         when (intent?.action) {
-            ACTION_REBIND -> bindController()
             // v3.1-beta8: ウィジェットが置かれた直後から 1秒更新を回す
             // （再生中にウィジェットを追加してもバーが止まったままにならない）。
             ACTION_SYNC_PROGRESS -> syncProgressTicker()
@@ -656,11 +666,62 @@ class MusicNotificationListener : NotificationListenerService() {
         syncProgressTicker()
     }
 
+    /** v3.3.5: Apple Music の通知 Action 1つ分（送信に必要な情報だけ）。 */
+    data class NotificationActionEntry(
+        val index: Int,
+        val title: String?,
+        val pendingIntent: PendingIntent?
+    )
+
     companion object {
         private const val TAG = "MusicListener"
 
-        /** 設定画面から「対応アプリを選び直して」と頼むためのアクション。 */
-        const val ACTION_REBIND = "com.musicwidget.app.action.REBIND"
+        /**
+         * v3.3.5: いまバインドされているリスナー（未接続なら null）。
+         *
+         * Apple Music の操作ボタンは、このリスナーが見ている現在の通知
+         * （[NotificationListenerService.getActiveNotifications]）の Action から送る。
+         */
+        @Volatile
+        private var liveInstance: MusicNotificationListener? = null
+
+        /**
+         * v3.3.5: バインド中のリスナーが現在見ている `com.apple.android.music` の
+         * 通知 Action 一覧（通知順）。リスナー未バインド・通知なしなら null。
+         *
+         * 実機では、Apple Music の MediaSession は transportControls を無視するが、
+         * この通知 Action の PendingIntent を送ると前へ・一時停止/再生・次へが
+         * 確実に動く。Action が見つからないときは呼び出し側が従来の経路へ戻す。
+         */
+        fun activeAppleNotificationActions(): List<NotificationActionEntry>? {
+            val instance = liveInstance ?: return null
+            return try {
+                val notifications = instance.activeNotifications ?: return null
+                val candidates = notifications
+                    .filter { it != null && it.packageName == NowPlaying.APPLE_MUSIC_PACKAGE }
+                    .mapNotNull { it?.notification }
+                    .filter { (it.actions?.isNotEmpty() == true) }
+                // v3.3.5: 複数あるときは、メディア操作の通知（CATEGORY_TRANSPORT か
+                // EXTRA_MEDIA_SESSION 付き）を優先し、同じ条件なら Action の多いものを選ぶ。
+                val notification = candidates.maxWithOrNull(
+                    compareBy<android.app.Notification>(
+                        { if (it.category == android.app.Notification.CATEGORY_TRANSPORT) 1 else 0 },
+                        { if (it.extras?.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) == true) 1 else 0 },
+                        { it.actions?.size ?: 0 }
+                    )
+                ) ?: return null
+                notification.actions?.mapIndexed { index, action ->
+                    NotificationActionEntry(
+                        index = index,
+                        title = action.title?.toString(),
+                        pendingIntent = action.actionIntent
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "active apple notification unreadable: ${t.javaClass.simpleName}")
+                null
+            }
+        }
 
         /** v3.1-beta8: ウィジェット設置時に 1秒更新を開始してもらうアクション。 */
         const val ACTION_SYNC_PROGRESS = "com.musicwidget.app.action.SYNC_PROGRESS"
@@ -680,8 +741,26 @@ class MusicNotificationListener : NotificationListenerService() {
             }
         }
 
-        /** ウィジェットが置かれたら、リスナーに再生バーの1秒更新を始めさせる。 */
+        /** ウィジェットが置かれたら、リスナーに再生バーの更新を始めさせる
+         * （ホームへ戻ったときも呼ばれる）。
+         *
+         * v3.3.5: バインド中のリスナーがいれば直接メインスレッドで再同期する。
+         * 以前は startService に頼っていたが、アプリがバックグラウンドのときの
+         * startService は Android 8+ で制限され、黙って失敗していた。
+         * リスナーが未接続のときだけ、従来の startService を試す。
+         */
         fun requestProgressSync(context: Context) {
+            val instance = liveInstance
+            if (instance != null) {
+                try {
+                    instance.mainHandler.post {
+                        if (!instance.destroyed) instance.syncProgressTicker()
+                    }
+                    return
+                } catch (t: Throwable) {
+                    Log.i(TAG, "direct sync request failed: ${t.javaClass.simpleName}")
+                }
+            }
             try {
                 context.startService(
                     Intent(context.applicationContext, MusicNotificationListener::class.java)

@@ -17,7 +17,7 @@ remote-config/
 - `https://raw.githubusercontent.com/Uraaaaan/music-widget/main/remote-config/config.json`
 - `https://raw.githubusercontent.com/Uraaaaan/music-widget/main/remote-config/config.sig`
 
-`main` ブランチに置くと、アプリの自動取得（起動時のバージョン確認と同時、および開いている間の6時間おき）でそのまま届きます。公開前に `configVersion` を必ず上げてください。
+`main` ブランチに置くと、アプリの自動取得（アプリを開くたび（起動・フォアグラウンド復帰）、および開いている間の6時間おき）でそのまま届きます。公開前に `configVersion` を必ず上げてください。
 
 ---
 
@@ -201,8 +201,8 @@ JSON にパッケージ名を足しただけで「対応済み」になるわけ
 
 ## 4. 取得・検証・適用の流れ
 
-1. v3.3-beta7 からは **標準機能**（ON/OFF のスイッチと専用画面は無い）。前回の試行から6時間以内は **通信しない**。
-2. 自動取得（起動時のバージョン確認と同時、および開いている間の6時間おき）で `config.json` → `config.sig` の順に GET（HTTPS・固定URL・リダイレクトは GitHub 関連ホストのみ・HTTPSのみ）。
+1. v3.3-beta7 からは **標準機能**（ON/OFF のスイッチと専用画面は無い）。v3.3.5 以降はアプリを開くたび（起動・フォアグラウンド復帰）と、開いている間の6時間おきに自動取得する。短時間の連続通信を防ぐため、前回の取得試行から10秒以内は **通信しない**（失敗も記録し、10秒以内の再通信は行わない）。
+2. 自動取得（アプリを開くたび、および開いている間の6時間おき）で `config.json` → `config.sig` の順に GET（HTTPS・固定URL・リダイレクトは GitHub 関連ホストのみ・HTTPSのみ）。
 3. JSON 本体は 256KB、署名は 2KB を上限に、読みながらサイズを測って超えたら中断。
 4. `config.json` のバイト列に対して署名を検証（成功するまで JSON を解析しない）。
 5. スキーマ・型・値域・件数・重複・日時・`minAppVersionCode`・`configVersion` の巻き戻しを検証。

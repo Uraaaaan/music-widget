@@ -372,7 +372,7 @@ class WidgetV33AnnouncementTest {
     }
 
     @Test
-    fun theRepositoryConfigShipsAValidAnnouncementForV331() {
+    fun theRepositoryConfigShipsAValidApologyAnnouncement() {
         val root = if (File("remote-config/config.json").isFile) File(".") else File("..")
         val jsonBytes = File(root, "remote-config/config.json").readBytes()
         val sig = File(root, "remote-config/config.sig").readText()
@@ -388,23 +388,19 @@ class WidgetV33AnnouncementTest {
         val result = RemoteConfigValidator.validate(json, now, 63)
         assertTrue("リポジトリの config.json が不正: $result", result is RemoteConfigValidator.Result.Ok)
         val config = (result as RemoteConfigValidator.Result.Ok).config
-        assertTrue("configVersion が 5 未満のまま", config.configVersion >= 5)
+        assertTrue("configVersion が 12 未満のまま", config.configVersion >= 12)
         val announcement = config.announcement
         assertNotNull("config.json にお知らせが無い", announcement)
-        assertEquals("お知らせのタイトル", "お知らせ", announcement!!.title)
-        assertEquals("対象版が v3.3.1 以降になっていない", "3.3.1", announcement.minVersion)
+        // v3.3.5: 配信中の configVersion 12 は Apple Music の操作ボタン不具合の
+        // お詫びと修正のお知らせ（対象は v3.0.0 以降）。
+        assertEquals("お知らせのタイトル", "【お詫び】Apple Musicの操作ボタン不具合と修正のお知らせ", announcement!!.title)
+        assertEquals("お知らせの id が配信中のものと違う", "apple-music-controls-20261219-v335-apology", announcement.id)
+        assertEquals("対象版が v3.0.0 以降になっていない", "3.0.0", announcement.minVersion)
         assertNull("上限版は付けない", announcement.maxVersion)
         assertTrue("v3.3.1 でお知らせが有効でない", announcement.isActive(now, "3.3.1"))
-        assertFalse("v3.3 にも出す設定になっている", announcement.isActive(now, "3.3"))
-        assertFalse("ベータ版にも出す設定になっている", announcement.isActive(now, "3.3-beta7"))
-        val links = AnnouncementGate.bodySegments(announcement.body)
-            .filterIsInstance<AnnouncementGate.BodySegment.Link>()
-            .map { it.url }
-        assertEquals("本文の Google フォーム2件がリンクにならない: $links", 2, links.size)
-        assertTrue(
-            "リンク先が Google フォームではない: $links",
-            links.all { it.startsWith("https://docs.google.com/forms/d/e/") }
-        )
+        assertTrue("v3.3.5 でお知らせが有効でない", announcement.isActive(now, "3.3.5"))
+        assertTrue("本文に Apple Music の案内が無い", announcement.body.contains("Apple Music"))
+        assertTrue("本文に v3.3.5 の案内が無い", announcement.body.contains("v3.3.5"))
     }
 
     // ---------------------------------------------------------------- helpers --//

@@ -559,16 +559,6 @@ object WidgetPrefs {
     // ------------------------------------------- v3.3-beta1 外部設定（遠隔） --
 
     /**
-     * 外部設定（GitHub の署名済み JSON）を使うか（旧バージョンの保存値）。
-     *
-     * v3.3-beta7: 標準機能になったため参照しない（[RemoteConfigManager.isEnabled]）。
-     * キー自体は残し、完全初期化で false に戻す（以前の版から更新した端末でも
-     * 読めるようにしてある）。
-     */
-    fun remoteConfigEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_REMOTE_ENABLED, false)
-
-    /**
      * v3.3-beta7: 外部設定は標準機能になり、この切り替えは使わない。
      *
      * 以前の版から更新した端末のテスト（旧仕様の前提を確かめるもの）が
@@ -675,11 +665,6 @@ object WidgetPrefs {
             next.remove(next.first())
         }
         prefs(context).edit().putStringSet(KEY_SEEN_ANNOUNCEMENTS, next).apply()
-    }
-
-    /** 確認済みのお知らせの記録を消す（完全初期化用）。 */
-    fun clearSeenAnnouncements(context: Context) {
-        prefs(context).edit().remove(KEY_SEEN_ANNOUNCEMENTS).apply()
     }
 
     /** 覚えておく確認済み id の上限。 */
@@ -858,7 +843,11 @@ object WidgetPrefs {
         // v3.3-beta3: 外部設定で追加された対応アプリも、ON / OFF を保存できる。
         if (!NowPlaying.isSupported(context, packageName)) return
         if (NowPlaying.SUPPORTED_PACKAGES.contains(packageName)) {
-            val next = enabledPlayers(context).toMutableSet()
+            // v3.3.5: 保存するのは組み込みアプリの分だけ（外部設定で追加された
+            // アプリは KEY_DISABLED_PLAYERS で管理しており、混ぜない）。
+            val next = enabledPlayers(context)
+                .filter { NowPlaying.SUPPORTED_PACKAGES.contains(it) }
+                .toMutableSet()
             if (enabled) next.add(packageName) else next.remove(packageName)
             prefs(context).edit().putStringSet(KEY_ENABLED_PLAYERS, next).apply()
         } else {

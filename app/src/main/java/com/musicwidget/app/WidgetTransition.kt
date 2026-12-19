@@ -49,8 +49,12 @@ object WidgetTransition {
     /** 前回の曲のキー（曲名・アーティスト・長さ・ジャケ写の identity）。 */
     private var lastKey: String = ""
 
-    /** 標準フェード用: 前回のウィジェット全体の絵（縮小）。 */
-    private val frames = HashMap<String, Bitmap>()
+    /**
+     * 標準フェード用: 前回のウィジェット全体の絵（縮小）。
+     * v3.3.5: アクセス順 LinkedHashMap にして、上限超過時は最も使われていない
+     * ものから捨てる（HashMap の先頭は実質非決定的だった）。
+     */
+    private val frames = LinkedHashMap<String, Bitmap>(16, 0.75f, true)
     private const val FRAME_LIMIT = 12
 
     /**
@@ -69,15 +73,6 @@ object WidgetTransition {
      * 消すと途中で切り替わって見えるため、必ずアニメの長さ + 100ms 待つ。
      */
     private const val FADE_SETTLE_MARGIN_MS = 100L
-
-    /**
-     * v3.2-bate11: フェードのステップ2を送るまでの待ち時間（旧 ViewFlipper 方式）。
-     *
-     * v3.2-bate12: ViewFlipper 方式をやめたので使っていない。合成フレームの
-     * 間隔は [frameIntervalMs] が決める。
-     */
-    @Deprecated("v3.2-bate12: 合成フレーム方式では使わない")
-    const val FADE_STEP_TWO_DELAY_MS = 80L
 
     /**
      * 標準フェードの後始末の世代（新しいフェードで古いタイマーを無効にする）。
@@ -281,8 +276,11 @@ object WidgetTransition {
     }
 
     fun armFade() {
-        fadeArmed = true
-        synchronized(lock) { settleGeneration++ }
+        // v3.3.5: abort() と同じ lock の中で立てる（lock の外だと取りこぼしが起きる）。
+        synchronized(lock) {
+            fadeArmed = true
+            settleGeneration++
+        }
     }
 
     /** テスト用: フェードの判定を最初の状態に戻す。 */
@@ -296,10 +294,11 @@ object WidgetTransition {
         synchronized(frames) { fadeChild.clear() }
     }
 
-    fun consumeFade(): Boolean {
+    fun consumeFade(): Boolean = synchronized(lock) {
+        // v3.3.5: armFade() / abort() と同じ lock の中で読み取りと解除を行う。
         val value = fadeArmed
         fadeArmed = false
-        return value
+        value
     }
 
     /**
@@ -346,9 +345,6 @@ object WidgetTransition {
     internal fun captureLayoutWidthPx(context: Context, widthDp: Float): Int =
         (widthDp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(8)
 
-    internal fun captureLayoutHeightPx(context: Context, heightDp: Float): Int =
-        (heightDp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(8)
-
     /** キャプチャの縮小率（Bitmap の長辺 = 実寸 × これ）。 */
     internal fun captureScale(): Float = FRAME_SCALE
 
@@ -356,7 +352,8 @@ object WidgetTransition {
 
     fun storeFrame(key: String, bitmap: Bitmap) {
         synchronized(frames) {
-            if (frames.size >= FRAME_LIMIT) {
+            // v3.3.5: 既にあるキーの更新では追い出さない（上限は新規追加のときだけ見る）。
+            if (!frames.containsKey(key) && frames.size >= FRAME_LIMIT) {
                 frames.keys.firstOrNull()?.let { frames.remove(it) }
             }
             frames[key] = bitmap

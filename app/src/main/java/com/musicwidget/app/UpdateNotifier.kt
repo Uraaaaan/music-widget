@@ -35,8 +35,6 @@ object UpdateNotifier {
 
     private const val PREFS = "update_notice"
     private const val KEY_NOTIFIED_TAGS = "notified_tags"
-    private const val KEY_PERMISSION_ASKED = "notification_permission_asked"
-
     private const val TAG = "UpdateNotifier"
 
     /** 本文に出す行数と長さ（通知は畳まれるので短く）。 */

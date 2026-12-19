@@ -50,9 +50,6 @@ object AlbumColors {
         val pale: Int
     )
 
-    private var vividSource: Bitmap? = null
-    private var vividValue: Vivid? = null
-
     // v3.2-bate3: 本番の更新（ワーカー）とプレビュー（別スレッド）が同じ
     // キャッシュを触るため、抽出結果が混ざらないようロックする。
     @Synchronized

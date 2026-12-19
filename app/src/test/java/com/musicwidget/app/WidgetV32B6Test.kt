@@ -58,8 +58,8 @@ class WidgetV32B6Test {
 
     @Test
     fun theVersionIsTheCurrentBuild() {
-        assertEquals("3.3.4", BuildConfig.VERSION_NAME)
-        assertEquals(66, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
+        assertEquals(67, BuildConfig.VERSION_CODE)
         assertTrue(
             context.getString(R.string.update_32_changes).contains("at Music")
         )
@@ -149,7 +149,7 @@ class WidgetV32B6Test {
     fun lyricNowIsAlwaysTwoLinesInEveryLyricLayout() {
         val dir = layoutDir()
         for (name in listOf(
-            "widget_2x2_lyrics.xml", "widget_2x3.xml",
+            "widget_2x3.xml",
             "widget_2x4.xml", "widget_m3_2x2.xml", "widget_m3_2x3.xml",
             "widget_m3_2x4.xml"
         )) {

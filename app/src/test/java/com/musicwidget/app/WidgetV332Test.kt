@@ -109,7 +109,7 @@ class WidgetV332Test {
 
         開発者は、これらを機能開発、UI改善、問い合わせ対応の目的で確認・利用します。
 
-        開発者が管理する回答データ・提出ファイルは、利用目的に照らして保管の必要がなくなった時点で削除します。
+        開発者が管理する回答データ・提出ファイルは、対応や確認が完了し、利用目的に照らして保管の必要がなくなったものから、定期的な見直しの際に順次削除します。削除までの期間は、対応状況や内容に応じて異なります。
 
         本アプリがGoogleフォームの回答や提出ファイルを自動で取得し、アプリ内に保存することはありません。回答・ファイルの送信は、利用者がGoogleフォーム上で操作した場合に行われます。
 
@@ -120,7 +120,7 @@ class WidgetV332Test {
 
     @Test
     fun theGoogleFormSectionIsExactlyTheRequestedText() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         val start = body.indexOf("2-3. Googleフォーム")
         val end = body.indexOf("2-4. 外部設定データの自動取得")
         assertTrue("2-3 節が無い", start >= 0)
@@ -130,7 +130,7 @@ class WidgetV332Test {
 
     @Test
     fun theSharingSectionAlsoCoversSurveyAnswersAndScreenshots() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         assertTrue(
             "3 節にアンケートの回答・画像の記述が無い",
             body.contains("- お問い合わせやアンケートへの回答時に、")
@@ -142,7 +142,7 @@ class WidgetV332Test {
 
     @Test
     fun theDeleteSectionExplainsAnswersScreenshotsAndTheFormAdmin() {
-        val body = context.getString(R.string.privacy_body)
+        val body = PrivacyPolicy.body(context)
         val section = body.substringAfter("アプリのアンインストール")
             .substringBefore("6. 第三者サービスについて")
         assertTrue(
@@ -159,7 +159,10 @@ class WidgetV332Test {
         )
         // 固定の保存期間は新設しない（従来の方針のまま）。
         assertFalse(section.contains("90日"))
-        assertTrue(body.contains("利用目的に照らして保管の必要がなくなった時点で削除します"))
+        // v3.3.5: 実際に運用できる削除基準（対応・確認の完了後、定期的な見直しで順次）に変更。
+        assertTrue(body.contains("定期的な見直しの際に順次削除します"))
+        assertTrue(body.contains("削除までの期間は、対応状況や内容に応じて異なります"))
+        assertFalse(body.contains("保管の必要がなくなった時点で削除します"))
     }
 
     @Test
@@ -771,7 +774,7 @@ class WidgetV332Test {
         // v3.3.4（本人決定）: 1行ピルだけはピル背景の内側下端に合わせて marginBottom=5dp。
         val oneRow = listOf("widget_1x2.xml", "widget_1x3.xml", "widget_1x4.xml")
         val twoRow = listOf(
-            "widget_2x2.xml", "widget_2x2_lyrics.xml", "widget_2x2_stock.xml",
+            "widget_2x2.xml", "widget_2x2_stock.xml",
             "widget_2x3.xml", "widget_2x4.xml"
         )
         for (name in oneRow + twoRow) {

@@ -245,7 +245,7 @@ class WidgetV333AuditTest {
 
     @Test
     fun privacyPolicySaysOldFilesAreDeletedOnTheNextLaunch() {
-        val privacy = context.getString(R.string.privacy_body)
+        val privacy = PrivacyPolicy.body(context)
         assertTrue(
             "起動時削除であることが書かれていない",
             privacy.contains("作成から24時間経過後、次回のアプリ起動時に自動削除されます")
@@ -642,8 +642,8 @@ class WidgetV333AuditTest {
 
     @Test
     fun privacyPolicyListsTheExclusionListAsDeletedByFullReset() {
-        assertEquals("最終更新日：2026年12月18日", context.getString(R.string.privacy_updated))
-        val privacy = context.getString(R.string.privacy_body)
+        assertEquals("最終更新日：2026年12月19日", context.getString(R.string.privacy_updated))
+        val privacy = PrivacyPolicy.body(context)
         val section5 = privacy.substringAfter("アプリ内の完全初期化")
             .substringBefore("at Musicの集計は初期設定のOFFに戻ります。")
         assertTrue(

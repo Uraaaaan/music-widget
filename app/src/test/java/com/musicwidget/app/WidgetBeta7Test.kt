@@ -52,7 +52,7 @@ class WidgetBeta7Test {
             assertEquals(name, 5f, progressBottomMargin(name), 0.01f)
         }
         for (name in listOf(
-            "widget_2x2.xml", "widget_2x2_lyrics.xml", "widget_2x3.xml", "widget_2x4.xml"
+            "widget_2x2.xml", "widget_2x3.xml", "widget_2x4.xml"
         )) {
             assertEquals(name, 0f, progressBottomMargin(name), 0.01f)
         }

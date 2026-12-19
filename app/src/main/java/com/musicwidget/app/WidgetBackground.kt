@@ -338,7 +338,6 @@ object WidgetBackground {
         val height = (width * (heightDp / widthDp.coerceAtLeast(1f))).toInt().coerceAtLeast(48)
         val w = width.toFloat()
         val h = height.toFloat()
-        val radiusPx = (radiusDp?.let { it * perDp } ?: (h / 2f)).coerceAtMost(h / 2f)
         val radii = OneUiShape.radiiPx(
             widthDp, heightDp, radiusDp, normalizedShape, perDp
         )

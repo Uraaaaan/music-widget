@@ -55,9 +55,6 @@ object GlassStyle {
     /** v2.0-beta2 で廃止: ジャケットから抽出した2色でガラスを染める見た目。 */
     const val GLASS_ALBUM_LEGACY = "album"
 
-    /** 旧バージョンの値一式（[WidgetPrefs] の引き継ぎで使う）。 */
-    val STYLES = listOf(GLASS_AUTO, GLASS_OFF, GLASS_BLACK, GLASS_WHITE)
-
     private const val BLACK_BASE = 0xFF1C1D22.toInt()
     private const val BLACK_ALT = 0xFF2E3038.toInt()
 
@@ -142,6 +139,4 @@ object GlassStyle {
     /** いま実際に選ばれている質感（ガラス / フラット）。 */
     fun texture(context: Context): String = WidgetPrefs.oneUiTexture(context)
 
-    /** True when this choice paints a glass surface (not フラット). */
-    fun isGlass(context: Context): Boolean = texture(context) == TEXTURE_GLASS
 }

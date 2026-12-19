@@ -679,7 +679,8 @@ class WidgetV33Test {
     }
 
     /**
-     * v3.3-beta7: 自動取得は前回の試行から6時間は通信しない。
+     * v3.3-beta7 / v3.3.5: 自動取得は前回の試行から短い連打防止の間隔
+     * （[RemoteConfigManager.AUTO_CHECK_INTERVAL_MS]）の間は通信しない。
      * 失敗しても記録し、起動のたびに再通信しないことも確かめる。
      */
     @Test
@@ -698,7 +699,7 @@ class WidgetV33Test {
             RemoteConfigManager.autoCheck(context, t0, fetcher, listOf(keys.public))
         )
         assertEquals("最初の取得で2回読んでいる", 2, fetcher.calls)
-        // 6時間以内は通信しない。
+        // v3.3.5: 連打防止の短い間隔の内は通信しない。
         assertFalse(
             "間隔を空けずに再取得している",
             RemoteConfigManager.autoCheck(
@@ -709,7 +710,7 @@ class WidgetV33Test {
         assertEquals("間隔内に通信している", 2, fetcher.calls)
         // 6時間経てば取得する。
         assertTrue(
-            "6時間経っても取得しない",
+            "連打防止の間隔を過ぎても取得しない",
             RemoteConfigManager.autoCheck(
                 context, t0 + RemoteConfigManager.AUTO_CHECK_INTERVAL_MS, fetcher,
                 listOf(keys.public)
@@ -776,7 +777,7 @@ class WidgetV33Test {
                 return RemoteConfigRepository.FetchResult(false, RemoteConfigStatus.TOO_LARGE)
             }
             return RemoteConfigRepository.FetchResult(
-                true, RemoteConfigStatus.OK, bytes, url
+                true, RemoteConfigStatus.OK, bytes
             )
         }
     }
@@ -859,7 +860,7 @@ class WidgetV33Test {
           "lyricsNormalization": [
             {
               "id": "default_lyrics_rules",
-              "target": "title",
+              "target": "lyrics",
               "rules": [
                 {"operation": "trim"},
                 {"operation": "remove_parenthetical_containing", "value": "Remaster"}

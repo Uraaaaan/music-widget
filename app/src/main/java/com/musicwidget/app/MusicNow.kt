@@ -94,7 +94,8 @@ object MusicNowRepository {
     /** キャッシュを読んだときの、保存されていた JSON（外から書き換わったかの判定）。 */
     private var cachedRaw: String? = null
 
-    /** メモリ上に、まだ書き出していない変更があるか。 */
+    /** メモリ上に、まだ書き出していない変更があるか。v3.3.5: 別スレッドから読むため @Volatile。 */
+    @Volatile
     private var dirty = false
 
     /** 最後に書き出した時刻（[addSeconds] などが渡す nowMs 基準）。 */
@@ -189,7 +190,7 @@ object MusicNowRepository {
 
     // ------------------------------------------------------------ 再生セッション --
 
-    /** いま数えている曲のキー（曲名｜アーティスト｜長さ）。 */
+    /** いま数えている曲のキー（[songKey] と同じ「曲名 + 区切り + アーティスト」）。 */
     private var sessionKey: String? = null
     private var sessionSeconds: Long = 0L
     private var sessionCounted: Boolean = false
@@ -556,7 +557,8 @@ object MusicNowRepository {
      * 足したあとの1秒未満の端数は、その曲の持ち越しとして保存する。
      */
     private fun closeSession(context: Context, nowMs: Long, elapsedMs: Long) {
-        if (sessionPlaying && sessionKey != null && sessionTitle.isNotBlank()) {
+        val closingKey = sessionKey
+        if (sessionPlaying && closingKey != null && sessionTitle.isNotBlank()) {
             var tailMs = 0L
             if (lastPositionMs >= 0L) {
                 val gap = elapsedMs - lastTickAt
@@ -576,7 +578,7 @@ object MusicNowRepository {
                 )
             }
             // addSeconds が書いたあとの「いまの端数」を、この曲の持ち越しにする。
-            storeCarry(context, sessionKey!!, pendingMs)
+            storeCarry(context, closingKey, pendingMs, nowMs)
         }
         sessionKey = null
         sessionTitle = ""
@@ -625,7 +627,12 @@ object MusicNowRepository {
         song.title = title
         song.artist = artist
         song.seconds += deltaSeconds
-        val artistData = month.artists.getOrPut(artist) { ArtistData() }
+        // v3.3.5: アーティストは表記揺れ（大文字小文字・前後空白）を正規化した
+        // キーでまとめる。song.artist は最新の表記に上書きされるため、生の文字列を
+        // キーにすると同じ人の集計が分裂し、除外の減算も噛み合わなくなる。
+        val artistKey = keyPart(artist)
+        val artistData = month.artists.getOrPut(artistKey) { ArtistData(name = artist) }
+        if (artistData.name.isBlank()) artistData.name = artist
         artistData.seconds += deltaSeconds
         month.seconds += deltaSeconds
         sessionSeconds += deltaSeconds
@@ -710,7 +717,8 @@ object MusicNowRepository {
                 if (excluded.contains(key)) {
                     seconds -= song.seconds
                     plays -= song.plays
-                    val acc = excludedByArtist.getOrPut(song.artist) { LongArray(2) }
+                    // v3.3.5: 減算も正規化したアーティストキーで突き合わせる。
+                    val acc = excludedByArtist.getOrPut(keyPart(song.artist)) { LongArray(2) }
                     acc[0] += song.plays.toLong()
                     acc[1] += song.seconds
                     continue
@@ -731,16 +739,18 @@ object MusicNowRepository {
                     (current?.seconds ?: 0L) + song.seconds
                 )
             }
-            for ((name, artist) in month.artists) {
-                val removed = excludedByArtist[name]
+            for ((artistKey, artist) in month.artists) {
+                val removed = excludedByArtist[artistKey]
                 val leftPlays = artist.plays - (removed?.get(0)?.toInt() ?: 0)
                 val leftSeconds = (artist.seconds - (removed?.get(1) ?: 0L)).coerceAtLeast(0L)
                 // v3.2-bate9: 曲と同じく、1回も数えていないアーティストは出さない。
                 // v3.3.3: 除外で回数が0以下になったアーティストも一覧から外す。
                 if (leftPlays <= 0) continue
-                val current = artists[name]
-                artists[name] = ArtistStat(
-                    name,
+                // v3.3.5: 月をまたいでも正規化キーで1人にまとめる。
+                val displayName = artist.name.ifBlank { artistKey }
+                val current = artists[artistKey]
+                artists[artistKey] = ArtistStat(
+                    current?.artist ?: displayName,
                     (current?.plays ?: 0) + leftPlays,
                     (current?.seconds ?: 0L) + leftSeconds
                 )
@@ -769,6 +779,51 @@ object MusicNowRepository {
      */
     fun archivedMonths(context: Context): List<String> = synchronized(lock) {
         storedMonths(context).keys.sorted()
+    }
+
+    /**
+     * v3.3.5: 設定 > at Music の「曲を除外する」に出す、記録されている曲の一覧。
+     *
+     * 保存されているすべての月をまとめ、集計から除外済みの曲を除いたもの。
+     * よく聴いた曲と同じく再生回数の多い順（同数なら再生時間の長い順）で返す。
+     * 保存データは変更しない。
+     */
+    fun recordedSongs(context: Context): List<SongStat> = synchronized(lock) {
+        val months = storedMonths(context)
+        val excluded = MusicNowExclusions.keys(context)
+        val songs = LinkedHashMap<String, SongStat>()
+        for (month in months.values) {
+            for ((key, song) in month.songs) {
+                if (excluded.contains(key)) continue
+                if (song.title.isBlank()) continue
+                if (song.plays <= 0 && song.seconds <= 0L) continue
+                val current = songs[key]
+                songs[key] = SongStat(
+                    song.title,
+                    song.artist,
+                    (current?.plays ?: 0) + song.plays,
+                    (current?.seconds ?: 0L) + song.seconds
+                )
+            }
+        }
+        return songs.values.sortedWith(
+            compareByDescending<SongStat> { it.plays }
+                .thenByDescending { it.seconds }
+                .thenBy { it.title.lowercase(Locale.ROOT) }
+                .thenBy { it.artist.lowercase(Locale.ROOT) }
+        )
+    }
+
+    /**
+     * v3.3.5: 記録されている曲の一覧を、曲名・アーティスト名の部分一致で絞り込む。
+     * 大文字・小文字は区別しない。検索語が空ならそのまま返す。
+     */
+    internal fun filterRecordedSongs(songs: List<SongStat>, query: String): List<SongStat> {
+        val q = query.trim()
+        if (q.isEmpty()) return songs
+        return songs.filter {
+            it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
+        }
     }
 
     /** いまのセッションの状態（テスト用）。 */
@@ -821,19 +876,21 @@ object MusicNowRepository {
      *
      * 曲の切り替え時に「0.7秒ぶん聴いた」を捨てないためのもの。
      */
-    private fun storeCarry(context: Context, key: String, carryMs: Long) {
-        carryMsBySong[key] = carryMs.coerceIn(0L, 999L)
-        val months = storedMonths(context)
-        var changed = false
-        for (month in months.values) {
-            val song = month.songs[key] ?: continue
-            song.carryMs = carryMs.coerceIn(0L, 999L)
-            changed = true
-        }
-        if (changed) {
-            dirty = true
-            persist(context, System.currentTimeMillis(), force = true)
-        }
+    private fun storeCarry(
+        context: Context,
+        key: String,
+        carryMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val clamped = carryMs.coerceIn(0L, 999L)
+        carryMsBySong[key] = clamped
+        // v3.3.5: 書き戻すのはこの観測の月（当月）の集計だけにする（過去月の記録は変えない）。
+        val month = storedMonths(context)[monthKey(nowMs)] ?: return
+        val song = month.songs[key] ?: return
+        if (song.carryMs == clamped) return
+        song.carryMs = clamped
+        dirty = true
+        persist(context, nowMs, force = true)
     }
 
     /**
@@ -929,6 +986,7 @@ object MusicNowRepository {
     )
 
     private class ArtistData(
+        var name: String = "",
         var plays: Int = 0,
         var seconds: Long = 0L
     )
@@ -955,9 +1013,6 @@ object MusicNowRepository {
      */
     @Volatile
     internal var editorDecorator: ((SharedPreferences.Editor) -> SharedPreferences.Editor)? = null
-
-    private fun editor(context: Context): SharedPreferences.Editor =
-        prefs(context).edit()
 
     /** v3.3-beta2: テスト用の包み（null なら何もしない）。 */
     private fun decorate(editor: SharedPreferences.Editor): SharedPreferences.Editor =
@@ -1010,10 +1065,19 @@ object MusicNowRepository {
                     for (i in 0 until array.length()) {
                         val artist = array.optJSONObject(i) ?: continue
                         val name = artist.optString("name").takeIf { it.isNotBlank() } ?: continue
-                        data.artists[name] = ArtistData(
-                            artist.optInt("plays", 0).coerceAtLeast(0),
-                            artist.optLong("seconds", 0L).coerceAtLeast(0L)
-                        )
+                        // v3.3.5: 保存キーは正規化した名前。表示名は name に持つ。
+                        val artistKey = keyPart(name)
+                        val existing = data.artists[artistKey]
+                        if (existing != null) {
+                            existing.plays += artist.optInt("plays", 0).coerceAtLeast(0)
+                            existing.seconds += artist.optLong("seconds", 0L).coerceAtLeast(0L)
+                        } else {
+                            data.artists[artistKey] = ArtistData(
+                                name = name,
+                                plays = artist.optInt("plays", 0).coerceAtLeast(0),
+                                seconds = artist.optLong("seconds", 0L).coerceAtLeast(0L)
+                            )
+                        }
                     }
                 }
                 // v3.2-bate14: 旧バージョンが保存したジャケ写のサムネ（"arts"）は
@@ -1122,10 +1186,10 @@ object MusicNowRepository {
             }
             month.put("songs", songs)
             val artists = JSONArray()
-            for ((name, artist) in data.artists) {
+            for ((artistKey, artist) in data.artists) {
                 artists.put(
                     JSONObject()
-                        .put("name", name)
+                        .put("name", artist.name.ifBlank { artistKey })
                         .put("plays", artist.plays)
                         .put("seconds", artist.seconds)
                 )
@@ -1210,7 +1274,8 @@ object MusicNowRepository {
         cachedRaw = monthsJson
         dirty = false
         lastPersistAt = System.currentTimeMillis()
-        lastSaveAt.set(SystemClock.elapsedRealtime())
+        // v3.3.5: maybeSave は currentTimeMillis 基準。経過時間の基準を混ぜない。
+        lastSaveAt.set(System.currentTimeMillis())
         this.lastActiveMonth = lastActiveMonth
         // いま数えているセッションも初期化する（古い曲の秒数を持ち越さない）。
         sessionKey = null
@@ -1309,21 +1374,10 @@ object MusicNowRepository {
                 sessionSeconds = 0L
                 sessionCounted = false
                 pendingMs = 0L
+                // v3.3.5: 当月を消したら「最後に集計した月」の記録も戻す。
+                lastActiveMonth = null
             }
         }
     }
 
-    /** v3.2-bate8: 表示中の期間（月 / 年）の集計を消す。 */
-    fun resetPeriod(context: Context, period: Period) {
-        when (period) {
-            is Period.Month -> resetMonth(context, period.key)
-            is Period.Year -> synchronized(lock) {
-                val months = storedMonths(context)
-                val targets = months.keys.filter { yearOf(it) == period.year }
-                if (targets.isEmpty()) return
-                for (key in targets) months.remove(key)
-                writeMonths(context, months)
-            }
-        }
-    }
 }

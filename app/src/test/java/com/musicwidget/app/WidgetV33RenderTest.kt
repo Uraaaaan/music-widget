@@ -321,8 +321,7 @@ class WidgetV33RenderTest {
                             File(
                                 configDir,
                                 if (url.endsWith("config.sig")) "config.sig" else "config.json"
-                            ).readBytes(),
-                            url
+                            ).readBytes()
                         )
                 }
             )
@@ -354,8 +353,7 @@ class WidgetV33RenderTest {
                         File(
                             configDir,
                             if (url.endsWith("config.sig")) "config.sig" else "config.json"
-                        ).readBytes(),
-                        url
+                        ).readBytes()
                     )
             }
         )
