@@ -456,7 +456,7 @@ LRCLIBのApp IDを設定する場合は、Gradle設定の `LRCLIB_APP_ID` に指
 
 ### v3.3.3（versionCode 65）
 
-**v3.3.2 の修正版（うめおにぎりさんの AQUOS R10 / Android 17 実機フィードバック）**
+**v3.3.2 の修正版（ ××××××さんの AQUOS R10 / Android 17 実機フィードバック）**
 
 - Material 3 版ウィジェットで歌詞のリアルタイム更新が止まる問題を修正: API 31+ は One UI・M3 のどちらも、歌詞もバーもサイズ別 map の `updateAppWidget` だけに統一し、1秒ごとの単一レイアウト `partiallyUpdateAppWidget` と交互に送らないようにした。
 - ウィジェットの再生/停止・前へ・次へボタンが反応しなくなる問題を修正: Android 17 のバックグラウンドブロードキャスト制限を避けるため、`PendingIntent.getActivity` で透明・即終了の中継 Activity `MediaActionActivity` を一瞬だけ開いて操作を実行する（`exported=false`・`excludeFromRecents`・`noHistory`・`taskAffinity=""` で「最近使ったアプリ」に履歴を残さない）。中継 Activity を作れない環境では `FLAG_RECEIVER_FOREGROUND` 付きのブロードキャストへフォールバックする。
