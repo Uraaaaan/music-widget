@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 6,
-  "generatedAt": "2026-12-17T14:55:00Z",
+  "configVersion": 7,
+  "generatedAt": "2026-12-19T00:19:34Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
   "colorPresets": [],
@@ -72,10 +72,10 @@
     }
   ],
   "announcement": {
-    "id": "v331-feedback-202612",
-    "title": "お知らせ",
-    "body": "- 年内公開予定の v4.0では、アプリの大規模な刷新を予定しています。 今後の開発の参考にするため、「こんな機能が欲しい」「こんな機能があったら便利」といったご意見を募集します。ぜひ、以下のリンクからご回答ください。\nhttps://docs.google.com/forms/d/e/1FAIpQLSdFK-i0vCnIJzpm2Y-bX4EnWr3Ps6V1OCf-2FmumzC-u7eqyQ/viewform?usp=publish-editor\n\n- ウィジェットのデザイン改善にご協力ください！\nより見やすく、使いやすいウィジェットを目指して、皆さんの使用機種やウィジェットのスクリーンショットを募集しています。\nいただいたご意見を今後のデザイン改善に活用します。ぜひご協力ください！\nhttps://docs.google.com/forms/d/e/1FAIpQLSeUZZ2o38dq3ZyOKmaxWN4CvWLzOAOsw_kSks-0jW6E553Yfg/viewform?usp=publish-editor",
-    "minVersion": "3.3.1",
+    "id": "v331-rollback-20261219",
+    "title": "【重要】v3.3.1へのダウングレードを推奨",
+    "body": "v3.3.2・v3.3.3・v3.3.4において、ウィジェットが正常に動作しない不具合を確認しています。\n\n現在、修正に時間がかかっているため、お手数ですが v3.3.1 へダウングレードしてご利用ください。\n\n**戻し方**\n1. 「設定 > at Music > 引き継ぎ」から、at Music のデータを Google ドライブ等に保存してください。\n2. 保存後、このアプリを一度アンインストールし、下のリンクから v3.3.1 をインストールしてください。\n3. 復元は、Google ドライブで保存したファイルを選択し、このアプリで開いてください。\n\n[v3.3.1 をダウンロード（GitHub）](https://github.com/Uraaaaan/music-widget/releases/tag/v3.3.1)",
+    "minVersion": "3.3.2",
     "expiresAt": 1804896000000
   },
   "widgetPresets": []
