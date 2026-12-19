@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 9,
-  "generatedAt": "2026-12-19T00:41:31Z",
+  "configVersion": 10,
+  "generatedAt": "2026-12-19T05:30:44Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
   "colorPresets": [],
@@ -71,12 +71,5 @@
       ]
     }
   ],
-  "announcement": {
-    "id": "apple-music-controls-20261219",
-    "title": "【お知らせ】Apple Musicの操作ボタンについて",
-    "body": "Apple Music アプリのアップデートに伴う仕様変更により、ウィジェットから Apple Music の操作ボタン（再生・一時停止・曲送り）が反応しない不具合を確認しています。\n\n※Spotify など他の音楽アプリでは正常に動作します。\n現在、原因の調査と対策を進めていますので、修正版の公開までしばらくお待ちください。",
-    "minVersion": "3.0.0",
-    "expiresAt": 1804896000000
-  },
   "widgetPresets": []
 }
