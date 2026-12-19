@@ -458,8 +458,8 @@ dependencies {
 
     // The widget itself still draws with framework APIs only; these stay for the
     // legacy AppCompat theme + dynamic colour plumbing (AppTheme / WidgetApp).
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
 
     // バージョン比較（VersionCompare）のユニットテスト。
     testImplementation("junit:junit:4.13.2")
@@ -467,5 +467,5 @@ dependencies {
     // v3.1-beta4: 実コードレンダリング。本番と同じ RemoteViews を実際の
     // View に適用し、NATIVE グラフィックスで Bitmap に描いて PNG にする。
     // オフライン環境では ROBOLECTRIC_DEPS_DIR に android-all を置いておく。
-    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }
