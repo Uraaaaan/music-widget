@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 8,
-  "generatedAt": "2026-12-19T00:29:04Z",
+  "configVersion": 9,
+  "generatedAt": "2026-12-19T00:41:31Z",
   "expiresAt": "2027-03-13T00:00:00Z",
   "minAppVersionCode": 56,
   "colorPresets": [],
@@ -72,10 +72,10 @@
     }
   ],
   "announcement": {
-    "id": "v331-rollback-20261219",
-    "title": "【重要】v3.3.1へのダウングレードを推奨",
-    "body": "v3.3.2・v3.3.3・v3.3.4において、ウィジェットが正常に動作しない不具合を確認しています。\n\n現在、修正に時間がかかっているため、お手数ですが v3.3.1 へダウングレードしてご利用ください。\n\n**戻し方**\n1. 「設定 > at Music > 引き継ぎ」から、at Music のデータを Google ドライブ等に保存してください。\n2. 保存後、このアプリを一度アンインストールし、下のリンクから v3.3.1 をインストールしてください。\n3. 復元は、Google ドライブで保存したファイルを選択し、このアプリで開いてください。\n\nv3.3.1 をダウンロード（GitHub）\nhttps://github.com/Uraaaaan/music-widget/releases/tag/v3.3.1",
-    "minVersion": "3.3.2",
+    "id": "apple-music-controls-20261219",
+    "title": "【お知らせ】Apple Musicの操作ボタンについて",
+    "body": "Apple Music アプリのアップデートに伴う仕様変更により、ウィジェットから Apple Music の操作ボタン（再生・一時停止・曲送り）が反応しない不具合を確認しています。\n\n※Spotify など他の音楽アプリでは正常に動作します。\n現在、原因の調査と対策を進めていますので、修正版の公開までしばらくお待ちください。",
+    "minVersion": "3.0.0",
     "expiresAt": 1804896000000
   },
   "widgetPresets": []
