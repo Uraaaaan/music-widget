@@ -36,6 +36,9 @@ object NowPlaying {
     const val NINTENDO_MUSIC_PACKAGE = "com.nintendo.znba"
     const val BOKACOLLE_PACKAGE = "jp.nicovideo.nicobox"
 
+    /** v3.3.6: 楽天ミュージックを標準対応アプリに追加（末尾・既存の優先順位は維持）。 */
+    const val RAKUTEN_MUSIC_PACKAGE = "jp.co.rakuten.music"
+
     /** Players the widget can read and control, in the order we prefer them. */
     val SUPPORTED_PACKAGES = listOf(
         APPLE_MUSIC_PACKAGE,
@@ -46,7 +49,8 @@ object NowPlaying {
         AWA_PACKAGE,
         SOUNDCLOUD_PACKAGE,
         NINTENDO_MUSIC_PACKAGE,
-        BOKACOLLE_PACKAGE
+        BOKACOLLE_PACKAGE,
+        RAKUTEN_MUSIC_PACKAGE
     )
 
     /** v3.3-beta3: 端末の固定リストだけを見る判定（後方互換）。 */
@@ -56,9 +60,10 @@ object NowPlaying {
     /**
      * v3.3-beta3: いま対応している音楽アプリの一覧。
      *
-     * 既存の 9 アプリ（この順番が優先順位）の後ろに、外部設定で追加された
-     * 対応アプリを足す。外部設定が無効・期限切れ・不正なら [SUPPORTED_PACKAGES]
-     * だけになる（[RemoteConfigApplier.extraSupportedPackages] が面倒を見る）。
+     * 標準の 10 アプリ（この順番が優先順位。v3.3.6 で楽天ミュージックを追加）の
+     * 後ろに、外部設定で追加された対応アプリを足す（同じパッケージは重複させない）。
+     * 外部設定が無効・期限切れ・不正なら [SUPPORTED_PACKAGES] だけになる
+     * （[RemoteConfigApplier.extraSupportedPackages] が面倒を見る）。
      *
      * MediaSession の選択（[SessionAccess]）、有効判定（[WidgetPrefs]）、
      * 最後に使ったアプリの検証（[WidgetPrefs.setLastMusicPackage]）は、

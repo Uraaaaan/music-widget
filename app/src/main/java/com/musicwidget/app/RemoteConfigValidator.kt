@@ -231,6 +231,13 @@ object RemoteConfigValidator {
             throw Invalid("announcement version range")
         }
         val expiresAt = optionalEpochMs(raw, "expiresAt")
+        // v3.3.6: showEveryLaunch（任意の真偽値。欠落・null は false、型違いは設定全体を拒否）。
+        val everyRaw = raw.opt("showEveryLaunch")
+        val showEveryLaunch = when {
+            everyRaw == null || everyRaw == JSONObject.NULL -> false
+            everyRaw is Boolean -> everyRaw
+            else -> throw Invalid("announcement showEveryLaunch type")
+        }
         return RemoteAnnouncement(
             id = id,
             title = title,
@@ -239,7 +246,8 @@ object RemoteConfigValidator {
             urlLabel = urlLabel,
             minVersion = minVersion,
             maxVersion = maxVersion,
-            expiresAt = expiresAt
+            expiresAt = expiresAt,
+            showEveryLaunch = showEveryLaunch
         )
     }
 

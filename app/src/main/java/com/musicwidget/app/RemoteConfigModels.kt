@@ -22,6 +22,9 @@ object RemoteConfigStatus {
     const val OLD_APP = "old_app"           // minAppVersionCode がこのアプリより新しい
     const val TOO_LARGE = "too_large"       // サイズ上限超過
     const val DISABLED = "disabled"         // 外部設定が未取得（旧バージョンの OFF 保存値）
+    // v3.3.6: 取得中に完全初期化（clear）が始まったため、結果を適用せず破棄した。
+    // 保存済みの状態（WidgetPrefs）には書き込まない。
+    const val STALE = "stale"
 
     /** 期限切れ・古い設定を使っているときの表示（[OK] 以外は「標準設定」）。 */
     fun isApplied(status: String): Boolean = status == OK
@@ -155,7 +158,16 @@ data class RemoteAnnouncement(
     /** これより新しい版には出さない。未指定なら制限なし。 */
     val maxVersion: String? = null,
     /** 表示の期限（エポックms）。過ぎていたら出さない。未指定なら無期限。 */
-    val expiresAt: Long? = null
+    val expiresAt: Long? = null,
+    /**
+     * v3.3.6: アプリを起動するたびに毎回表示する。
+     *
+     * true のときは永続的な既読（[WidgetPrefs.hasSeenAnnouncement]）を見ない。
+     * 同じ起動の間に「閉じる」で閉じた id はメモリ上で覚えておき、自動取得後の
+     * 再読み込みで同じ起動中に何度も出ないようにする（次の起動ではまた出る）。
+     * 欠落・null は false（従来どおり、一度閉じたら再表示しない）。
+     */
+    val showEveryLaunch: Boolean = false
 ) {
     /**
      * v3.3: いま表示してよいお知らせか。

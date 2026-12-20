@@ -20,7 +20,7 @@ import android.util.Log
  *
  *  1. API 33+ : [android.content.pm.PackageManager.getLaunchIntentSenderForPackage]
  *     （可視性の制限を受けない。外部追加アプリでも起動できる）
- *  2. すべて    : `getLaunchIntentForPackage`（`<queries>` にある既存 9 アプリ）
+ *  2. すべて    : `getLaunchIntentForPackage`（`<queries>` にある標準 10 アプリ）
  *  3. すべて    : セッションが持つ `sessionActivity`（PendingIntent）
  *  4. すべて    : Play ストアの詳細ページ（未インストールのときの最後の逃げ道）
  *
@@ -151,10 +151,10 @@ object PlayerLaunch {
      * v3.3-beta6（1-4）: [PlayerOpenActivity] から呼ぶ、実行時点の起動。
      *
      * 1. 妥当性・対応・有効を確かめる（[mayOpenNow]）。無効なら **何も起動しない**
-     * 2. ランチャーの Intent（既存 9 アプリはこれ）
+     * 2. ランチャーの Intent（標準 10 アプリはこれ）
      * 3. API 33+ の IntentSender（見えないパッケージ）
      * 4. セッションの `sessionActivity`
-     * 5. ここまでで開けないときは、組み込みの 9 アプリだけストアへ（外部設定で
+     * 5. ここまでで開けないときは、標準の 10 アプリだけストアへ（外部設定で
      *    追加したアプリは、ストアで「入っているのにストアが出る」誤誘導を避けるため行かない）
      *
      * @return 何かを開けたら true（ストアを開いた場合も true）

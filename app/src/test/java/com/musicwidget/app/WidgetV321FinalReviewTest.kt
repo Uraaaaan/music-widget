@@ -367,7 +367,7 @@ class WidgetV321FinalReviewTest {
         // v3.3-beta1: 版番号・強制アップデートの方針・外部設定の説明が
         // 現在の実装と一致している。
         assertTrue("README が最新版になっていない", readme.contains("3.3"))
-        assertTrue("versionCode が 67 でない", readme.contains("versionCode = 67"))
+        assertTrue("versionCode が 67 でない", readme.contains("versionCode = 68"))
         assertTrue("強制アップデートを使わない方針が無い", readme.contains("[必須]` を付けると"))
         assertTrue("外部設定の説明が無い", readme.contains("外部設定"))
         assertTrue("署名検証の説明が無い", readme.contains("署名"))

@@ -101,7 +101,7 @@ openssl dgst -sha256 -verify /workspace/keys/music-widget-remote-prod.pub.der \
 ### お知らせ（`announcement`・任意）
 
 v3.3 で追加。APK を更新せずに、利用者へお知らせのポップアップを出せます。
-未指定（または `null`）なら何も出ません。v3.3.1 の公開に合わせて、`config.json`（configVersion 6）で `id: v331-feedback-202612` のお知らせを配信中です（`minVersion: "3.3.1"`、v4.0 の大規模刷新に向けた意見募集とウィジェットのデザイン改善アンケートの Google フォーム2件。本文はプレーンテキストで、URL は `docs.google.com` の HTTPS のみリンクになる）。
+未指定（または `null`）なら何も出ません。v3.3.1 の公開に合わせて、`config.json`（現在は configVersion 13）で `id: v331-feedback-202612` のお知らせを配信中です（`minVersion: "3.3.1"`、v4.0 の大規模刷新に向けた意見募集とウィジェットのデザイン改善アンケートの Google フォーム2件。本文はプレーンテキストで、URL は `docs.google.com` の HTTPS のみリンクになる）。
 
 ```json
 "announcement": {
@@ -112,7 +112,8 @@ v3.3 で追加。APK を更新せずに、利用者へお知らせのポップ�
   "urlLabel": "リリースを見る",
   "minVersion": "3.3",
   "maxVersion": "3.3",
-  "expiresAt": 1798761600000
+  "expiresAt": 1798761600000,
+  "showEveryLaunch": false
 }
 ```
 
@@ -126,8 +127,9 @@ v3.3 で追加。APK を更新せずに、利用者へお知らせのポップ�
 | `minVersion` | string | 任意。この版より古いアプリには出さない（`UpdateChecker` と同じ比較。`3.3` と `3.3-beta7` では `3.3-beta7` が古い） |
 | `maxVersion` | string | 任意。この版より新しいアプリには出さない。`minVersion` と両方あるときは `minVersion` ≤ `maxVersion`（逆なら **設定全体を拒否**） |
 | `expiresAt` | number | 任意。エポックms。過ぎたら出さない（設定全体の拒否ではない） |
+| `showEveryLaunch` | boolean | 任意（v3.3.6）。`true` ならアプリを起動するたびに毎回表示する。true のときは永続の既読（`seen_announcement_ids`）を見ず、同じ起動中に「閉じる」で閉じた id だけをメモリ上で覚えて再表示を抑止する（アプリを終了すれば忘れるので、次の起動ではまた出る）。欠落・`null` は `false`（従来どおり、一度閉じたら再表示しない）。boolean 以外の型は **設定全体を拒否** |
 
-- `id` / `title` / `body` が空・長すぎ・型違いのときは、**設定全体を拒否** します（壊れたお知らせを一部だけ出さない）。`minVersion` > `maxVersion` の逆の範囲も同じく拒否します。
+- `id` / `title` / `body` が空・長すぎ・型違いのときは、**設定全体を拒否** します（壊れたお知らせを一部だけ出さない）。`minVersion` > `maxVersion` の逆の範囲も同じく拒否します。`showEveryLaunch` が boolean 以外のときも拒否します。
 - 表示は、強制アップデート・更新のお知らせ・起動時の「更新しました」・at Music の引き継ぎより **後**（重ねて出さない）。それらを閉じた直後、まだ未読なら出ます。
 - 範囲外をタップしても閉じません（v3.3: 本文中のリンクも「詳細を見る」も、ブラウザを開くだけで、ダイアログは閉じず既読にもしません。既読になるのは「閉じる」・戻るのときだけ）。
 
@@ -160,7 +162,7 @@ APK 側で定義したキーだけを受け付けます。未知のキーがあ�
 
 JSON にパッケージ名を足しただけで「対応済み」になるわけではありません。APK が実装している取得方式で読めるアプリだけが有効になります。新しい取得方式・独自通知の解析が必要なら APK 更新が必要です。
 
-有効な外部アプリは、「設定 > 対応アプリ」の一覧に **既存9アプリの後ろ** に並びます（名前は `displayName`、欠落時はパッケージ名。ヒントにパッケージ名）。ウィジェットのタップで開くときは、Android 13 以降は `PackageManager.getLaunchIntentSenderForPackage` を使うため、パッケージ可視性（`<queries>`）に載っていないアプリでも起動できます（アプリは `QUERY_ALL_PACKAGES` を持ちません）。
+有効な外部アプリは、「設定 > 対応アプリ」の一覧に **標準10アプリの後ろ** に並びます（名前は `displayName`、欠落時はパッケージ名。ヒントにパッケージ名）。標準アプリと同じパッケージ（v3.3.6 で標準対応した `jp.co.rakuten.music` など）は重複表示されず、標準アプリとして扱われます。ウィジェットのタップで開くときは、Android 13 以降は `PackageManager.getLaunchIntentSenderForPackage` を使うため、パッケージ可視性（`<queries>`）に載っていないアプリでも起動できます（アプリは `QUERY_ALL_PACKAGES` を持ちません）。
 
 ### 補正ルール（`titleNormalization` / `lyricsNormalization`）
 

@@ -300,8 +300,8 @@ internal fun stockGradientStrengthText(percent: Int): String =
     }
 
 /**
- * v3.2.2: 「自動」の見本。暗いジャケットなら黒、明るいジャケットなら白の幕を
- * 選ぶことを、黒と白の半分ずつの丸で示す。
+ * v3.2.2 / v3.3.6: 「自動」の見本。明るいジャケットなら黒、暗いジャケットなら
+ * 白の幕を選ぶことを、黒と白の半分ずつの丸で示す（v3.3.6 で反転）。
  */
 @Composable
 private fun AutoGradientSwatch() {

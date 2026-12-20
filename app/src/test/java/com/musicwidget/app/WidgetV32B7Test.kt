@@ -51,8 +51,8 @@ class WidgetV32B7Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1
-        assertEquals(67, BuildConfig.VERSION_CODE)
-        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
+        assertEquals(68, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
     }
 
     // --------------------------------------------------- One UI の角丸 24dp --//
@@ -226,7 +226,7 @@ class WidgetV32B7Test {
         var maxSeconds = 0L
         for (tick in 0..160) {
             MusicNowRepository.observe(
-                context, "曲A", "歌手A", 240_000L, true, position,
+                context, "曲A", "歌手A", 60_000L, true, position,
                 nowMs = jan + elapsed, elapsedMs = elapsed
             )
             maxSeconds = maxOf(
@@ -240,7 +240,8 @@ class WidgetV32B7Test {
             context, MusicNowRepository.Period.Month(MusicNowRepository.monthKey(jan))
         )
         assertEquals("40秒ぶん聴いても40秒になっていない", 40L, snapshot.totalSeconds)
-        assertEquals("40秒（30秒しきい値超え）で1回になっていない", 1, snapshot.totalPlays)
+        // v3.3.6: 60秒の曲の60%＝36秒。40秒で1回。
+        assertEquals("40秒（60秒の曲の60%＝36秒超え）で1回になっていない", 1, snapshot.totalPlays)
         assertEquals(1, snapshot.songs.first().plays)
         assertEquals(40L, snapshot.songs.first().seconds)
         assertEquals(1, snapshot.artists.first().plays)
@@ -272,9 +273,10 @@ class WidgetV32B7Test {
         val jan = timeOf(2026, 1, 15, 12)
         var position = 0L
         var elapsed = 0L
+        // v3.3.6: 55秒の曲の60%＝33秒。35秒聴けば1回。
         for (tick in 0..35) { // 35秒
             MusicNowRepository.observe(
-                context, "曲B", "歌手B", 240_000L, true, position,
+                context, "曲B", "歌手B", 55_000L, true, position,
                 nowMs = jan + elapsed, elapsedMs = elapsed
             )
             position += 1_000L
@@ -292,7 +294,7 @@ class WidgetV32B7Test {
 
         // 続けて聴くと 36秒。2回目にはならない。
         MusicNowRepository.observe(
-            context, "曲B", "歌手B", 240_000L, true, position,
+            context, "曲B", "歌手B", 55_000L, true, position,
             nowMs = jan + elapsed, elapsedMs = elapsed
         )
         val snapshot = MusicNowRepository.snapshot(

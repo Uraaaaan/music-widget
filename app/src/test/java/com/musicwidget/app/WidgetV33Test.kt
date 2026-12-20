@@ -571,7 +571,7 @@ class WidgetV33Test {
         )) {
             assertTrue(design, M3Design.ALL.contains(design))
         }
-        assertEquals(9, NowPlaying.SUPPORTED_PACKAGES.size)
+        assertEquals(10, NowPlaying.SUPPORTED_PACKAGES.size)
         // 極端なタイミングでも window が落ちない。
         val lines = Lrc.parse("[00:00.00]a\n[00:20.00]b\n")
         val timing = RemoteLyricsTiming(

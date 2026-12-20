@@ -37,8 +37,32 @@ object AnnouncementGate {
             null
         } ?: return null
         if (!announcement.isActive(nowMs, BuildConfig.VERSION_NAME)) return null
-        if (WidgetPrefs.hasSeenAnnouncement(context, announcement.id)) return null
+        if (announcement.showEveryLaunch) {
+            // v3.3.6: 毎回表示のお知らせ。永続の既読は見ないが、同じプロセス（起動）の
+            // 間に「閉じる」で閉じた id は抑止する（自動取得後の refreshAnnouncement() で
+            // 同じ起動中に再表示しないため）。プロセスが終われば忘れるので、次の起動で
+            // また表示される。
+            if (dismissedInSession.contains(announcement.id)) return null
+        } else if (WidgetPrefs.hasSeenAnnouncement(context, announcement.id)) {
+            return null
+        }
         return announcement
+    }
+
+    /**
+     * v3.3.6: このプロセス（アプリの1回の起動）の間に、"毎回表示" のお知らせを
+     * 閉じた id。永続保存はしない（アプリを終了すれば空に戻る）。
+     */
+    private val dismissedInSession: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** v3.3.6: 閉じた "毎回表示" のお知らせを、この起動の間だけ覚えておく。 */
+    fun markDismissedInSession(id: String) {
+        if (id.isNotBlank()) dismissedInSession.add(id)
+    }
+
+    /** テスト用: 起動中に閉じた記録を消す（本番では使わない）。 */
+    internal fun resetSessionForTest() {
+        dismissedInSession.clear()
     }
 
     /**

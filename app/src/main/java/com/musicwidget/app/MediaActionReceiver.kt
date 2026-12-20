@@ -221,16 +221,20 @@ class MediaActionReceiver : BroadcastReceiver() {
             if (sender != null) {
                 try {
                     pending.send(context.applicationContext, 0, null, null, null, null, sender)
+                    DiagnosticLog.add("action", "apple send bal ok")
                     return true
                 } catch (t: Throwable) {
                     Log.i(TAG, "apple notification action bal send failed: ${t.javaClass.simpleName}")
+                    DiagnosticLog.add("action", "apple send bal failed: ${t.javaClass.simpleName}; retry plain")
                 }
             }
             return try {
                 pending.send()
+                DiagnosticLog.add("action", "apple send plain ok")
                 true
             } catch (t: Throwable) {
                 Log.i(TAG, "apple notification action send failed: ${t.javaClass.simpleName}")
+                DiagnosticLog.add("action", "apple send failed: ${t.javaClass.simpleName}")
                 false
             }
         }
@@ -267,6 +271,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                 onFinished?.invoke()
                 return
             }
+            DiagnosticLog.add("action", "receive action=$action")
             val app = context.applicationContext
             val handler = Handler(Looper.getMainLooper())
 
@@ -292,6 +297,7 @@ class MediaActionReceiver : BroadcastReceiver() {
             }
             if (!hasAccess) {
                 Log.i(TAG, "action ignored: notification access not granted")
+                DiagnosticLog.add("action", "ignored: notification access not granted")
                 openNotificationGuide(app)
                 scheduleRefresh(WAKE_DELAY_MS)
                 return
@@ -301,6 +307,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                 controlsProvider(app)
             } catch (t: Throwable) {
                 Log.i(TAG, "controller lookup failed: ${t.javaClass.simpleName}")
+                DiagnosticLog.add("action", "controller lookup failed: ${t.javaClass.simpleName}")
                 null
             }
 
@@ -308,6 +315,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                 // セッションが無い: ビルドが落ちた / タスクキルされた直後など。
                 // キーは送らず、最後に使った音楽アプリだけを起こす（v2.0-beta3）。
                 // v3.3.4 (1-1): 起動前に再生中表示（⏸・進むバー）を消してから描き直す。
+                DiagnosticLog.add("action", "action=$action no controller; wakeUp last player")
                 NowPlaying.clear()
                 wakeUpLastPlayer(app)
                 WidgetUpdater.updateAllAsync(app)
@@ -318,10 +326,16 @@ class MediaActionReceiver : BroadcastReceiver() {
             val state = controls.playbackState
             // 楽観値（連打で往復する向き）は、送る play / pause の向きを選ぶだけに使う。
             val playing = isPlayingForToggle(state)
+            DiagnosticLog.add(
+                "action",
+                "action=$action pkg=${controls.packageName} state=${state?.state} " +
+                    "actions=${state?.actions} playing=$playing"
+            )
             if (!isValidState(state)) {
                 // v3.3.4: controller はあるが STATE_NONE / STATE_ERROR。
                 // 有効な再生・一時停止セッションではないのでアプリを開く方へ逃がす。
                 Log.i(TAG, "session invalid (state=${state?.state}); fallback to wakeUp")
+                DiagnosticLog.add("action", "session invalid state=${state?.state}; wakeUp")
                 NowPlaying.clear()
                 wakeUpLastPlayer(app)
                 WidgetUpdater.updateAllAsync(app)
@@ -348,6 +362,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                     return
                 }
                 Log.i(TAG, "apple notification action unavailable (action=$action); fallback to transport")
+                DiagnosticLog.add("action", "apple action unavailable (action=$action); fallback to transport")
             }
 
             // v3.3.5: ビット判定は診断ログ用に残すが、不一致でも黙って return しない。
@@ -368,6 +383,10 @@ class MediaActionReceiver : BroadcastReceiver() {
 
             WidgetPrefs.setLastMusicPackage(app, controls.packageName)
             val sent = sendToSession(controls, action, playing)
+            DiagnosticLog.add(
+                "action",
+                "transportControls action=$action sent=$sent required=$required actions=$actions realPlaying=$realPlaying"
+            )
             if (!sent) {
                 // transportControls の呼び出し失敗。例外はログに出して
                 // フォールバックする。
@@ -388,14 +407,40 @@ class MediaActionReceiver : BroadcastReceiver() {
                 appleActionsProvider.invoke()
             } catch (t: Throwable) {
                 Log.i(TAG, "apple notification actions lookup failed: ${t.javaClass.simpleName}")
+                DiagnosticLog.add("action", "apple actions lookup failed: ${t.javaClass.simpleName}")
                 null
-            } ?: return false
-            val chosen = selectAppleNotificationAction(action, actions) ?: return false
-            val pending = chosen.pendingIntent ?: return false
+            }
+            if (actions == null) {
+                DiagnosticLog.add("action", "apple actions unavailable")
+                return false
+            }
+            val chosen = selectAppleNotificationAction(action, actions)
+            if (chosen == null) {
+                DiagnosticLog.add(
+                    "action",
+                    "apple action not found action=$action candidates=${actions.size}"
+                )
+                return false
+            }
+            val pending = chosen.pendingIntent
+            if (pending == null) {
+                DiagnosticLog.add(
+                    "action",
+                    "apple action idx=${chosen.index} title=${DiagnosticLog.sanitizeActionTitle(chosen.title)} no pendingIntent"
+                )
+                return false
+            }
             val sent = sendAppleNotificationAction(context, pending)
             Log.i(
                 TAG,
-                "apple notification action idx=${chosen.index} title=${chosen.title} sent=$sent"
+                "apple notification action idx=${chosen.index} title=${DiagnosticLog.sanitizeActionTitle(chosen.title)} sent=$sent"
+            )
+            // v3.3.6: タイトルは既知の固定ラベルだけ（未知の文字列は長さのみ）。
+            // インデックス・PendingIntent の有無・送信結果を残す。
+            DiagnosticLog.add(
+                "action",
+                "apple action idx=${chosen.index} title=${DiagnosticLog.sanitizeActionTitle(chosen.title)} " +
+                    "pendingIntent=true sent=$sent"
             )
             return sent
         }
@@ -429,6 +474,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                 // v3.3.4: 以前はここで黙っていた。別のアプリへメディアキーを逃がすことは
                 // しない（v2.0-beta3）が、失敗はログに残して起動へフォールバックする。
                 Log.i(TAG, "sendToSession failed: ${t.javaClass.simpleName}")
+                DiagnosticLog.add("action", "transport failed: ${t.javaClass.simpleName}")
                 false
             }
         }

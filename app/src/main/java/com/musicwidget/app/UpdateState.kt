@@ -32,6 +32,7 @@ object UpdateState {
     private const val KEY_TAG = "latest_tag"
     private const val KEY_URL = "latest_url"
     private const val KEY_BODY = "latest_body"
+    private const val KEY_APK_URL = "latest_apk_url" // v3.3.6: APK の直リンク（任意）
 
     private const val TAG = "UpdateState"
 
@@ -75,11 +76,18 @@ object UpdateState {
         val tag = store.getString(KEY_TAG, null)?.takeIf { it.isNotBlank() } ?: "v$version"
         val url = store.getString(KEY_URL, null)?.takeIf { it.isNotBlank() }
             ?: UpdateChecker.RELEASES_URL
+        // v3.3.6: APK の直リンクは保存値も安全な URL（https の github.com）だけを使う。
+        // 旧バージョンが保存した値（キー無し）や壊れた値は null → htmlUrl にフォールバック。
+        val apk = SafeInput.safeHttpsUrl(
+            store.getString(KEY_APK_URL, null),
+            setOf("github.com", "www.github.com")
+        )
         return UpdateInfo(
             tagName = tag,
             versionName = version,
             body = store.getString(KEY_BODY, "") ?: "",
-            htmlUrl = url
+            htmlUrl = url,
+            apkUrl = apk
         )
     }
 
@@ -113,7 +121,8 @@ object UpdateState {
      * v3.1.4: 強制アップデートの対象なら、その新しい版。
      *
      * リリースノートの `[必須]`（新しい版がある限り）か `[min: X.Y.Z]`
-     * （いまの版が X.Y.Z 未満）が当てはまるときだけ返す。当てはまらなければ
+     * （いまの版が X.Y.Z 未満）か `[from: X.Y.Z]`（いまの版が X.Y.Z 以上）が
+     * 当てはまるときだけ返す。当てはまらなければ
      * null で、従来どおり「任意の更新（赤ドット＋通知）」になる。
      */
     fun forced(
@@ -140,11 +149,14 @@ object UpdateState {
             val info = result.info
             if (info == null) {
                 editor.remove(KEY_VERSION).remove(KEY_TAG).remove(KEY_URL).remove(KEY_BODY)
+                    .remove(KEY_APK_URL)
             } else {
                 editor.putString(KEY_VERSION, info.versionName)
                     .putString(KEY_TAG, info.tagName)
                     .putString(KEY_URL, info.htmlUrl)
                     .putString(KEY_BODY, info.body)
+                val apk = info.apkUrl?.takeIf { it.isNotBlank() }
+                if (apk != null) editor.putString(KEY_APK_URL, apk) else editor.remove(KEY_APK_URL)
             }
         }
         editor.putLong(KEY_LAST_CHECK, now)

@@ -31,7 +31,7 @@ object SessionAccess {
         val sessions = activeSessions(context) ?: return null
         val enabled = WidgetPrefs.enabledPlayers(context)
         // v3.3-beta3: 外部設定で追加したアプリも選択対象にする。並びは
-        // [NowPlaying.supportedPackages] の順（既存の 9 アプリが先）なので、
+        // [NowPlaying.supportedPackages] の順（標準の 10 アプリが先）なので、
         // 既存アプリの優先順位は変わらない。
         val supported = NowPlaying.supportedPackages(context)
             .filter { enabled.contains(it) }

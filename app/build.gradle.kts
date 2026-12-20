@@ -268,8 +268,17 @@ android {
         //    バックグラウンドブロードキャスト制限を避け、PendingIntent.getActivity で
         //    透明・即終了の中継 Activity「MediaActionActivity」から操作を実行する。
         //    履歴に残らないよう excludeFromRecents / noHistory / taskAffinity=""）。
-        versionCode = 67
-        versionName = "3.3.5"
+        // v3.3.6:
+        //  - at Music の再生カウント判定を「曲の長さの60%（取得できない・0以下は60秒）」に変更
+        //  - 強制アップデートの下限指定 [from: X]（X以上を対象）を追加
+        //  - JSON お知らせの showEveryLaunch（起動ごとに毎回表示）に対応
+        //  - One UI 2×2 下部グラデ「自動」を反転（明るい→黒幕 / 暗い→白幕）
+        //  - 更新ボタンから APK 直リンクでダウンロード
+        //  - CrashActivity に「エラーをコピーして問い合わせを開く」ボタンを追加
+        //  - 開発者オプション（隠し・SHA-256 ハッシュ照合・メモリ上の診断ログ）を追加
+        //  - 楽天ミュージック（jp.co.rakuten.music）を標準対応アプリに追加
+        versionCode = 68
+        versionName = "3.3.6"
     }
 
     signingConfigs {

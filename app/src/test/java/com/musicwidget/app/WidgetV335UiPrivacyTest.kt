@@ -43,15 +43,15 @@ class WidgetV335UiPrivacyTest {
     private fun source(path: String): String =
         File("src/main/java/com/musicwidget/app/$path").readText()
 
-    /** 20秒ずつ聴いた曲を作る（1回に数える）。 */
+    /** 20秒ずつ聴いた曲を作る（v3.3.6: 30秒の曲の60%＝18秒なので1回に数える）。 */
     private fun listen(title: String, artist: String, seconds: Long = 20) {
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = 0, nowMs = 1_797_000_000_000L,
             elapsedMs = 0, positionUpdatedAtMs = 0
         )
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = seconds * 1000,
             nowMs = 1_797_000_000_000L + seconds * 1000,
             elapsedMs = seconds * 1000, positionUpdatedAtMs = 0
@@ -285,7 +285,7 @@ class WidgetV335UiPrivacyTest {
         assertTrue(source("SupportForm.kt").contains("https://docs.google.com/forms/d/e/"))
         // 主要な章立ては残っている。
         assertTrue(body.contains("8. プライバシーポリシーの変更"))
-        assertEquals("最終更新日：2026年12月19日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月20日", context.getString(R.string.privacy_updated))
     }
 
     // ============================================ 6. 実装との整合性（権限・SDK） --//

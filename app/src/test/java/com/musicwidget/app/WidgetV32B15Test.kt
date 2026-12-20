@@ -111,6 +111,7 @@ class WidgetV32B15Test {
     /**
      * 画面 OFF 中の1秒ティックで 14 秒ぶん聴き、15 秒目の頭で次の曲へ移る。
      * 切り替え時に最後の1秒を足さないと 14 秒のままで「1回」にならない。
+     * v3.3.6: 25秒の曲の60%＝15秒なので、15秒で1回になる。
      */
     @Test
     fun atMusicCountsFifteenSecondsEvenWhenTheNextTrackStarts() {
@@ -124,7 +125,7 @@ class WidgetV32B15Test {
                 context = context,
                 title = "画面OFFの曲",
                 artist = "テスト",
-                durationMs = 240_000L,
+                durationMs = 25_000L,
                 isPlaying = true,
                 positionMs = second * 1_000L,
                 nowMs = now + second * 1_000L,
@@ -166,7 +167,7 @@ class WidgetV32B15Test {
 
         for (second in 0..14) {
             MusicNowRepository.observe(
-                context, "一時停止の曲", "テスト", 240_000L, true,
+                context, "一時停止の曲", "テスト", 25_000L, true,
                 second * 1_000L, nowMs = now + second * 1_000L,
                 elapsedMs = start + second * 1_000L
             )
@@ -176,9 +177,9 @@ class WidgetV32B15Test {
             MusicNowRepository.Period.Month(MusicNowRepository.monthKey())
         ).totalSeconds)
 
-        // 画面 OFF 中に一時停止（15 秒目）。
+        // 画面 OFF 中に一時停止（15 秒目＝25秒の曲の60%）。
         MusicNowRepository.observe(
-            context, "一時停止の曲", "テスト", 240_000L, false,
+            context, "一時停止の曲", "テスト", 25_000L, false,
             15_000L, nowMs = now + 15_000L, elapsedMs = start + 15_000L
         )
         val song = snapshotSong("一時停止の曲")

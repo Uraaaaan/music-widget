@@ -58,8 +58,8 @@ class WidgetV32B6Test {
 
     @Test
     fun theVersionIsTheCurrentBuild() {
-        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
-        assertEquals(67, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
+        assertEquals(68, BuildConfig.VERSION_CODE)
         assertTrue(
             context.getString(R.string.update_32_changes).contains("at Music")
         )
@@ -211,10 +211,10 @@ class WidgetV32B6Test {
     fun thirtySecondsCountsAsOnePlayAndNeverTwice() {
         val jan = timeOf(2026, 1, 15, 12)
         var position = 0L
-        // 0, 5, 10, 15, 20, 25, 30 秒。
+        // v3.3.6: 50秒の曲の60%＝30秒。0, 5, 10, 15, 20, 25, 30 秒。
         for (step in 0..6) {
             MusicNowRepository.observe(
-                context, "曲A", "歌手A", 240_000L, true, position,
+                context, "曲A", "歌手A", 50_000L, true, position,
                 nowMs = jan + step * 5_000L, elapsedMs = step * 5_000L
             )
             position += 5_000L
@@ -227,7 +227,7 @@ class WidgetV32B6Test {
 
         // 続けて聴いても増えない（同じセッション）。
         MusicNowRepository.observe(
-            context, "曲A", "歌手A", 240_000L, true, position,
+            context, "曲A", "歌手A", 50_000L, true, position,
             nowMs = jan + 40_000L, elapsedMs = 40_000L
         )
         snapshot = MusicNowRepository.snapshot(
@@ -237,11 +237,11 @@ class WidgetV32B6Test {
 
         // 一時停止 → 再開しても増えない。
         MusicNowRepository.observe(
-            context, "曲A", "歌手A", 240_000L, false, position,
+            context, "曲A", "歌手A", 50_000L, false, position,
             nowMs = jan + 45_000L, elapsedMs = 45_000L
         )
         MusicNowRepository.observe(
-            context, "曲A", "歌手A", 240_000L, true, position + 1_000L,
+            context, "曲A", "歌手A", 50_000L, true, position + 1_000L,
             nowMs = jan + 46_000L, elapsedMs = 46_000L
         )
         snapshot = MusicNowRepository.snapshot(
@@ -268,10 +268,10 @@ class WidgetV32B6Test {
     }
 
     @Test
-    fun shortSongsCountAtHalfTheirLength() {
-        // 40秒の曲は 20秒で1回。
+    fun shortSongsCountAtSixtyPercentOfTheirLength() {
+        // v3.3.6: 40秒の曲は 24秒（60%）で1回。0..30秒を5秒刻みで聴く。
         val jan = timeOf(2026, 1, 15, 12)
-        for (step in 0..4) {
+        for (step in 0..6) {
             MusicNowRepository.observe(
                 context, "短い曲", "歌手", 40_000L, true, step * 5_000L,
                 nowMs = jan + step * 5_000L, elapsedMs = step * 5_000L
@@ -656,16 +656,16 @@ class WidgetV32B6Test {
     // ------------------------------------------------------------ helpers ----//
 
     private fun playFullSong(title: String, artist: String, startMs: Long) {
-        // 0..25 秒を5秒刻みで聴く（30秒しきい値に届かせない）。
+        // v3.3.6: 50秒の曲の60%＝30秒。0..25 秒を5秒刻みで聴く（しきい値に届かせない）。
         for (step in 0..5) {
             MusicNowRepository.observe(
-                context, title, artist, 240_000L, true, step * 5_000L,
+                context, title, artist, 50_000L, true, step * 5_000L,
                 nowMs = startMs + step * 5_000L, elapsedMs = step * 5_000L
             )
         }
         // もう5秒で30秒 → 1回。
         MusicNowRepository.observe(
-            context, title, artist, 240_000L, true, 30_000L,
+            context, title, artist, 50_000L, true, 30_000L,
             nowMs = startMs + 30_000L, elapsedMs = 30_000L
         )
     }

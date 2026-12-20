@@ -127,7 +127,7 @@ object RemoteConfigApplier {
      * v3.3-beta4: 設定画面に出す「外部で追加された対応アプリ」。
      *
      * [extraSupportedPackages] と同じ判定（有効・実装済みの取得方式）を、
-     * 並び順と表示名のためにそのまま返す。既存 9 アプリは [PLAYER_ROWS] が
+     * 並び順と表示名のためにそのまま返す。標準 10 アプリは [PLAYER_ROWS] が
      * 出すので、ここには含めない（重複表示を防ぐ）。
      */
     fun remoteApps(context: Context): List<RemoteSupportedApp> {

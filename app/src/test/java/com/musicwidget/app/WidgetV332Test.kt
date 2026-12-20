@@ -193,12 +193,12 @@ class WidgetV332Test {
 
     private fun listen(title: String = "曲A", artist: String = "歌手A", seconds: Long = 20) {
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = 0, nowMs = 1_797_000_000_000L,
             elapsedMs = 0, positionUpdatedAtMs = 0
         )
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = seconds * 1000,
             nowMs = 1_797_000_000_000L + seconds * 1000,
             elapsedMs = seconds * 1000, positionUpdatedAtMs = 0

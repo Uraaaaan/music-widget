@@ -71,8 +71,9 @@ class WidgetV32B4Test {
         val soundcloud = NowPlaying.SOUNDCLOUD_PACKAGE
         val nintendo = NowPlaying.NINTENDO_MUSIC_PACKAGE
         val bokacolle = NowPlaying.BOKACOLLE_PACKAGE
+        val rakuten = NowPlaying.RAKUTEN_MUSIC_PACKAGE
 
-        val fixed = listOf(amazon, apple, awa, line, nintendo, soundcloud, spotify, youtube, bokacolle)
+        val fixed = listOf(amazon, apple, awa, line, nintendo, soundcloud, spotify, youtube, bokacolle, rakuten)
         // 何がオンでも同じ順（アルファベット → 五十音順）。
         assertEquals(fixed, orderedPlayerEntries().map { it.packageName })
     }

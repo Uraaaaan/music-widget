@@ -109,6 +109,26 @@ object RemoteConfigManager {
     private var cachedStamp: String = ""
 
     /**
+     * v3.3.6: 外部設定の状態変更（検証結果の反映・保存・削除・キャッシュ）を
+     * プロセス全体で直列化する単一ロック。
+     *
+     * 通信（[RemoteConfigRepository.fetchBoth]）はこのロックの外で行い、通信待ちで
+     * 画面表示や完全初期化（[clear]）を止めない。ロックの中では、取得結果を適用して
+     * よいかの世代確認・署名/内容の検証・バージョン検証・保存・状態更新までを
+     * 原子的に一括で行う。
+     */
+    private val stateLock = Any()
+
+    /**
+     * v3.3.6: 完全初期化（[clear]）のたびに進む世代番号。
+     *
+     * [updateNow] は通信を始める前にこの値を控え、状態変更の直前に取り直して一致を
+     * 確かめる。リセット開始後に古い取得が完了して設定を再保存するのを防ぐ
+     * （Activity の dispose には依存しない）。
+     */
+    private var resetGeneration = 0L
+
+    /**
      * 検証に使う公開鍵の差し替え（**テスト専用**。通常は null）。
      * 実機のリリースでは APK 内の公開鍵だけを使う。
      */
@@ -157,24 +177,37 @@ object RemoteConfigManager {
         fetcher: RemoteConfigRepository.Fetcher = RemoteConfigRepository.defaultFetcher(),
         keys: List<PublicKey> = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
     ): Boolean {
-        val last = WidgetPrefs.remoteConfigLastAttempt(context)
-        if (last > 0L && now >= last && now - last < AUTO_CHECK_INTERVAL_MS) return false
-        // 試行したことを先に残す（失敗しても、起動のたびに再通信しない）。
-        WidgetPrefs.setRemoteConfigLastAttempt(context, now)
+        // v3.3.6: 連打防止の確認と「試行した」記録を同じロック内で行う
+        // （複数 AppState から同時に呼ばれても両方が通信を始めない）。
+        val throttled = synchronized(stateLock) {
+            val last = WidgetPrefs.remoteConfigLastAttempt(context)
+            if (last > 0L && now >= last && now - last < AUTO_CHECK_INTERVAL_MS) {
+                true
+            } else {
+                // 試行したことを先に残す（失敗しても、起動のたびに再通信しない）。
+                WidgetPrefs.setRemoteConfigLastAttempt(context, now)
+                false
+            }
+        }
+        if (throttled) {
+            DiagnosticLog.add("config", "autoCheck skipped (throttle)")
+            return false
+        }
         val outcome = try {
             updateNow(context, fetcher, now, keys)
         } catch (t: Throwable) {
             Log.i(TAG, "auto check failed: ${t.javaClass.simpleName}")
+            DiagnosticLog.add("config", "autoCheck failed: ${t.javaClass.simpleName}")
             return false
         }
         return outcome.status == RemoteConfigStatus.OK
     }
 
     /** いまの状態（設定画面の表示用）。 */
-    fun state(context: Context): RemoteConfigState {
+    fun state(context: Context): RemoteConfigState = synchronized(stateLock) {
         val enabled = isEnabled(context)
         val config = if (enabled) active(context) else null
-        return RemoteConfigState(
+        RemoteConfigState(
             enabled = enabled,
             status = WidgetPrefs.remoteConfigStatus(context),
             version = if (config != null) config.configVersion else WidgetPrefs.remoteConfigVersion(context),
@@ -190,14 +223,17 @@ object RemoteConfigManager {
      *
      * 期限切れの設定は使わない（APK 内の標準設定へ戻す）。オフラインでも
      * 有効期限内なら、最後に正常取得した設定を使える。
+     *
+     * v3.3.6: ファイル・キャッシュの読み書きが保存・削除と競合しないよう、
+     * すべて [stateLock] の中で行う。
      */
-    fun active(context: Context): RemoteConfig? {
-        if (!isEnabled(context)) return null
+    fun active(context: Context): RemoteConfig? = synchronized(stateLock) {
+        if (!isEnabled(context)) return@synchronized null
         // v3.3（指示書 4-1）: 完全初期化で古いファイルを消せなかった間は、
         // 残っている設定を読まない（「削除できなかったのに古い設定が効く」状態を
         // 作らない）。次に clear() が成功するか、新しい設定を保存できた時点で解ける。
-        if (WidgetPrefs.remoteConfigPurgePending(context)) return null
-        val pair = readStoredPair(context) ?: return null
+        if (WidgetPrefs.remoteConfigPurgePending(context)) return@synchronized null
+        val pair = readStoredPair(context) ?: return@synchronized null
         val stamp = pair.stamp
         // v3.3.2 (F-03): キャッシュを返すときも、期限を読み出すたびに確かめる。
         // 以前は検証済みの `config` をそのまま返していたため、アプリを開いたまま
@@ -209,41 +245,41 @@ object RemoteConfigManager {
                     cached = null
                     cachedStamp = ""
                     WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.EXPIRED)
-                    return null
+                    return@synchronized null
                 }
-                return hit
+                return@synchronized hit
             }
         }
         if (pair.raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.TOO_LARGE)
-            return null
+            return@synchronized null
         }
         val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
         if (!RemoteConfigSignatureVerifier.verify(pair.raw, pair.signature, keys).ok) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.SIGNATURE_FAILED)
-            return null
+            return@synchronized null
         }
         val text = try {
             String(pair.raw, Charsets.UTF_8)
         } catch (t: Throwable) {
-            return null
+            return@synchronized null
         }
         val config = when (val result = RemoteConfigValidator.validate(text)) {
             is RemoteConfigValidator.Result.Ok -> result.config
             is RemoteConfigValidator.Result.Error -> {
                 WidgetPrefs.setRemoteConfigStatus(context, result.status)
-                return null
+                return@synchronized null
             }
         }
         // v3.3-beta3: 取得後に期限が切れた設定は使わない（検証時だけではなく、
         // 読み出すたびに確かめる）。期限切れなら APK 側の標準設定へ戻す。
         if (config.expiresAt in 1..System.currentTimeMillis()) {
             WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.EXPIRED)
-            return null
+            return@synchronized null
         }
         cached = config
         cachedStamp = stamp
-        return config
+        return@synchronized config
     }
 
     /**
@@ -251,6 +287,12 @@ object RemoteConfigManager {
      *
      * v3.3-beta7: 呼び出すのは裏の自動取得（[autoCheck]）だけ。以前の
      * 「今すぐ更新」（設定画面のボタン）は廃止した。
+     *
+     * v3.3.6: 通信はロックの外、取得結果の適用（世代確認・署名/内容の検証・
+     * バージョン検証・保存・状態更新）は [stateLock] の中で原子的一括に行う。
+     *  - 開始後に完全初期化（[clear]）されていたら、結果は保存せず破棄する（[RemoteConfigStatus.STALE]）。
+     *  - 複数の取得が同時に完了しても、ロック内で保存済みバージョンと比べ直すので、
+     *    古いバージョンが新しい設定を上書きしない。
      */
     fun updateNow(
         context: Context,
@@ -262,62 +304,99 @@ object RemoteConfigManager {
         if (!isEnabled(context)) {
             return UpdateOutcome(RemoteConfigStatus.DISABLED, state(context))
         }
+        val startGeneration = synchronized(stateLock) { resetGeneration }
+        DiagnosticLog.add("config", "fetch start generation=$startGeneration")
         val pair = RemoteConfigRepository.fetchBoth(fetcher)
-        if (!pair.ok || pair.config == null || pair.signature == null) {
-            WidgetPrefs.setRemoteConfigStatus(context, pair.status)
-            return UpdateOutcome(pair.status, state(context))
-        }
-        val raw = pair.config
-        if (raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.TOO_LARGE)
-            return UpdateOutcome(RemoteConfigStatus.TOO_LARGE, state(context))
-        }
-        // 署名検証は **取得したバイト列そのもの** に対して行う。
-        val verified = RemoteConfigSignatureVerifier.verify(raw, pair.signature, keys)
-        if (!verified.ok) {
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.SIGNATURE_FAILED)
-            return UpdateOutcome(RemoteConfigStatus.SIGNATURE_FAILED, state(context))
-        }
-        val text = try {
-            String(raw, Charsets.UTF_8)
-        } catch (t: Throwable) {
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.INVALID)
-            return UpdateOutcome(RemoteConfigStatus.INVALID, state(context))
-        }
-        val config = when (val result = RemoteConfigValidator.validate(text, now)) {
-            is RemoteConfigValidator.Result.Ok -> result.config
-            is RemoteConfigValidator.Result.Error -> {
-                WidgetPrefs.setRemoteConfigStatus(context, result.status)
-                return UpdateOutcome(result.status, state(context))
+        var applied = false
+        val outcome = synchronized(stateLock) {
+            // リセットが始まっていたら、古い取得結果は保存も状態更新もしない。
+            if (startGeneration != resetGeneration) {
+                DiagnosticLog.add(
+                    "config",
+                    "stale fetch discarded generation=$startGeneration now=$resetGeneration"
+                )
+                return@synchronized UpdateOutcome(RemoteConfigStatus.STALE, state(context))
             }
+            if (!pair.ok || pair.config == null || pair.signature == null) {
+                WidgetPrefs.setRemoteConfigStatus(context, pair.status)
+                DiagnosticLog.add("config", "fetch failed status=${pair.status}")
+                return@synchronized UpdateOutcome(pair.status, state(context))
+            }
+            val raw = pair.config
+            if (raw.size > RemoteConfigRepository.MAX_CONFIG_BYTES) {
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.TOO_LARGE)
+                DiagnosticLog.add("config", "config too large bytes=${raw.size}")
+                return@synchronized UpdateOutcome(RemoteConfigStatus.TOO_LARGE, state(context))
+            }
+            // 署名検証は **取得したバイト列そのもの** に対して行う。
+            val verified = RemoteConfigSignatureVerifier.verify(raw, pair.signature, keys)
+            if (!verified.ok) {
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.SIGNATURE_FAILED)
+                DiagnosticLog.add("config", "signature failed reason=${verified.reason}")
+                return@synchronized UpdateOutcome(RemoteConfigStatus.SIGNATURE_FAILED, state(context))
+            }
+            DiagnosticLog.add(
+                "config",
+                "signature ok bytes=${raw.size} sigChars=${pair.signature.trim().length}"
+            )
+            val text = try {
+                String(raw, Charsets.UTF_8)
+            } catch (t: Throwable) {
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.INVALID)
+                return@synchronized UpdateOutcome(RemoteConfigStatus.INVALID, state(context))
+            }
+            val config = when (val result = RemoteConfigValidator.validate(text, now)) {
+                is RemoteConfigValidator.Result.Ok -> result.config
+                is RemoteConfigValidator.Result.Error -> {
+                    WidgetPrefs.setRemoteConfigStatus(context, result.status)
+                    DiagnosticLog.add("config", "invalid status=${result.status}")
+                    return@synchronized UpdateOutcome(result.status, state(context))
+                }
+            }
+            // バージョン検証〜保存完了〜状態更新まで同じロック内（原子的）。
+            val storedVersion = WidgetPrefs.remoteConfigVersion(context)
+            val digest = sha256(raw)
+            if (config.configVersion < storedVersion) {
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.ROLLBACK)
+                DiagnosticLog.add("config", "rollback version=${config.configVersion} stored=$storedVersion")
+                return@synchronized UpdateOutcome(RemoteConfigStatus.ROLLBACK, state(context))
+            }
+            if (config.configVersion == storedVersion && storedVersion > 0 &&
+                digest != WidgetPrefs.remoteConfigDigest(context)
+            ) {
+                // 同じ configVersion で内容が違う = 異常（改ざん・配信事故）。
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.ROLLBACK)
+                DiagnosticLog.add(
+                    "config",
+                    "rollback same version content changed version=${config.configVersion}"
+                )
+                return@synchronized UpdateOutcome(RemoteConfigStatus.ROLLBACK, state(context))
+            }
+            if (!saveAtomicallyLocked(context, raw, pair.signature)) {
+                WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.FETCH_FAILED)
+                DiagnosticLog.add("config", "save failed version=${config.configVersion}")
+                return@synchronized UpdateOutcome(RemoteConfigStatus.FETCH_FAILED, state(context))
+            }
+            WidgetPrefs.setRemoteConfigVersion(context, config.configVersion)
+            WidgetPrefs.setRemoteConfigFetchedAt(context, now)
+            WidgetPrefs.setRemoteConfigDigest(context, digest)
+            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.OK)
+            DiagnosticLog.add(
+                "config",
+                "applied version=${config.configVersion} expiresAt=${config.expiresAt}"
+            )
+            cached = null
+            cachedStamp = ""
+            applied = true
+            UpdateOutcome(RemoteConfigStatus.OK, state(context))
         }
-        val storedVersion = WidgetPrefs.remoteConfigVersion(context)
-        val digest = sha256(raw)
-        if (config.configVersion < storedVersion) {
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.ROLLBACK)
-            return UpdateOutcome(RemoteConfigStatus.ROLLBACK, state(context))
+        if (applied) {
+            // v3.3-beta2: 新しい設定が効いた瞬間に、古い背景 Bitmap・面を捨てる。
+            // 外部コンポーネントの呼び出しはロックの外で行う。
+            RemoteWidgetEngine.clearCache()
+            M3Canvas.clearSurfaceCache()
         }
-        if (config.configVersion == storedVersion && storedVersion > 0 &&
-            digest != WidgetPrefs.remoteConfigDigest(context)
-        ) {
-            // 同じ configVersion で内容が違う = 異常（改ざん・配信事故）。
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.ROLLBACK)
-            return UpdateOutcome(RemoteConfigStatus.ROLLBACK, state(context))
-        }
-        if (!saveAtomically(context, raw, pair.signature)) {
-            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.FETCH_FAILED)
-            return UpdateOutcome(RemoteConfigStatus.FETCH_FAILED, state(context))
-        }
-        WidgetPrefs.setRemoteConfigVersion(context, config.configVersion)
-        WidgetPrefs.setRemoteConfigFetchedAt(context, now)
-        WidgetPrefs.setRemoteConfigDigest(context, digest)
-        WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.OK)
-        cached = null
-        cachedStamp = ""
-        // v3.3-beta2: 新しい設定が効いた瞬間に、古い背景 Bitmap・面を捨てる。
-        RemoteWidgetEngine.clearCache()
-        M3Canvas.clearSurfaceCache()
-        return UpdateOutcome(RemoteConfigStatus.OK, state(context))
+        return outcome
     }
 
     /**
@@ -332,33 +411,43 @@ object RemoteConfigManager {
      * @return 保存ファイルをすべて消せたら true（元から無い場合も true）
      */
     fun clear(context: Context): Boolean {
-        val dir = directory(context)
-        val removed = try {
-            if (fileOps.exists(dir)) deleteTree(dir) else true
-        } catch (t: Throwable) {
-            Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
-            false
+        var generation = 0L
+        var ok = false
+        synchronized(stateLock) {
+            // v3.3.6: 最初に世代番号を進める。これより前に始まった取得（updateNow）は
+            // 完了しても世代が合わないため保存できない。
+            resetGeneration++
+            generation = resetGeneration
+            val dir = directory(context)
+            val removed = try {
+                if (fileOps.exists(dir)) deleteTree(dir) else true
+            } catch (t: Throwable) {
+                Log.i(TAG, "clear failed: ${t.javaClass.simpleName}")
+                false
+            }
+            // 「戻り値が true でも、まだ残っている」取りこぼしを防ぐため、最後に確かめる。
+            val gone = try {
+                !fileOps.exists(dir)
+            } catch (t: Throwable) {
+                false
+            }
+            ok = removed && gone
+            // 消せなかったときは、古い外部設定を読まない状態を残す（プロセスを
+            // 再起動しても、残ったファイルを有効な設定として読み込まない）。
+            WidgetPrefs.setRemoteConfigPurgePending(context, !ok)
+            WidgetPrefs.setRemoteConfigVersion(context, 0)
+            WidgetPrefs.setRemoteConfigFetchedAt(context, 0L)
+            WidgetPrefs.setRemoteConfigDigest(context, "")
+            WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.NONE)
+            WidgetPrefs.setRemoteConfigLastAttempt(context, 0L)
+            WidgetPrefs.setRemoteColorPreset(context, "")
+            WidgetPrefs.setRemoteWidgetPreset(context, "")
+            // 画面・ウィジェットが使っている古い設定（読み込み済みのキャッシュ）も捨てる。
+            cached = null
+            cachedStamp = ""
         }
-        // 「戻り値が true でも、まだ残っている」取りこぼしを防ぐため、最後に確かめる。
-        val gone = try {
-            !fileOps.exists(dir)
-        } catch (t: Throwable) {
-            false
-        }
-        val ok = removed && gone
-        // 消せなかったときは、古い外部設定を読まない状態を残す（プロセスを
-        // 再起動しても、残ったファイルを有効な設定として読み込まない）。
-        WidgetPrefs.setRemoteConfigPurgePending(context, !ok)
-        WidgetPrefs.setRemoteConfigVersion(context, 0)
-        WidgetPrefs.setRemoteConfigFetchedAt(context, 0L)
-        WidgetPrefs.setRemoteConfigDigest(context, "")
-        WidgetPrefs.setRemoteConfigStatus(context, RemoteConfigStatus.NONE)
-        WidgetPrefs.setRemoteConfigLastAttempt(context, 0L)
-        WidgetPrefs.setRemoteColorPreset(context, "")
-        WidgetPrefs.setRemoteWidgetPreset(context, "")
-        // 画面・ウィジェットが使っている古い設定（読み込み済みのキャッシュ）も捨てる。
-        cached = null
-        cachedStamp = ""
+        DiagnosticLog.add("config", "clear generation=$generation ok=$ok")
+        // 外部コンポーネントの呼び出しはロックの外で行う。
         RemoteWidgetEngine.clearCache()
         M3Canvas.clearSurfaceCache()
         return ok
@@ -477,7 +566,11 @@ object RemoteConfigManager {
      * どの段階で失敗しても、`current` は前の世代を指したままなので
      * 前回の正常な設定がそのまま使える。成功するまで古い世代は消さない。
      */
-    internal fun saveAtomically(context: Context, raw: ByteArray, signature: String): Boolean {
+    internal fun saveAtomically(context: Context, raw: ByteArray, signature: String): Boolean =
+        synchronized(stateLock) { saveAtomicallyLocked(context, raw, signature) }
+
+    /** [stateLock] を取得した状態で呼ぶ保存本体（[updateNow] と [saveAtomically] から使う）。 */
+    private fun saveAtomicallyLocked(context: Context, raw: ByteArray, signature: String): Boolean {
         val dir = directory(context)
         if (!fileOps.mkdirs(dir)) return false
         val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()

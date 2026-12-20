@@ -37,16 +37,15 @@ object MusicNowRepository {
     private const val TAG = "MusicNow"
 
     /**
-     * v3.2-bate8: 1再生として数えるまでの再生時間（秒）。
+     * v3.2-bate8 / v3.3.6: 1再生として数えるまでの再生時間の既定値（秒）。
      *
-     * bate7 までの 30 秒（短い曲は長さの 50%）は、1曲を 20〜25 秒で送る使い方だと
-     * いつまでも回数が 0 のままだった（実機の「0時間 2分・0回」）。
-     * 本人の指定で 15 秒に短くし、短い曲は長さの 40% まで下げる。
+     * v3.3.6 からは「曲の長さの [PLAY_THRESHOLD_PERCENT]%」で判定し、この定数は
+     * **曲の長さが取得できない・0以下のときのフォールバック（1分）** になった。
      */
-    const val PLAY_THRESHOLD_SECONDS = 15L
+    const val PLAY_THRESHOLD_SECONDS = 60L
 
-    /** v3.2-bate8: 短い曲で使う「曲の長さの何%」か。 */
-    internal const val SHORT_TRACK_PERCENT = 40L
+    /** v3.3.6: 1再生として数えるまでの再生時間（曲の長さの何%か）。 */
+    internal const val PLAY_THRESHOLD_PERCENT = 60L
 
     /** v3.2-bate8: 日ごとの秒数をどれだけ残すか（直近7日を見るので余裕を持たせる）。 */
     internal const val DAY_HISTORY_LIMIT = 40
@@ -546,6 +545,11 @@ object MusicNowRepository {
         lastSpeed = 1f
         lastTickAt = elapsedMs
         pendingMs = maxOf(carryMsBySong[key] ?: 0L, carryMsOf(context, key)).coerceIn(0L, 999L)
+        // v3.3.6: 診断ログ用（曲名・アーティスト名は入れない）。
+        DiagnosticLog.add(
+            "atMusic",
+            "session start durationMs=$durationMs threshold=${playThresholdSeconds(durationMs)}s carryMs=$pendingMs"
+        )
     }
 
     /**
@@ -558,6 +562,9 @@ object MusicNowRepository {
      */
     private fun closeSession(context: Context, nowMs: Long, elapsedMs: Long) {
         val closingKey = sessionKey
+        val closingSeconds = sessionSeconds
+        val closingCounted = sessionCounted
+        val closingDurationMs = sessionDurationMs
         if (sessionPlaying && closingKey != null && sessionTitle.isNotBlank()) {
             var tailMs = 0L
             if (lastPositionMs >= 0L) {
@@ -591,6 +598,14 @@ object MusicNowRepository {
         lastSpeed = 1f
         lastTickAt = elapsedMs
         pendingMs = 0L
+        if (closingKey != null) {
+            // v3.3.6: セッション終了時の経過秒・しきい値・カウント結果（曲名等は入れない）。
+            DiagnosticLog.add(
+                "atMusic",
+                "session end elapsed=${closingSeconds}s threshold=${playThresholdSeconds(closingDurationMs)}s " +
+                    "durationMs=$closingDurationMs counted=$closingCounted"
+            )
+        }
     }
 
     /**
@@ -648,6 +663,11 @@ object MusicNowRepository {
             song.plays += 1
             artistData.plays += 1
             month.plays += 1
+            // v3.3.6: 開発者オプションの診断ログにも記録する（曲名等は入れない）。
+            DiagnosticLog.add(
+                "atMusic",
+                "counted result=counted threshold=${threshold}s durationMs=$durationMs elapsed=${sessionSeconds}s"
+            )
         }
         month.lastActiveAt = nowMs
         // v3.2: 1秒未満の端数は、その曲の持ち越しとして保存する（曲を切り替えて
@@ -669,14 +689,15 @@ object MusicNowRepository {
     }
 
     /**
-     * v3.2-bate8: 1再生と数えるまでの秒数（15秒 / 曲の長さの40% の小さいほう）。
+     * v3.3.6: 1再生と数えるまでの秒数（曲の長さの60%。曲長が取得できない・0以下なら1分＝60秒）。
      *
-     * 5分の曲でも 15 秒で1回、30秒の短い曲なら 12 秒で1回。
+     * 例: 30秒の曲 → 18秒、100秒の曲 → 60秒、4分の曲 → 144秒。
+     * 端数は切り捨て（[durationMs] が 1000ms 未満でも最低 1 秒）。
      */
     internal fun playThresholdSeconds(durationMs: Long): Long {
         if (durationMs <= 0L) return PLAY_THRESHOLD_SECONDS
-        val part = durationMs * SHORT_TRACK_PERCENT / 100L / 1000L
-        return minOf(PLAY_THRESHOLD_SECONDS, maxOf(1L, part))
+        val part = durationMs * PLAY_THRESHOLD_PERCENT / 100L / 1000L
+        return maxOf(1L, part)
     }
 
     // ------------------------------------------------------------------ 読み出し --

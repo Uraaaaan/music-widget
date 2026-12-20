@@ -252,11 +252,12 @@ class WidgetV311Test {
         )
     }
 
-    // ------------------------------------------------ 4. 対応アプリ9個 ------
+    // ------------------------------------------------ 4. 対応アプリ10個 ------
 
     @Test
     fun ninePlayersAreSupported() {
-        assertEquals(9, NowPlaying.SUPPORTED_PACKAGES.size)
+        // v3.3.6: 楽天ミュージックを末尾に追加して標準10アプリ。
+        assertEquals(10, NowPlaying.SUPPORTED_PACKAGES.size)
         val expected = listOf(
             "com.apple.android.music",
             "com.spotify.music",
@@ -266,7 +267,8 @@ class WidgetV311Test {
             "fm.awa.liverpool",
             "com.soundcloud.android",
             "com.nintendo.znba",
-            "jp.nicovideo.nicobox"
+            "jp.nicovideo.nicobox",
+            "jp.co.rakuten.music"
         )
         assertEquals(expected, NowPlaying.SUPPORTED_PACKAGES)
         for (pkg in expected) {
@@ -340,8 +342,8 @@ class WidgetV311Test {
         val gradle = File("build.gradle.kts").let {
             if (it.isFile) it else File("app/build.gradle.kts")
         }.readText()
-        assertTrue(gradle.contains("versionCode = 67"))
-        assertTrue(gradle.contains("versionName = \"3.3.5\""))
+        assertTrue(gradle.contains("versionCode = 68"))
+        assertTrue(gradle.contains("versionName = \"3.3.6\""))
     }
 
     // ------------------------------------------------------ helpers ---------

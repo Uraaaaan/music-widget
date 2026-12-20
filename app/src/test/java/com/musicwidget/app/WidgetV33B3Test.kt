@@ -405,8 +405,8 @@ class WidgetV33B3Test {
         WidgetPrefs.setRemoteConfigEnabled(context, true)
         val packages = NowPlaying.supportedPackages(context)
         assertTrue("外部設定のアプリが対応一覧に入っていない", packages.contains(extra))
-        // 既存 9 アプリの順番・並びは先頭のまま。
-        assertEquals(NowPlaying.SUPPORTED_PACKAGES, packages.take(9))
+        // 標準 10 アプリの順番・並びは先頭のまま。
+        assertEquals(NowPlaying.SUPPORTED_PACKAGES, packages.take(10))
         // 有効判定・最後に使ったアプリ・ON/OFF も同じ一覧を通る。
         assertTrue(WidgetPrefs.enabledPlayers(context).contains(extra))
         WidgetPrefs.setPlayerEnabled(context, extra, false)

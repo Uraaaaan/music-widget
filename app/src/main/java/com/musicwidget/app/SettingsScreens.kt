@@ -2,6 +2,11 @@
 
 package com.musicwidget.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
@@ -54,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,13 +74,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -483,6 +495,7 @@ fun SettingsScreen(state: AppState, route: Route) {
         Route.LAB -> stringRes(R.string.lab_title)
         Route.LYRICS_PIN -> stringRes(R.string.lyrics_pin_title)
         Route.RESET -> stringRes(R.string.reset_title)
+        Route.DEVELOPER -> stringRes(R.string.developer_title)
         Route.MAIN -> stringRes(R.string.settings_title)
     }
     Column(
@@ -498,13 +511,14 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.AT_MUSIC_TRANSFER -> AtMusicTransferDetail(state)
             Route.PREPARE -> PrepareDetail(state)
             Route.PLAYERS -> PlayersDetail(state)
-            Route.USAGE -> UsageDetail()
+            Route.USAGE -> UsageDetail(state)
             Route.MISC -> MiscDetail(state)
             Route.PRIVACY -> PrivacyDetail()
             Route.UPDATES -> UpdatesDetail(state)
             Route.LAB -> LabDetail(state)
             Route.LYRICS_PIN -> LyricsPinDetail(state)
             Route.RESET -> ResetDetail(state)
+            Route.DEVELOPER -> DeveloperDetail(state)
             Route.MAIN -> Unit
         }
     }
@@ -1433,7 +1447,7 @@ private fun PrepareDetail(state: AppState) {
  * 表示名（ロケールで変わる）を使わず、読みを固定で持つ。
  */
 internal data class PlayerEntry(
-    /** 既存 9 アプリの名前（文字列リソース）。外部追加アプリは null。 */
+    /** 標準 10 アプリの名前（文字列リソース）。外部追加アプリは null。 */
     val labelRes: Int? = null,
     /** 外部設定で追加されたアプリの表示名（[labelRes] が null のとき使う）。 */
     val label: String? = null,
@@ -1454,7 +1468,9 @@ internal val PLAYER_ROWS = listOf(
     PlayerEntry(labelRes = R.string.player_soundcloud, packageName = NowPlaying.SOUNDCLOUD_PACKAGE, reading = "soundcloud"),
     PlayerEntry(labelRes = R.string.player_nintendo, packageName = NowPlaying.NINTENDO_MUSIC_PACKAGE, reading = "nintendo music"),
     // 五十音順は「ほかこれ」（ボカコレ）。英字の名前より後ろに並ぶ。
-    PlayerEntry(labelRes = R.string.player_bokacolle, packageName = NowPlaying.BOKACOLLE_PACKAGE, reading = "ほかこれ")
+    PlayerEntry(labelRes = R.string.player_bokacolle, packageName = NowPlaying.BOKACOLLE_PACKAGE, reading = "ほかこれ"),
+    // v3.3.6: 楽天ミュージックを標準対応に追加（五十音順は「らくてんみゅーじっく」）。
+    PlayerEntry(labelRes = R.string.player_rakuten, packageName = NowPlaying.RAKUTEN_MUSIC_PACKAGE, reading = "らくてんみゅーじっく")
 )
 
 /**
@@ -1464,7 +1480,7 @@ internal val PLAYER_ROWS = listOf(
  * 行が上へワープして「いま何を触ったのか」が分からなくなるため、本人の指定で
  * 並び替えを廃止した。オン/オフはスイッチの見た目だけで示す。
  *
- * v3.3-beta4: 外部設定で追加されたアプリは **既存 9 アプリの後ろ** に並べる
+ * v3.3-beta4: 外部設定で追加されたアプリは **標準 10 アプリの後ろ** に並べる
  * （既存の並び順は 1 行も変えない）。名前は JSON の `displayName`、無ければ
  * パッケージ名。ヒントにパッケージ名を出して、どのアプリか分かるようにする。
  */
@@ -1498,7 +1514,7 @@ internal fun orderedPlayerEntries(remote: List<RemoteSupportedApp> = emptyList()
 private fun PlayersDetail(state: AppState) {
     val context = LocalContext.current
     val look = remember(state.revision) { Look.read(context) }
-    // v3.3-beta4: 外部設定で追加されたアプリも一覧に出す（既存 9 アプリの後ろ）。
+    // v3.3-beta4: 外部設定で追加されたアプリも一覧に出す（標準 10 アプリの後ろ）。
     val entries = remember(state.revision) {
         orderedPlayerEntries(RemoteConfigApplier.remoteApps(context))
     }
@@ -1542,7 +1558,8 @@ private fun PlayerRow(
 // ------------------------------------------------------------------ 使い方 --
 
 @Composable
-private fun UsageDetail() {
+private fun UsageDetail(state: AppState) {
+    val context = LocalContext.current
     // v3.2-bate13: 本人指定の文面へ全面刷新。■の見出しだけを少し強める
     // （本文・改行・番号はそのまま）。
     val body = stringRes(R.string.steps_body)
@@ -1556,9 +1573,45 @@ private fun UsageDetail() {
             }
         }
     }
+    // v3.3.6: 隠しメニュー「開発者オプション」。この本文を 7 回続けてタップすると
+    // 公開鍵認証（チャレンジ＆レスポンス）のダイアログを開く。3 回目からは残りの
+    // 回数をトーストで知らせる。すでに認証済み（発行から72時間以内・プロセス内）なら
+    // そのまま開く。
+    var tapCount by remember { mutableIntStateOf(0) }
+    var lastTapAt by remember { mutableLongStateOf(0L) }
+    var showAuth by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null
+        ) {
+            val now = System.currentTimeMillis()
+            val next = DeveloperOptions.nextTapCount(tapCount, lastTapAt, now)
+            lastTapAt = now
+            if (DeveloperOptions.isTapComplete(next)) {
+                tapCount = 0
+                lastTapAt = 0L
+                if (DeveloperOptions.isUnlocked(now)) {
+                    state.open(Route.DEVELOPER)
+                } else {
+                    showAuth = true
+                }
+            } else {
+                tapCount = next
+                if (next >= 3) {
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.developer_tap_remaining,
+                            DeveloperOptions.TAP_COUNT - next
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
     ) {
         Text(
             styled,
@@ -1567,6 +1620,342 @@ private fun UsageDetail() {
             color = MaterialTheme.colorScheme.onSurface,
             lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
         )
+    }
+    if (showAuth) {
+        DeveloperAuthDialog(
+            onDismiss = { showAuth = false },
+            onUnlocked = {
+                showAuth = false
+                state.open(Route.DEVELOPER)
+            }
+        )
+    }
+}
+
+// ------------------------------------------------------ 開発者オプション --
+
+/**
+ * v3.3.6: 公開鍵認証（チャレンジ＆レスポンス）のダイアログ。
+ *
+ * ランダムなチャレンジコードを表示し（コピー可）、手元の秘密鍵で署名された署名コードを
+ * 貼り付けてもらう。検証は [DeveloperOptions.verifyAndUnlock]（EC P-256 + SHA256withECDSA、
+ * 72時間の有効期限、使い回し防止）だけを使う。失敗時は短い固定文言だけを出し、
+ * チャレンジが新しくなったときは表示を差し替える。
+ */
+@Composable
+private fun DeveloperAuthDialog(
+    onDismiss: () -> Unit,
+    onUnlocked: () -> Unit
+) {
+    val context = LocalContext.current
+    var challenge by remember { mutableStateOf(DeveloperOptions.ensureChallenge()) }
+    var token by remember { mutableStateOf("") }
+    var errorRes by remember { mutableStateOf<Int?>(null) }
+    val timeFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+    val copiedLabel = stringRes(R.string.developer_auth_challenge_copied)
+    val copyFailedLabel = stringRes(R.string.developer_log_copy_failed)
+    val errorMessage = errorRes
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text(stringRes(R.string.developer_auth_title)) },
+        text = {
+            Column {
+                Text(
+                    stringRes(R.string.developer_auth_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(
+                            stringRes(R.string.developer_auth_challenge_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        SelectionContainer {
+                            Text(
+                                challenge.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringRes(
+                                R.string.developer_auth_issued,
+                                timeFormat.format(Date(challenge.issuedAtMs))
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            stringRes(
+                                R.string.developer_auth_expires,
+                                timeFormat.format(Date(challenge.expiresAtMs))
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                val copied = try {
+                                    val clipboard = context.getSystemService(
+                                        Context.CLIPBOARD_SERVICE
+                                    ) as ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText(
+                                            "Music Widget developer challenge",
+                                            challenge.text
+                                        )
+                                    )
+                                    true
+                                } catch (t: Throwable) {
+                                    false
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (copied) copiedLabel else copyFailedLabel,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        ) {
+                            Text(stringRes(R.string.developer_auth_copy_challenge))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { value ->
+                        token = value.replace("\n", "").replace("\r", "").trim()
+                        errorRes = null
+                    },
+                    label = { Text(stringRes(R.string.developer_auth_token_label)) },
+                    singleLine = false,
+                    maxLines = 3,
+                    isError = errorMessage != null,
+                    supportingText = if (errorMessage != null) {
+                        { Text(stringRes(errorMessage)) }
+                    } else {
+                        null
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    when (val result = DeveloperOptions.verifyAndUnlock(token)) {
+                        DeveloperOptions.VerifyResult.OK -> onUnlocked()
+                        else -> {
+                            errorRes = when (result) {
+                                DeveloperOptions.VerifyResult.EXPIRED ->
+                                    R.string.developer_auth_expired
+                                DeveloperOptions.VerifyResult.NOT_YET_VALID ->
+                                    R.string.developer_auth_not_yet
+                                DeveloperOptions.VerifyResult.NO_CHALLENGE ->
+                                    R.string.developer_auth_no_challenge
+                                DeveloperOptions.VerifyResult.USED ->
+                                    R.string.developer_auth_used
+                                else -> R.string.developer_auth_wrong
+                            }
+                            // 期限切れ・失敗続きでチャレンジが作り直されたときは表示も更新する。
+                            val next = DeveloperOptions.ensureChallenge()
+                            if (next.nonce != challenge.nonce) {
+                                challenge = next
+                                if (result == DeveloperOptions.VerifyResult.BAD_SIGNATURE ||
+                                    result == DeveloperOptions.VerifyResult.INVALID_TOKEN
+                                ) {
+                                    errorRes = R.string.developer_auth_regenerated
+                                }
+                            }
+                            token = ""
+                        }
+                    }
+                },
+                enabled = token.isNotBlank()
+            ) {
+                Text(stringRes(R.string.developer_auth_open))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringRes(R.string.update_close)) }
+        }
+    )
+}
+
+/**
+ * v3.3.6: 開発者オプション画面（隠しメニュー）。
+ *
+ * 実機デバッグ向けの情報だけを出す。ここに表示・コピーする内容は、端末に保存しない
+ * メモリ上の診断ログと、端末・アプリの基本情報・外部設定の状態・at Music の
+ * カウント状態（曲名等は含まない）に限る。外部へ送信するボタンは置かない。
+ */
+@Composable
+private fun DeveloperDetail(state: AppState) {
+    val context = LocalContext.current
+    // 画面を開いている間だけ、診断ログと状態を1.5秒おきに読み直す。
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_500L)
+            tick++
+        }
+    }
+    val config = remember(state.revision, tick) { RemoteConfigManager.state(context) }
+    val atMusicOn = remember(state.revision, tick) { state.atMusicEnabled() }
+    val session = remember(tick) { MusicNowRepository.sessionSnapshot() }
+    val logText = remember(tick) { DiagnosticLog.text() }
+    val timeFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+    val noneLabel = stringRes(R.string.developer_value_none)
+    val logCopiedLabel = stringRes(R.string.developer_log_copied)
+    val logCopyFailedLabel = stringRes(R.string.developer_log_copy_failed)
+    val logClearedLabel = stringRes(R.string.developer_log_cleared)
+    fun time(ms: Long): String = if (ms > 0L) timeFormat.format(Date(ms)) else noneLabel
+
+    Text(
+        stringRes(R.string.developer_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+    )
+
+    SectionLabel(stringRes(R.string.developer_section_info))
+    DeveloperInfoCard(
+        rows = listOf(
+            stringRes(R.string.developer_label_app) to "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+            stringRes(R.string.developer_label_device) to (Build.MANUFACTURER + " " + Build.MODEL).trim(),
+            stringRes(R.string.developer_label_android) to ("Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"),
+            stringRes(R.string.developer_label_access) to stringRes(
+                if (state.granted) R.string.developer_access_granted else R.string.developer_access_denied
+            )
+        )
+    )
+
+    SectionLabel(stringRes(R.string.developer_section_config))
+    DeveloperInfoCard(
+        rows = listOf(
+            stringRes(R.string.developer_label_status) to config.status,
+            stringRes(R.string.developer_label_version) to config.version.toString(),
+            stringRes(R.string.developer_label_fetched) to time(config.fetchedAt),
+            stringRes(R.string.developer_label_expires) to time(config.expiresAt)
+        )
+    )
+
+    SectionLabel(stringRes(R.string.developer_section_at_music))
+    val durationMs = NowPlaying.durationMs
+    DeveloperInfoCard(
+        rows = listOf(
+            stringRes(R.string.developer_label_at_music) to stringRes(
+                if (atMusicOn) R.string.developer_value_on else R.string.developer_value_off
+            ),
+            stringRes(R.string.developer_label_session) to (session.second.toString() + "s"),
+            stringRes(R.string.developer_label_counted) to stringRes(
+                if (session.third) R.string.developer_value_yes else R.string.developer_value_no
+            ),
+            stringRes(R.string.developer_label_duration) to (
+                if (durationMs > 0L) "${durationMs / 1000L}s" else noneLabel
+            ),
+            stringRes(R.string.developer_label_threshold) to (
+                MusicNowRepository.playThresholdSeconds(durationMs).toString() + "s"
+            )
+        )
+    )
+
+    SectionLabel(stringRes(R.string.developer_section_log))
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(
+                if (logText.isNotEmpty()) logText else stringRes(R.string.developer_log_empty),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = {
+                        val copied = try {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "Music Widget diagnostic log",
+                                    DiagnosticLog.text()
+                                )
+                            )
+                            true
+                        } catch (t: Throwable) {
+                            false
+                        }
+                        Toast.makeText(
+                            context,
+                            if (copied) logCopiedLabel else logCopyFailedLabel,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Text(stringRes(R.string.developer_log_copy))
+                }
+                FilledTonalButton(
+                    onClick = {
+                        DiagnosticLog.clear()
+                        // 次の巡回（1.5秒後）を待たずに、いま空の表示へ切り替える。
+                        tick++
+                        Toast.makeText(context, logClearedLabel, Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text(stringRes(R.string.developer_log_clear))
+                }
+            }
+        }
+    }
+}
+
+/** 開発者オプションの「項目名 : 値」のカード。 */
+@Composable
+private fun DeveloperInfoCard(rows: List<Pair<String, String>>) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            for ((label, value) in rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -201,9 +201,10 @@ class WidgetV32B13Test {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
+        // v3.3.6: 30秒の曲の60%＝18秒なので、20秒聴けば1回として集計に載る。
         for (step in 0..20) {
             MusicNowRepository.observe(
-                context, "曲", "歌手", 240_000L, true,
+                context, "曲", "歌手", 30_000L, true,
                 step * 1_000L, art = null,
                 nowMs = now + step * 1_000L,
                 elapsedMs = step * 1_000L

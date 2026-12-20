@@ -81,15 +81,15 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
-        assertEquals(67, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
+        assertEquals(68, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
         // v3.3.4: 版が上がったので、いまの版に合わせる。
-        assertTrue(gradle.contains("versionCode = 67"))
-        assertTrue(gradle.contains("versionName = \"3.3.5\""))
+        assertTrue(gradle.contains("versionCode = 68"))
+        assertTrue(gradle.contains("versionName = \"3.3.6\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.5 になっていない", readme.contains("versionCode 67"))
+        assertTrue("README が v3.3.6 になっていない", readme.contains("versionCode 68"))
         assertTrue(readme.contains("v3.3.5"))
         // v3.3.2 以前の履歴も残す。
         assertTrue(readme.contains("v3.3.2"))
@@ -100,7 +100,7 @@ class WidgetV331Test {
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
         // いまの版（3.3.5）の文面。
-        assertEquals(R.string.update_335_changes, Changelog.latestRes())
+        assertEquals(R.string.update_336_changes, Changelog.latestRes())
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
         // v3.3.2 の文面も残す。
@@ -128,7 +128,7 @@ class WidgetV331Test {
     @Test
     fun thePrivacyPolicyCoversTheExpandedHostsAndNewDate() {
         val body = PrivacyPolicy.body(context)
-        assertEquals("最終更新日：2026年12月19日", string(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月20日", string(R.string.privacy_updated))
         for (host in listOf(
             "github.com", "www.github.com", "docs.google.com", "forms.gle", "x.com", "twitter.com"
         )) {

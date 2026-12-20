@@ -50,7 +50,10 @@ enum class Route(val depth: Int) {
     // v3.3-beta7: 「その他 > ラボ > 外部設定」は廃止した（標準機能として裏で取得する）。
 
     /** v3.3-beta2: 「その他 > ラボ > 歌詞の指定」（曲ごとに LRCLIB のトラックを固定）。 */
-    LYRICS_PIN(3)
+    LYRICS_PIN(3),
+
+    /** v3.3.6: 隠しメニュー「その他 > 使い方 > 開発者オプション」（パスコードで開く）。 */
+    DEVELOPER(3)
 }
 
 /**
@@ -577,9 +580,21 @@ class AppState(
         announcement = AnnouncementGate.pending(activity)
     }
 
-    /** お知らせを閉じる（同じ id は再表示しない）。 */
+    /**
+     * お知らせを閉じる（同じ id は再表示しない）。
+     *
+     * v3.3.6: `showEveryLaunch` のお知らせは永続の既読に記録せず、この起動の間だけ
+     * 覚えて抑止する（[AnnouncementGate.markDismissedInSession]）。永続保存しないので、
+     * 次の起動ではまた表示される。
+     */
     fun dismissAnnouncement() {
-        announcement?.let { WidgetPrefs.markAnnouncementSeen(activity, it.id) }
+        announcement?.let {
+            if (it.showEveryLaunch) {
+                AnnouncementGate.markDismissedInSession(it.id)
+            } else {
+                WidgetPrefs.markAnnouncementSeen(activity, it.id)
+            }
+        }
         announcement = null
     }
 

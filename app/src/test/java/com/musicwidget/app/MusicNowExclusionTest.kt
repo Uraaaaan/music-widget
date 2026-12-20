@@ -48,12 +48,12 @@ class MusicNowExclusionTest {
     /** 20秒ずつ聴いた曲を作る（1回に数える）。 */
     private fun listen(title: String, artist: String, seconds: Long = 20) {
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = 0, nowMs = 1_797_000_000_000L,
             elapsedMs = 0, positionUpdatedAtMs = 0
         )
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = seconds * 1000,
             nowMs = 1_797_000_000_000L + seconds * 1000,
             elapsedMs = seconds * 1000, positionUpdatedAtMs = 0

@@ -18,7 +18,7 @@ import android.util.Log
  *    `SharedPreferences`（`update_notice`）に残すので、8時間おきの確認で
  *    同じ版を何度も見つけても増えない。ひとつ上の版が出れば、また1回出る。
  *  - タイトルは「Music Widget v3.1.5 が公開されました」、本文はリリースノートの
- *    要約1〜2行。タップするとリリースページをブラウザで開く。
+ *    要約1〜2行。タップすると APK の直リンク（無ければリリースページ）をブラウザで開く。
  *  - Android 13（API 33）以上は `POST_NOTIFICATIONS` の許可が要る。許可が
  *    無いときは静かに何もしない（アプリの動作は止めない）。
  *  - `[min_sdk: ...]` のために対象外になった版は、そもそも
@@ -151,13 +151,20 @@ object UpdateNotifier {
             @Suppress("DEPRECATION")
             android.app.Notification.Builder(context)
         }
+        // v3.3.6: 本文の定型文も、直リンクがあるときは「APK のダウンロードが始まる」旨にする。
+        val fallback = if (info.apkUrl != null) {
+            "タップするとAPKのダウンロードが始まります。"
+        } else {
+            "タップするとリリースページが開きます。"
+        }
         return builder
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(titleFor(info.tagName))
-            .setContentText(bodyFor(info.body))
-            .setStyle(android.app.Notification.BigTextStyle().bigText(bodyFor(info.body)))
+            .setContentText(bodyFor(info.body, fallback = fallback))
+            .setStyle(android.app.Notification.BigTextStyle().bigText(bodyFor(info.body, fallback = fallback)))
             .setAutoCancel(true)
-            .setContentIntent(releaseIntent(context, info.htmlUrl))
+            // v3.3.6: 通知のタップも APK の直リンク（無ければリリースページ）を開く。
+            .setContentIntent(releaseIntent(context, info.apkUrl ?: info.htmlUrl))
             .build()
     }
 

@@ -175,9 +175,10 @@ class WidgetV32B9Test {
     fun aSongThatReachedOnePlayIsRankedAndAFleetingOneIsNot() {
         val start = timeOf(2026, 12, 8, 12)
         // 0→18秒は「シーク」とみなされるので、1秒ずつ聴いたことにする。
+        // v3.3.6: 30秒の曲の 60% は 18 秒なので、18秒で1回になる。
         for (second in 0..18) {
             MusicNowRepository.observe(
-                context, "ちゃんと聴いた曲", "歌手B", 240_000L, true, second * 1_000L, null,
+                context, "ちゃんと聴いた曲", "歌手B", 30_000L, true, second * 1_000L, null,
                 nowMs = start + second * 1_000L, elapsedMs = start + second * 1_000L
             )
         }
@@ -187,7 +188,7 @@ class WidgetV32B9Test {
         MusicNowRepository.onTrackChanged(context, "一瞬の曲", "歌手C", null)
         for (second in 0..2) {
             MusicNowRepository.observe(
-                context, "一瞬の曲", "歌手C", 240_000L, true, second * 1_000L, null,
+                context, "一瞬の曲", "歌手C", 30_000L, true, second * 1_000L, null,
                 nowMs = start + 20_000L + second * 1_000L,
                 elapsedMs = start + 20_000L + second * 1_000L
             )

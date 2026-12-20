@@ -221,16 +221,28 @@ fun UpdateAvailableDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                // リリースページはブラウザで開く（アプリ内でダウンロードはしない）。
-                val opened = runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
-                }.isSuccess
+                // v3.3.6: APK の直リンクがあればそれを開く（ブラウザでダウンロードが始まる）。
+                // 無い・開けないときは従来どおりリリースページ（htmlUrl）へ戻す。
+                val target = update.apkUrl ?: update.htmlUrl
+                val opened = openExternalUrl(context, target)
+                if (!opened && update.apkUrl != null) {
+                    if (openExternalUrl(context, update.htmlUrl)) {
+                        onDismiss()
+                        return@TextButton
+                    }
+                }
                 if (!opened) {
                     Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
                 }
                 onDismiss()
             }) {
-                Text(stringRes(R.string.update_open_github))
+                // v3.3.6: 直リンクがあるときは「APK をダウンロード」、無ければ従来の文言。
+                Text(
+                    stringRes(
+                        if (update.apkUrl != null) R.string.update_open_apk
+                        else R.string.update_open_github
+                    )
+                )
             }
         },
         dismissButton = {
@@ -348,12 +360,12 @@ fun ForcedUpdateDialog(state: AppState) {
         },
         confirmButton = {
             TextButton(onClick = {
-                val opened = runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(forced.htmlUrl))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }.isSuccess
+                // v3.3.6: APK の直リンクがあればそれを開く。開けなければ htmlUrl へ戻す。
+                val target = forced.apkUrl ?: forced.htmlUrl
+                val opened = openExternalUrl(context, target)
+                if (!opened && forced.apkUrl != null && openExternalUrl(context, forced.htmlUrl)) {
+                    return@TextButton
+                }
                 if (!opened) {
                     Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
                 }
@@ -362,6 +374,20 @@ fun ForcedUpdateDialog(state: AppState) {
             }
         }
     )
+}
+
+/**
+ * v3.3.6: 更新ダイアログのリンク（APK の直リンク / リリースページ）をブラウザで開く。
+ * 開けなければ false（呼び出し側でフォールバック・トースト）。
+ */
+private fun openExternalUrl(context: Context, url: String): Boolean = try {
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (t: Throwable) {
+    false
 }
 
 /**

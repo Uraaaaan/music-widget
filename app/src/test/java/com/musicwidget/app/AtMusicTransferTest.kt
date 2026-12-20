@@ -56,12 +56,12 @@ class AtMusicTransferTest {
 
     private fun listen(seconds: Long = 20) {
         MusicNowRepository.observe(
-            context, "曲A", "歌手A", 200_000L,
+            context, "曲A", "歌手A", 30_000L,
             isPlaying = true, positionMs = 0, nowMs = 1_797_000_000_000L,
             elapsedMs = 0, positionUpdatedAtMs = 0
         )
         MusicNowRepository.observe(
-            context, "曲A", "歌手A", 200_000L,
+            context, "曲A", "歌手A", 30_000L,
             isPlaying = true, positionMs = seconds * 1000,
             nowMs = 1_797_000_000_000L + seconds * 1000,
             elapsedMs = seconds * 1000, positionUpdatedAtMs = 0

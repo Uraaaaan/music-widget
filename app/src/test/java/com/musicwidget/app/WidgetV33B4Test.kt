@@ -198,19 +198,19 @@ class WidgetV33B4Test {
         ))
         WidgetPrefs.setRemoteConfigEnabled(context, true)
         val entries = orderedPlayerEntries(RemoteConfigApplier.remoteApps(context))
-        // 既存 9 アプリは先頭のまま（並び順も変えない）。
-        assertEquals(9, entries.count { !it.remote })
+        // 標準 10 アプリは先頭のまま（並び順も変えない）。
+        assertEquals(10, entries.count { !it.remote })
         assertEquals(
             PLAYER_ROWS.map { it.packageName }.toSet(),
-            entries.take(9).map { it.packageName }.toSet()
+            entries.take(10).map { it.packageName }.toSet()
         )
         // 追加アプリは後ろ。名前が無ければパッケージ名で出す。
-        assertEquals(listOf("com.example.alpha", "com.example.zeta"), entries.drop(9).map { it.packageName })
+        assertEquals(listOf("com.example.alpha", "com.example.zeta"), entries.drop(10).map { it.packageName })
         assertEquals("com.example.alpha", entries.first { it.packageName == "com.example.alpha" }.label)
         assertEquals("Zeta Player", entries.first { it.packageName == "com.example.zeta" }.label)
-        // 対応アプリ数は、元の 9 + 追加 2。
-        assertEquals(11, NowPlaying.supportedPackages(context).size)
-        assertEquals(11, WidgetPrefs.enabledPlayers(context).size)
+        // 対応アプリ数は、標準 10 + 追加 2。
+        assertEquals(12, NowPlaying.supportedPackages(context).size)
+        assertEquals(12, WidgetPrefs.enabledPlayers(context).size)
     }
 
     @Test
@@ -223,7 +223,7 @@ class WidgetV33B4Test {
         applyRemoteConfig(configVersion = 6, supportedApps = listOf(Triple("com.example.zeta", "Zeta", true)))
         assertFalse(WidgetPrefs.enabledPlayers(context).contains("com.example.zeta"))
         // 対応一覧（分母）には残る。
-        assertEquals(10, NowPlaying.supportedPackages(context).size)
+        assertEquals(11, NowPlaying.supportedPackages(context).size)
     }
 
     // ========================================= 8-2 起動と可視性の安全さ --//

@@ -167,13 +167,15 @@ object WidgetUpdater {
         val mode = WidgetPrefs.effectiveStockGradient(context, legacyDark)
         val strength = WidgetPrefs.stockGradientStrength(context)
         val backdrop = TintInk.veilBackdrop(art)
-        // v3.2.2: 「自動」はジャケットの色から幕を選ぶ。明るいジャケットには
-        // 白い幕（濃い文字）、暗いジャケットには黒い幕（白い文字）を敷く。
+        // v3.3.6: 「自動」の幕を反転した。明るい（白い）ジャケ写には黒い幕（白文字）、
+        // 暗い（黒い）ジャケ写には白い幕（濃い文字）を敷く（本人の指定。白いジャケ写に
+        // 白い幕が乗って文字が溶けるのを防ぐ）。文字色設定（forcedInk）は幕の選択には
+        // 使わない（従来どおり、最後に forcedInk があれば ink を上書きするだけ）。
         // UI には選んだ項目（auto）をそのまま返し、描画だけ解決後の色を使う。
         val resolved = when (mode) {
             WidgetPrefs.STOCK_GRADIENT_AUTO ->
-                if (TintInk.isLight(backdrop)) WidgetPrefs.STOCK_GRADIENT_WHITE
-                else WidgetPrefs.STOCK_GRADIENT_BLACK
+                if (TintInk.isLight(backdrop)) WidgetPrefs.STOCK_GRADIENT_BLACK
+                else WidgetPrefs.STOCK_GRADIENT_WHITE
             else -> mode
         }
 
@@ -428,6 +430,23 @@ object WidgetUpdater {
      * あった（歌詞がたまに戻る・フリーズする原因）。
      */
     private val pushLock = Any()
+
+    /** v3.3.6: 診断ログの同じ内容の連続記録を抑えるためのロックと最後のキー。 */
+    private val diagLock = Any()
+    private var lastDiagKey = ""
+
+    private fun logDiagOnce(key: String, message: String) {
+        synchronized(diagLock) {
+            if (key == lastDiagKey) return
+            lastDiagKey = key
+            DiagnosticLog.add("widget", message)
+        }
+    }
+
+    /** テスト用: 診断ログの重複抑止状態を戻す。 */
+    internal fun resetDiagForTest() {
+        synchronized(diagLock) { lastDiagKey = "" }
+    }
 
     /** v3.2-bate11: バー・歌詞の更新が実行待ちか（キューを溜めない）。 */
     private val progressQueued = AtomicBoolean(false)
@@ -1451,6 +1470,7 @@ object WidgetUpdater {
                             updateAll(app)
                         } catch (ignored: Throwable) {
                             // 次の更新で追いつく（アプリを落とさない）。
+                            DiagnosticLog.add("widget", "updateAll failed: ${ignored.javaClass.simpleName}")
                         }
                     } while (updateAgain.get())
                 } finally {
@@ -1519,6 +1539,7 @@ object WidgetUpdater {
         // 組み立てと送信をまとめて直列化する。
         synchronized(pushLock) {
             val observation = WidgetTransition.observe()
+            logDiagOnce("updateAll|changed=${observation.changed}", "updateAll changed=${observation.changed}")
             // v3.2-bate5: 設定は「フェード切り替え」の ON/OFF だけ。ON のとき、曲が
             // 実際に変わった更新で前の絵から新しい絵へクロスフェードする。
             if (observation.changed) {
@@ -1535,6 +1556,10 @@ object WidgetUpdater {
                         ArtGate.Action.WAIT
                     ) {
                         scheduleArtRetry(app, observation.key)
+                        logDiagOnce(
+                            "updateAll|waitArt|${observation.changed}|${artRetryCount()}",
+                            "updateAll wait art attempt=${artRetryCount()} changed=${observation.changed}"
+                        )
                         return
                     }
                     clearArtRetry()
@@ -1573,6 +1598,7 @@ object WidgetUpdater {
             // 待ち、終わってから1回だけ最新の状態で送り直す。
             if (WidgetTransition.isFadeActive() || WidgetTransition.hasActiveSequence()) {
                 WidgetTransition.refreshAfterFade(app)
+                logDiagOnce("updateAll|fadeActive", "updateAll skipped: fadeActive")
                 return
             }
             updateAllQuiet(app)
@@ -1598,6 +1624,7 @@ object WidgetUpdater {
             app, manager, MaterialMusicWidgetProvider::class.java, Style.M3, null, fade,
             sendOffsetMs = PROVIDER_SEND_OFFSET_MS
         )
+        DiagnosticLog.add("widget", "updateAllQuiet sent (oneui + m3) fade=$fade")
     }
 
     /**
@@ -1831,8 +1858,10 @@ object WidgetUpdater {
         val ids = try {
             manager.getAppWidgetIds(ComponentName(context, provider))
         } catch (e: Exception) {
+            DiagnosticLog.add("widget", "full style=${style.name.lowercase()} ids read failed: ${e.javaClass.simpleName}")
             return
         }
+        val diagSizes = ArrayList<String>(ids.size)
         // v3.3.2 (F-01): 強制アップデート中は、通常の絵（曲名・ジャケ写・ボタン）で
         // 案内カードを上書きしない。以前は provider の単発更新とフェードの後始末だけが
         // ロックを見ており、曲送り・再生状態の変化で走る全体更新（この関数）が
@@ -1858,6 +1887,10 @@ object WidgetUpdater {
             } catch (e: Exception) {
                 Bundle()
             }
+            diagSizes.add(
+                "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)}x" +
+                    "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)}"
+            )
             if (forced != null) {
                 // ロック中はサイズ別の案内カードを送るだけ（フェードも組み立てない）。
                 try {
@@ -1912,6 +1945,19 @@ object WidgetUpdater {
                 }
             }
         }
+        if (ids.isEmpty()) {
+            logDiagOnce(
+                "full|${provider.simpleName}|noWidgets",
+                "full style=${style.name.lowercase()} provider=${provider.simpleName} no widgets"
+            )
+        } else {
+            // v3.3.6: 更新種別（全体更新）・ウィジェット数・各サイズ（dp）・フェード/ロック有無。
+            DiagnosticLog.add(
+                "widget",
+                "full style=${style.name.lowercase()} provider=${provider.simpleName} " +
+                    "widgets=${ids.size} sizes=${diagSizes.joinToString(",")} fade=$fade locked=${forced != null}"
+            )
+        }
         // v3.3.4 (1-3): 全体を描き直したので、バー送信の記録は一度捨てる
         // （次のバー更新が最新の状態を確実に1回送る）。
         synchronized(progressSentLock) { progressSentStates.clear() }
@@ -1954,6 +2000,12 @@ object WidgetUpdater {
                     manager.updateAppWidget(
                         appWidgetId, lockedRemoteViews(context, options, forced, style)
                     )
+                    DiagnosticLog.add(
+                        "widget",
+                        "single style=${style.name.lowercase()} id=$appWidgetId size=" +
+                            "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)}x" +
+                            "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)} locked=true"
+                    )
                     return
                 }
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1969,8 +2021,15 @@ object WidgetUpdater {
                     legacy(context, options, style, null, false)
                 }
                 manager.updateAppWidget(appWidgetId, views)
+                DiagnosticLog.add(
+                    "widget",
+                    "single style=${style.name.lowercase()} id=$appWidgetId size=" +
+                        "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)}x" +
+                        "${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)} locked=false"
+                )
             } catch (t: Throwable) {
                 Log.i(TAG, "update failed (options): ${t.javaClass.simpleName}")
+                DiagnosticLog.add("widget", "single update failed: ${t.javaClass.simpleName}")
             }
         }
     }
@@ -2370,12 +2429,12 @@ object WidgetUpdater {
         // 他のサイズ（1×2〜1×4 / 2×3 / 2×4）と Material 3 は従来のまま。
         //
         // 幕（下のグラデーション）の色は、v3.2.1 から「デザイン > 下部グラデーション」
-        // で選ぶ（白 / 黒 / ジャケット / カスタム）。未設定のときだけ、以前の
-        // 見た目に合わせて文字色の設定とガラスのトーンから決める:
-        //  - 自動  : ガラスの色が黒系なら黒い幕＋白文字、白系なら白い幕＋濃い文字
-        //  - 白    : 黒い幕＋白文字
-        //  - 黒    : 白い幕＋濃い文字
-        // 文字色は、どの色を選んでも幕の輝度で白 / 黒を決める（[TintInk]）。
+        // で選ぶ（自動 / 白 / 黒 / ジャケット / カスタム）。未設定のときだけ、以前の
+        // 見た目に合わせて文字色の設定とガラスのトーンから選ぶ。
+        //  - 自動  : v3.3.6 から反転（明るいジャケ写→黒い幕＋白文字、暗いジャケ写→白い幕＋濃い文字）
+        //  - 白    : 白い幕＋濃い文字
+        //  - 黒    : 黒い幕＋白文字
+        // 文字色は、文字色設定（白 / 黒）が無ければ幕の輝度で白 / 黒を決める（[TintInk]）。
         // ================================================================
         val stock = !m3 && twoRows && variant.widthDp < 200f
         // v3.2.1: 幕の色・濃さ・文字色は [stockVeil] 1か所で決める（プレビューも同じ）。
@@ -3440,6 +3499,7 @@ object WidgetUpdater {
         onResult: ((Boolean) -> Unit)? = null
     ) {
         if (!WidgetPrefs.showProgress(context) && !WidgetPrefs.showLyrics(context)) {
+            logDiagOnce("progress|off", "progress skip: progress & lyrics off")
             deliverProgressResult(onResult, false)
             return
         }
@@ -3450,6 +3510,7 @@ object WidgetUpdater {
         if (WidgetTransition.isFadeActive()) {
             if (lyricChanged) pendingLyric.set(true)
             Log.i(TAG, "progress skipped: fade active (lyric pending=$lyricChanged)")
+            logDiagOnce("progress|fade|$lyricChanged", "progress skip: fadeActive lyric=$lyricChanged")
             if (fadeProgressPending.compareAndSet(false, true)) retryLyricsAfterFade(app)
             deliverProgressResult(onResult, false)
             return
@@ -3718,15 +3779,31 @@ object WidgetUpdater {
         } catch (t: Throwable) {
             null
         }
-        if (forced != null) return ProgressOutcome.DELIVERED
+        if (forced != null) {
+            logDiagOnce(
+                "progress|${style.name}|locked",
+                "progress skip: forcedUpdateLocked style=${style.name.lowercase()}"
+            )
+            return ProgressOutcome.DELIVERED
+        }
         val ids = readWidgetIds { manager.getAppWidgetIds(ComponentName(context, provider)) }
         if (ids == null) {
+            logDiagOnce(
+                "progress|${style.name}|idsFailed",
+                "progress ids read failed style=${style.name.lowercase()}"
+            )
             // v3.3.2: 取得できなかったことを「置かれていない」と混同しない。
             // 以前は NO_WIDGETS を返していたため、両方のプロバイダで取得に失敗すると
             // 「送るものが無い＝成功」になり、再試行もされず、コールバックも
             // 成功で返っていた（更新できていないのに成功扱い）。
             Log.i(TAG, "widget ids could not be read: ${provider.simpleName}")
             return ProgressOutcome.FAILED
+        }
+        if (ids.isEmpty()) {
+            logDiagOnce(
+                "progress|${style.name}|noWidgets",
+                "progress no widgets style=${style.name.lowercase()}"
+            )
         }
         if (ids.isEmpty()) return ProgressOutcome.NO_WIDGETS
         // 送れた数・試した数（1つでも失敗したら再試行する）。
@@ -3738,6 +3815,12 @@ object WidgetUpdater {
         val barOn = WidgetPrefs.showProgress(context)
         val lyricsOn = WidgetPrefs.showLyrics(context)
         // v3.2: 歌詞だけを更新したいときは、長さが分からなくても続ける。
+        if (fraction < 0f && !lyricsOn) {
+            logDiagOnce(
+                "progress|${style.name}|noWork|$barOn|$lyricsOn",
+                "progress no work style=${style.name.lowercase()} bar=$barOn lyrics=$lyricsOn"
+            )
+        }
         if (fraction < 0f && !lyricsOn) return ProgressOutcome.NO_WORK
         // いま置かれているウィジェットの実寸（dp）からバーの幅を出す。
         val m3 = style == Style.M3
@@ -3993,6 +4076,15 @@ object WidgetUpdater {
             attempted > 0 -> ProgressOutcome.FAILED
             skipped > 0 -> ProgressOutcome.SKIPPED
             else -> ProgressOutcome.NO_WORK
+        }.also { outcome ->
+            // v3.3.6: 部分更新（バー・歌詞）の結果とスキップ理由の内訳（曲名等は入れない）。
+            logDiagOnce(
+                "progress|${style.name}|$lyricChanged|$outcome|$attempted|$succeeded|$skipped|$nothingToDo|${ids.size}",
+                "progress style=${style.name.lowercase()} lyric=$lyricChanged outcome=$outcome " +
+                    "widgets=${ids.size} attempted=$attempted ok=$succeeded " +
+                    "skippedFade=$skipped skippedNoop=$nothingToDo bar=$barOn lyrics=$lyricsOn " +
+                    "fractionValid=${fraction >= 0f}"
+            )
         }
     }
 
@@ -4212,7 +4304,7 @@ object WidgetUpdater {
      * playing (Apple Music, Spotify, Amazon Music or LINE MUSIC).
      *
      * v3.3-beta4: 起動の道順は [PlayerLaunch] にまとめた。
-     *  - ランチャーの Intent（既存 9 アプリは今までと同じ）
+     *  - ランチャーの Intent（標準 10 アプリは今までと同じ）
      *  - API 33+ でパッケージが見えないとき（外部設定で追加したアプリ）は、
      *    透明な起動役 [PlayerOpenActivity] 経由で `getLaunchIntentSenderForPackage`
      *  - セッションの `sessionActivity`

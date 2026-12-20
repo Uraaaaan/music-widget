@@ -36,6 +36,9 @@ class MusicNotificationListener : NotificationListenerService() {
     private var callback: MediaController.Callback? = null
     @Volatile
     private var callbackEpoch: Long? = null
+
+    /** v3.3.6: 診断ログの重複を抑えるための、最後に記録した MediaController 状態。 */
+    private var lastControllerStateLog: String = ""
     /**
      * v3.3.2: 購読の世代番号。読み書きが重なっても壊れないよう原子的に扱う
      * （`++` は読みと書きの2段階なので、別スレッドから見ると同じ値が2回出うる）。
@@ -482,11 +485,15 @@ class MusicNotificationListener : NotificationListenerService() {
     }
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener {
-        mainHandler.post { bindController() }
+        mainHandler.post {
+            DiagnosticLog.add("listener", "active sessions changed")
+            bindController()
+        }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        DiagnosticLog.add("listener", "connected")
         liveInstance = this
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         if (!sessionListenerRegistered) {
@@ -505,6 +512,7 @@ class MusicNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        DiagnosticLog.add("listener", "disconnected")
         releaseSessionListener()
         detach()
         NowPlaying.clear()
@@ -547,6 +555,8 @@ class MusicNotificationListener : NotificationListenerService() {
         val epoch = NowPlaying.sessionEpoch()
         val fresh = SessionAccess.activeController(this)
         if (fresh == null) {
+            DiagnosticLog.add("listener", "no media session previous=${controller?.packageName ?: "none"}")
+            lastControllerStateLog = ""
             detach()
             // v3.3.4 (1-1): セッションが消えたら再生中表示・速度も落とす
             // （曲名・ジャケ写は残る）。[clear] 側でも世代を確かめている。
@@ -559,6 +569,10 @@ class MusicNotificationListener : NotificationListenerService() {
         val sameSession = controller?.sessionToken == fresh.sessionToken
         val sameEpoch = callbackEpoch == epoch && callback != null
         if (!sameSession || !sameEpoch) {
+            DiagnosticLog.add(
+                "listener",
+                "controller select pkg=${fresh.packageName} sameSession=$sameSession sameEpoch=$sameEpoch"
+            )
             detach()
             controller = fresh
             val registrationId = callbackRegistrationId.incrementAndGet()
@@ -611,6 +625,24 @@ class MusicNotificationListener : NotificationListenerService() {
             }
         }
         if (!accepted || !applied) return
+        // v3.3.6: 診断ログ用に MediaController の状態を残す（曲名・アーティスト名は入れない）。
+        // 同じ状態の繰り返しは記録しない（曲名等のない技術的な値だけ）。
+        try {
+            val state = current.playbackState
+            val key = "${current.packageName}|${state?.state}|${state?.actions}|" +
+                "${NowPlaying.durationMs}|${NowPlaying.isPlaying}"
+            if (key != lastControllerStateLog) {
+                lastControllerStateLog = key
+                DiagnosticLog.add(
+                    "listener",
+                    "controller state pkg=${current.packageName} playState=${state?.state} " +
+                        "actions=${state?.actions} durationMs=${NowPlaying.durationMs} " +
+                        "playing=${NowPlaying.isPlaying}"
+                )
+            }
+        } catch (t: Throwable) {
+            // 診断ログの失敗で再生監視を止めない。
+        }
         try {
             LyricsRepository.ensure(this)
         } catch (t: Throwable) {
@@ -710,6 +742,10 @@ class MusicNotificationListener : NotificationListenerService() {
                         { it.actions?.size ?: 0 }
                     )
                 ) ?: return null
+                DiagnosticLog.add(
+                    "notif",
+                    "apple notification candidates=${candidates.size} actions=${notification.actions?.size ?: 0}"
+                )
                 notification.actions?.mapIndexed { index, action ->
                     NotificationActionEntry(
                         index = index,

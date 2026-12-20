@@ -86,12 +86,12 @@ class WidgetV333AuditTest {
     /** 20秒（または [seconds] 秒）聴いた曲を作る。 */
     private fun listen(title: String, artist: String, seconds: Long = 20) {
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = 0, nowMs = 1_797_000_000_000L,
             elapsedMs = 0, positionUpdatedAtMs = 0
         )
         MusicNowRepository.observe(
-            context, title, artist, 200_000L,
+            context, title, artist, 30_000L,
             isPlaying = true, positionMs = seconds * 1000,
             nowMs = 1_797_000_000_000L + seconds * 1000,
             elapsedMs = seconds * 1000, positionUpdatedAtMs = 0
@@ -642,7 +642,7 @@ class WidgetV333AuditTest {
 
     @Test
     fun privacyPolicyListsTheExclusionListAsDeletedByFullReset() {
-        assertEquals("最終更新日：2026年12月19日", context.getString(R.string.privacy_updated))
+        assertEquals("最終更新日：2026年12月20日", context.getString(R.string.privacy_updated))
         val privacy = PrivacyPolicy.body(context)
         val section5 = privacy.substringAfter("アプリ内の完全初期化")
             .substringBefore("at Musicの集計は初期設定のOFFに戻ります。")

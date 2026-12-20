@@ -19,7 +19,12 @@ data class UpdateInfo(
     val tagName: String,
     val versionName: String,
     val body: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    /**
+     * v3.3.6: リリースの `.apk` アセットの直リンク（`browser_download_url`）。
+     * 取得できなかった・安全でない URL のときは null（[htmlUrl] へフォールバックする）。
+     */
+    val apkUrl: String? = null
 )
 
 /**
@@ -91,17 +96,35 @@ object UpdateChecker {
         betaChannel: Boolean = false
     ): UpdateCheckResult {
         val url = if (betaChannel) RELEASES_LIST_URL else API_URL
+        DiagnosticLog.add("update", "check start current=$currentVersion beta=$betaChannel")
         val json = try {
             fetch(url)
         } catch (t: Throwable) {
             Log.i(TAG, "release unavailable: ${t.javaClass.simpleName}")
+            DiagnosticLog.add("update", "check failed: ${t.javaClass.simpleName}")
             return UpdateCheckResult.FAILED
         }
-        return if (betaChannel) {
+        val result = if (betaChannel) {
             checkFromList(json, currentVersion)
         } else {
             checkFromJson(json, currentVersion)
         }
+        // v3.3.6: 診断ログ（公開情報のタグ・版・強制アップデート判定だけ。利用者データなし）。
+        when {
+            result.failed -> DiagnosticLog.add("update", "check result=failed")
+            result.info != null -> {
+                val info = result.info
+                val force = forceRequired(info.body, currentVersion)
+                val apk = if (info.apkUrl != null) "yes" else "no"
+                DiagnosticLog.add(
+                    "update",
+                    "check result=update tag=${info.tagName} version=${info.versionName} " +
+                        "current=$currentVersion force=$force apkUrl=$apk"
+                )
+            }
+            else -> DiagnosticLog.add("update", "check result=upToDate current=$currentVersion")
+        }
+        return result
     }
 
     /**
@@ -145,6 +168,7 @@ object UpdateChecker {
             JSONArray(json)
         } catch (t: Throwable) {
             Log.i(TAG, "release list invalid: ${t.javaClass.simpleName}")
+            DiagnosticLog.add("update", "list failed: invalid json (${t.javaClass.simpleName})")
             return UpdateCheckResult.FAILED
         }
         var best: UpdateInfo? = null
@@ -161,6 +185,10 @@ object UpdateChecker {
             val info = releaseInfo(item, version, deviceSdk) ?: continue
             best = info
         }
+        DiagnosticLog.add(
+            "update",
+            "list best=${best?.versionName ?: "none"} items=${array.length()} current=$currentVersion"
+        )
         return if (best == null) UpdateCheckResult.UP_TO_DATE else UpdateCheckResult(best!!, false)
     }
 
@@ -181,22 +209,26 @@ object UpdateChecker {
             JSONObject(json)
         } catch (t: Throwable) {
             Log.i(TAG, "release json invalid: ${t.javaClass.simpleName}")
+            DiagnosticLog.add("update", "parse failed: json invalid (${t.javaClass.simpleName})")
             return UpdateCheckResult.FAILED
         }
         val tag = root.optString("tag_name").trim()
         if (tag.isEmpty()) {
             Log.i(TAG, "release tag_name missing")
+            DiagnosticLog.add("update", "parse failed: tag_name missing")
             return UpdateCheckResult.FAILED
         }
         val version = tag.removePrefix("v").removePrefix("V").trim()
         if (version.isEmpty() || parseVersion(version) == null) {
             Log.i(TAG, "release version unreadable: $tag")
+            DiagnosticLog.add("update", "parse failed: version unreadable tag=$tag")
             return UpdateCheckResult.FAILED
         }
         val info = try {
             parse(json, currentVersion, deviceSdk)
         } catch (t: Throwable) {
             Log.i(TAG, "release unreadable: ${t.javaClass.simpleName}")
+            DiagnosticLog.add("update", "parse failed: ${t.javaClass.simpleName}")
             return UpdateCheckResult.FAILED
         }
         return if (info == null) UpdateCheckResult.UP_TO_DATE else UpdateCheckResult(info, false)
@@ -218,6 +250,7 @@ object UpdateChecker {
         return try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 Log.i(TAG, "latest release HTTP ${connection.responseCode}")
+                DiagnosticLog.add("update", "fetch HTTP ${connection.responseCode}")
                 null
             } else {
                 // v3.2: 応答の大きさに上限を設ける（巨大なJSONでメモリを
@@ -299,12 +332,40 @@ object UpdateChecker {
             root.optString("html_url"),
             setOf("github.com", "www.github.com")
         ) ?: RELEASES_URL
+        // v3.3.6: 更新ボタンから APK の直リンクを開くため、assets から `.apk` を探す。
+        val apk = apkDownloadUrl(root)
         return UpdateInfo(
             tagName = tag,
             versionName = version,
             body = body,
-            htmlUrl = html
+            htmlUrl = html,
+            apkUrl = apk
         )
+    }
+
+    /**
+     * v3.3.6: リリースの `assets` から `.apk` の `browser_download_url` を返す。
+     *
+     *  - ファイル名が `.apk` で終わる（大文字小文字は区別しない）ものだけ。
+     *  - URL は `SafeInput.safeHttpsUrl` で https の github.com に限定する。
+     *  - 複数あるときは名前が `release` を含むものを優先（debug 版等を避ける）。
+     *  - 見つからない・URL が不正なら null（呼び出し側は [UpdateInfo.htmlUrl] へ戻る）。
+     */
+    internal fun apkDownloadUrl(root: JSONObject): String? {
+        val assets = root.optJSONArray("assets") ?: return null
+        var fallback: String? = null
+        for (index in 0 until assets.length()) {
+            val asset = assets.optJSONObject(index) ?: continue
+            val name = asset.optString("name").trim()
+            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            val url = SafeInput.safeHttpsUrl(
+                asset.optString("browser_download_url"),
+                setOf("github.com", "www.github.com")
+            ) ?: continue
+            if (name.contains("release", ignoreCase = true)) return url
+            if (fallback == null) fallback = url
+        }
+        return fallback
     }
 
     // ------------------------------------------- v3.1.4 リリース本文の指定 --
@@ -324,6 +385,14 @@ object UpdateChecker {
     internal val MANDATORY_TAG = Regex("""\[\s*必須\s*]""")
 
     /**
+     * v3.3.6: `[from: X]` … X 以上（かつこのリリースより前）のアプリを強制アップデート。
+     *
+     * `[min: X]` が「X 未満を強制」なのと対になる指定。例: リリースが v3.3.5 のとき
+     * `[from: 3.3.3]` と書くと、v3.3.3〜v3.3.4 だけが強制対象になる。
+     */
+    internal val FROM_VERSION_TAG = Regex("""\[\s*from\s*:\s*v?([0-9][0-9A-Za-z.\-]*)\s*]""")
+
+    /**
      * v3.3.3: 上限で切った本文（[truncated]）に、切り落とされた制御タグ
      * （`[min_sdk: N]` `[min: X]` `[必須]`）が元の [rawBody] にあれば補う。
      *
@@ -333,7 +402,7 @@ object UpdateChecker {
      */
     internal fun keepControlTags(truncated: String, rawBody: String): String {
         val extra = ArrayList<String>()
-        for (regex in listOf(MIN_SDK_TAG, MIN_VERSION_TAG, MANDATORY_TAG)) {
+        for (regex in listOf(MIN_SDK_TAG, MIN_VERSION_TAG, FROM_VERSION_TAG, MANDATORY_TAG)) {
             for (match in regex.findAll(rawBody)) {
                 val tag = match.value
                 if (!truncated.contains(tag) && extra.none { it == tag }) extra += tag
@@ -346,6 +415,10 @@ object UpdateChecker {
     /** `[min: 3.1.5]` の `3.1.5`。指定が無ければ null。 */
     internal fun minVersion(body: String): String? =
         MIN_VERSION_TAG.find(body)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+
+    /** `[from: 3.3.3]` の `3.3.3`。指定が無ければ null。 */
+    internal fun fromVersion(body: String): String? =
+        FROM_VERSION_TAG.find(body)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
 
     /** `[min_sdk: 33]` の `33`。指定が無ければ null。 */
     internal fun minSdk(body: String): Int? =
@@ -369,11 +442,19 @@ object UpdateChecker {
      *  - `[必須]` があれば true。
      *  - `[min: X.Y.Z]` は「X.Y.Z 未満なら強制」。いまの版が X.Y.Z より
      *    古いときだけ true（`3.1.10` > `3.1.9` のような数値比較）。
+     *  - v3.3.6: `[from: X.Y.Z]` は「X.Y.Z 以上なら強制」。いまの版が X.Y.Z と同じか
+     *    新しいとき true（最新版自身は [UpdateState.forced] が [UpdateState.pending] を
+     *    通すので対象にならない）。
+     *  - `[from: ...]` の値がバージョンとして読めないときは **強制しない**
+     *    （`!isNewer` だけだと不正値で全員が対象になってしまうため、形を確かめる）。
      */
     internal fun forceRequired(body: String, currentVersion: String): Boolean {
         if (isMandatory(body)) return true
-        val min = minVersion(body) ?: return false
-        return isNewer(min, currentVersion)
+        val min = minVersion(body)
+        if (min != null && isNewer(min, currentVersion)) return true
+        val from = fromVersion(body) ?: return false
+        if (parseVersion(from) == null || parseVersion(currentVersion) == null) return false
+        return !isNewer(from, currentVersion)
     }
 
     /**
@@ -385,6 +466,7 @@ object UpdateChecker {
     internal fun withoutControlTags(body: String): String = body
         .replace(MIN_SDK_TAG, "")
         .replace(MIN_VERSION_TAG, "")
+        .replace(FROM_VERSION_TAG, "")
         .replace(MANDATORY_TAG, "")
         // 記号を抜いた跡の「二重の空白」と行末の空白を整える（行数は変えない）。
         .lineSequence()

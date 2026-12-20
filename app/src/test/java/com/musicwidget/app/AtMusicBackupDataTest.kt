@@ -43,7 +43,7 @@ class AtMusicBackupDataTest {
     }
 
     /** 曲を [seconds] 秒ぶん聴いたことにする（1秒ごとの観測ではなく1回で）。 */
-    private fun listen(title: String, artist: String, seconds: Long, atMs: Long, duration: Long = 200_000L) {
+    private fun listen(title: String, artist: String, seconds: Long, atMs: Long, duration: Long = 25_000L) {
         MusicNowRepository.observe(
             context, title, artist, duration,
             isPlaying = true,

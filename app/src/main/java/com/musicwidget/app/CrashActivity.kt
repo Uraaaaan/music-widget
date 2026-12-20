@@ -112,7 +112,10 @@ class CrashActivity : ComponentActivity() {
         })
 
         root.addView(TextView(this).apply {
-            setText("下がエラーの内容です。「エラーをコピー」を押して、そのまま Pickle に送ってくれたら原因が分かります。")
+            setText(
+                "下がエラーの内容です。「エラーをコピー」を押して Pickle に送るか、" +
+                    "「エラーをコピーして問い合わせを開く」からお問い合わせフォームに貼り付けて送ってください。"
+            )
             setTextColor(Color.rgb(0x5A, 0x5F, 0x67))
             textSize = 13f
             setPadding(0, dp(6), 0, dp(8))
@@ -146,6 +149,18 @@ class CrashActivity : ComponentActivity() {
         root.addView(
             scroller,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        // v3.3.6: エラー全文をコピーしたうえで、アプリ内のお問い合わせフォーム（Google フォーム）を
+        // ブラウザで開くボタン。4つになると横一列では狭いので、この1つだけを別の行に置く。
+        val inquire = Button(this).apply {
+            text = "エラーをコピーして問い合わせを開く"
+            isAllCaps = false
+            setOnClickListener { copyAndOpenInquiry() }
+        }
+        root.addView(
+            inquire,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         )
 
         // v3.2-bate15: 元の3ボタン（コピー / 開き直す / 閉じる）に戻した。
@@ -191,19 +206,44 @@ class CrashActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- 操作 --
 
+    /** エラー全文をクリップボードへ入れる（成功したら true。落ちない）。 */
+    private fun copyBodyToClipboard(): Boolean = try {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Apple Music Widget crash", body))
+        true
+    } catch (t: Throwable) {
+        false
+    }
+
     private fun copyToClipboard() {
-        val copied = try {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Apple Music Widget crash", body))
-            true
-        } catch (t: Throwable) {
-            false
-        }
+        val copied = copyBodyToClipboard()
         Toast.makeText(
             this,
             if (copied) "コピーしました" else "コピーできませんでした",
             Toast.LENGTH_SHORT
         ).show()
+    }
+
+    /**
+     * v3.3.6: エラー全文をコピーしてから、アプリの「バグ報告・お問い合わせ」フォームを
+     * ブラウザで開く。フォームが開けなくても（ブラウザが無い等）この画面は落ちない。
+     */
+    private fun copyAndOpenInquiry() {
+        val copied = copyBodyToClipboard()
+        Toast.makeText(
+            this,
+            if (copied) {
+                "エラー内容をコピーしました。フォーム本文に貼り付けてください"
+            } else {
+                "コピーできませんでした"
+            },
+            Toast.LENGTH_LONG
+        ).show()
+        try {
+            SupportForm.open(this)
+        } catch (t: Throwable) {
+            // 開けなければこの画面に留まる（SupportForm.open がトーストで知らせる）。
+        }
     }
 
     private fun reopenApp() {

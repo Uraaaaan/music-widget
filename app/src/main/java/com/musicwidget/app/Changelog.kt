@@ -21,6 +21,9 @@ object Changelog {
      * （空の文面は出さない）。
      */
     fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        // v3.3.6: APK 直リンク・楽天ミュージック標準対応・at Music 60% 等。
+        versionName.trim() == "3.3.6" || versionName.contains("3.3.6") ->
+            R.string.update_336_changes
         // v3.3.5: Apple Music の通知 Action 対応・確定バグ修正・整理。
         versionName.trim() == "3.3.5" || versionName.contains("3.3.5") ->
             R.string.update_335_changes

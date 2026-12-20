@@ -27,7 +27,7 @@ import java.util.Locale
 /**
  * v3.2-bate8 の回帰テスト。
  *
- *  - Music Now: 15秒で1回（短い曲は40%）・中断しても秒数を持ち越す・月ごとのリセット
+ *  - Music Now: 曲の長さの60%で1回（曲長不明は60秒）・中断しても秒数を持ち越す・月ごとのリセット
  *  - 1位ジャケ写が必ず1位の曲の絵になる（曲送りのグレースで前の曲の絵を付けない）
  *  - 直近7日の実データ（グラフ用）
  *  - 歌詞アニメーション（ON/OFF・同じ行では動かさない・曲送りでは動かさない）
@@ -58,46 +58,46 @@ class WidgetV32B8Test {
     // ------------------------------------------------------------ Music Now --//
 
     @Test
-    fun fifteenSecondsCountsAsOnePlay() {
-        // bate7 までは 30 秒。1曲を 20 秒で送る使い方だと 0 回のままだった。
+    fun sixtyPercentOfTheDurationCountsAsOnePlay() {
+        // v3.3.6: 4分の曲は 60% の 144 秒で 1 回。
         val jan = timeOf(2026, 1, 15, 12)
-        listen(jan, "曲A", "歌手A", 240_000L, seconds = 15)
+        listen(jan, "曲A", "歌手A", 240_000L, seconds = 144)
         val snapshot = snapshotOf(jan)
-        assertEquals("15秒で1回になっていない", 1, snapshot.totalPlays)
+        assertEquals("144秒で1回になっていない", 1, snapshot.totalPlays)
         assertEquals(1, snapshot.songs.first().plays)
         assertEquals(1, snapshot.artists.first().plays)
     }
 
     @Test
-    fun fourteenSecondsDoesNotCountYet() {
+    fun justBeforeSixtyPercentDoesNotCountYet() {
         val jan = timeOf(2026, 1, 15, 12)
-        listen(jan, "曲A", "歌手A", 240_000L, seconds = 14)
+        listen(jan, "曲A", "歌手A", 240_000L, seconds = 143)
         assertEquals(0, snapshotOf(jan).totalPlays)
-        // もう1秒で 15 秒 → 1回。
-        listen(jan, "曲A", "歌手A", 240_000L, seconds = 1, from = 14)
+        // もう1秒で 144 秒（60%）→ 1回。
+        listen(jan, "曲A", "歌手A", 240_000L, seconds = 1, from = 143)
         assertEquals(1, snapshotOf(jan).totalPlays)
     }
 
     @Test
-    fun shortSongsCountAtFortyPercent() {
-        // 30秒の曲は 12秒で1回（40%）。
+    fun shortSongsCountAtSixtyPercentAndUnknownDurationAtSixtySeconds() {
+        // 30秒の曲は 18秒で1回（60%）。曲長が無い・0以下なら 60秒。
         val jan = timeOf(2026, 1, 15, 12)
-        assertEquals(12L, MusicNowRepository.playThresholdSeconds(30_000L))
-        assertEquals(15L, MusicNowRepository.playThresholdSeconds(0L))
-        assertEquals(15L, MusicNowRepository.playThresholdSeconds(240_000L))
-        listen(jan, "短い曲", "歌手", 30_000L, seconds = 12)
+        assertEquals(18L, MusicNowRepository.playThresholdSeconds(30_000L))
+        assertEquals(60L, MusicNowRepository.playThresholdSeconds(0L))
+        assertEquals(144L, MusicNowRepository.playThresholdSeconds(240_000L))
+        listen(jan, "短い曲", "歌手", 30_000L, seconds = 18)
         assertEquals(1, snapshotOf(jan).totalPlays)
     }
 
     @Test
     fun interruptedListeningStillCountsOnce() {
-        // 8秒 → 曲を変える → 戻って8秒。合計16秒なので1回。
+        // 8秒 → 曲を変える → 戻って8秒。合計16秒（20秒の曲の60%＝12秒以上）なので1回。
         val jan = timeOf(2026, 1, 15, 12)
-        listen(jan, "曲A", "歌手A", 240_000L, seconds = 8)
+        listen(jan, "曲A", "歌手A", 20_000L, seconds = 8)
         MusicNowRepository.onTrackChanged(context, "曲B", "歌手B", null)
         listen(jan + 8_000L, "曲B", "歌手B", 240_000L, seconds = 4)
         MusicNowRepository.onTrackChanged(context, "曲A", "歌手A", null)
-        listen(jan + 12_000L, "曲A", "歌手A", 240_000L, seconds = 8, from = 8)
+        listen(jan + 12_000L, "曲A", "歌手A", 20_000L, seconds = 8, from = 8)
         val snapshot = snapshotOf(jan)
         assertEquals("中断をまたいだ16秒が1回になっていない", 1, snapshot.songs.first { it.title == "曲A" }.plays)
     }

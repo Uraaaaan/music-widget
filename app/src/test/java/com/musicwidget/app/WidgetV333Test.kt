@@ -75,20 +75,20 @@ class WidgetV333Test {
 
     @Test
     fun theVersionIsThreeThreeFour() {
-        assertEquals("3.3.5", BuildConfig.VERSION_NAME)
-        assertEquals(67, BuildConfig.VERSION_CODE)
+        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
+        assertEquals(68, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 67"))
-        assertTrue(gradle.contains("versionName = \"3.3.5\""))
+        assertTrue(gradle.contains("versionCode = 68"))
+        assertTrue(gradle.contains("versionName = \"3.3.6\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.5 になっていない", readme.contains("versionCode 67"))
+        assertTrue("README が v3.3.6 になっていない", readme.contains("versionCode 68"))
         assertTrue(readme.contains("v3.3.5"))
     }
 
     @Test
     fun theChangelogForThreeThreeFourIsShortAndHasNoInternalStatus() {
-        assertEquals(R.string.update_335_changes, Changelog.latestRes())
+        assertEquals(R.string.update_336_changes, Changelog.latestRes())
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         // v3.3.3 / v3.3.2 の文面も残っている。
         assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
