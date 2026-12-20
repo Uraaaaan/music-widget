@@ -61,6 +61,8 @@ object AppTheme {
 
     // ---------------------------------------------------------- テーマカラー --
     const val COLOR_DYNAMIC = "dynamic"
+    /** v4.0-beta1.0: 再生中のジャケット画像から抽出した色に連動するモード。 */
+    const val COLOR_ALBUM = "album"
     const val COLOR_RED = "red"
     const val COLOR_BLUE = "blue"
     const val COLOR_PURPLE = "purple"
@@ -69,8 +71,11 @@ object AppTheme {
     const val COLOR_CUSTOM = "custom"
 
     val COLORS = listOf(
-        COLOR_DYNAMIC, COLOR_RED, COLOR_BLUE, COLOR_PURPLE, COLOR_GREEN, COLOR_MONO, COLOR_CUSTOM
+        COLOR_DYNAMIC, COLOR_ALBUM, COLOR_RED, COLOR_BLUE, COLOR_PURPLE, COLOR_GREEN, COLOR_MONO, COLOR_CUSTOM
     )
+
+    /** v4.0-beta1.0: アルバムカラー連動でジャケットから色が取れないときの種色。 */
+    internal const val ALBUM_FALLBACK_SEED = 0xFF7C4DFF.toInt()
 
     /** Preset seeds: Apple Music の赤, 青, 紫, 緑, モノクロ（ほぼ無彩色）。 */
     private const val SEED_RED = 0xFFFA2D48.toInt()

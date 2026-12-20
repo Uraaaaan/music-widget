@@ -434,6 +434,7 @@ object NowPlaying {
         positionMs = 0L
         albumArt = null
         artTrackKey = null
+        AlbumThemeSignal.bump()
     }
 
     /**
@@ -468,6 +469,7 @@ object NowPlaying {
             durationMs = 0L
             albumArt = null
             artTrackKey = null
+            AlbumThemeSignal.bump()
             return@synchronized true
         }
         title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -487,6 +489,8 @@ object NowPlaying {
             albumArt = art
             // v3.2-bate8: この絵は「いまの曲名・アーティスト名」のもの。
             artTrackKey = trackKey(title, artist)
+            // v4.0-beta1.0: アルバムカラー連動のテーマに、ジャケットが変わったことを知らせる。
+            AlbumThemeSignal.bump()
         } else if (albumArt != null) {
             // v2.1-beta5: 曲送り直後の「ジャケ写なし」は 1.5 秒だけ前の絵を保つ。
             // v3.2-bate8: 保つのは表示だけで、[artTrackKey] は前の曲のまま
@@ -504,7 +508,10 @@ object NowPlaying {
                         expired = true
                     }
                 }
-                if (expired) onArtExpired?.invoke()
+                if (expired) {
+                    AlbumThemeSignal.bump()
+                    onArtExpired?.invoke()
+                }
             }, ART_GRACE_MS)
         }
         // v2.1-beta3.0.4: プロセスが終わってもウィジェットに曲名・ジャケ写が

@@ -1003,7 +1003,9 @@ class WidgetV321Test {
         val lineLabel = card.substring(lines - 120, (lines + 260).coerceAtMost(card.length))
         assertTrue(lineLabel.contains("labelLarge"))
         assertTrue(lineLabel.contains("onSurfaceVariant"))
-        assertEquals("曲名の行数", context.getString(R.string.title_lines_label))
+        // v4.0-beta1.0: 多言語化に伴い、端末ロケールの訳（日本語以外）も認める。
+        val linesLabel = context.getString(R.string.title_lines_label)
+        assertTrue(linesLabel == "曲名の行数" || linesLabel == "Title lines")
     }
 
     private fun setPosition(positionMs: Long) {        NowPlaying.applyPlaybackState(

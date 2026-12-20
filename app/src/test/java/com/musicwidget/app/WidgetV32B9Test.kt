@@ -123,11 +123,13 @@ class WidgetV32B9Test {
 
     @Test
     fun styleSwitchSlidesItsPill() {
-        val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
-        val switch = src.substringAfter("private fun StyleSwitch(")
-            .substringBefore("private fun StyleSwitchItem(")
+        // v4.0-beta1.0: One UI / Material 3 の切替は「デザイン / カスタム」の
+        // DesignModeSwitch（DesignPicker.kt）に引き継いだ。ピルの動きはそのまま。
+        val src = File("src/main/java/com/musicwidget/app/DesignPicker.kt").readText()
+        val switch = src.substringAfter("internal fun DesignModeSwitch(")
+            .substringBefore("private fun DesignModeItem(")
         assertTrue("ピルの位置がアニメしていない", switch.contains("animateDpAsState"))
-        assertTrue("ピルを offset で動かしていない", switch.contains("offset(x = pillOffset)"))
+        assertTrue("ピルを offset で動かしていない", switch.contains("pillOffset"))
         assertTrue("ピルの幅がアニメしていない", switch.contains("pillWidth"))
         assertTrue("横幅の計算に BoxWithConstraints が無い", switch.contains("BoxWithConstraints"))
     }

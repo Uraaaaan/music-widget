@@ -297,12 +297,12 @@ class AtMusicBackupPrivacyTest {
     @Test
     fun theVersionAndUpdateTextMatchTheRelease() {
         // v3.3-beta7: 更新のお知らせは、いまの版の内容（起動時と更新履歴で共通）。
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
         val changes = context.getString(Changelog.latestRes())
-        // v4.0-beta0.0: いまの版の変更点（機能追加なしのコード整理）。
-        assertTrue(changes.contains("変更点"))
-        assertTrue(changes.contains("動作や見た目"))
+        // v4.0-beta1.0: いまの版の変更点（機能追加）。
+        assertTrue(changes.contains("デザインをまとめました"))
+        assertTrue(changes.contains("すれ違い共有"))
         // v3.3.6 の文面も残っている。
         assertTrue(context.getString(Changelog.latestRes("3.3.6")).contains("楽天ミュージック"))
         // v3.3.5 の文面も残っている。

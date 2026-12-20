@@ -1,6 +1,7 @@
 package com.musicwidget.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -26,6 +27,14 @@ import androidx.compose.runtime.remember
  * （夜間モードの差し替え・動的カラー適用）は Compose 側で完結させている。
  */
 class MainActivity : ComponentActivity() {
+
+    /**
+     * v4.0-beta1.0: 設定 > 言語 で選んだ言語で画面の文字列を読む。
+     * AppCompat を使わないので、ここで Context を包んで資源を差し替える。
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.localized(newBase))
+    }
 
     private var appState: AppState? = null
 

@@ -145,6 +145,9 @@ fun AppRoot(state: AppState) {
                     backupDialog = state.backupDialog != null
                 )
                 AnnouncementDialog(state, blocked = !announcementAllowed)
+
+                // v4.0-beta1.0: おやすみタイマー（あと◯分 / あと◯曲）。
+                SleepTimerDialog(state)
             }
         }
     }

@@ -100,88 +100,112 @@ private fun DesignTab(state: AppState) {
         PreviewSection(state, look)
         PreviewControls(state, look)
 
-        // v3.2-bate9: カードの並びを「デザイン → 形 → ガラス/ぼかし・背景 →
-        // 曲名・表示 → 歌詞 → 切り替えアニメ」に整理した（One UI / Material 3 共通）。
-        // 見た目の「いちばん大きい決めごと」から順に、下へ行くほど細かい設定になる。
-        //
-        // v2.1-beta3.0.3: One UI ↔ Material 3 の切替は「リストがパッと入れ替わる」
-        // のではなく、切替の向きに合わせて左右からすべり込み＋フェードする。
-        // 高さの差は SizeTransform がバネで伸び縮みさせる。
+        // v4.0-beta1.0: 大きな「One UI / Material 3」切替をやめ、「デザイン / カスタム」に。
+        // 「デザイン」側はデザイン選択カード（M3 / Others）＋選択した系統のカード。
         AnimatedContent(
-            targetState = state.style,
+            targetState = state.designMode,
             transitionSpec = {
-                val forward = targetState == WidgetUpdater.Style.M3
-                val enterFrom: (Int) -> Int = { if (forward) it / 4 else -it / 4 }
-                val exitTo: (Int) -> Int = { if (forward) -it / 4 else it / 4 }
-                val enter = slideInHorizontally(
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
-                    initialOffsetX = enterFrom
-                ) + fadeIn(spring(dampingRatio = 1f, stiffness = 700f))
-                val exit = slideOutHorizontally(
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
-                    targetOffsetX = exitTo
-                ) + fadeOut(spring(dampingRatio = 1f, stiffness = 900f))
+                val enter = fadeIn(spring(dampingRatio = 1f, stiffness = 700f))
+                val exit = fadeOut(spring(dampingRatio = 1f, stiffness = 900f))
                 (enter togetherWith exit).using(
                     SizeTransform(clip = true) { _, _ ->
                         spring(dampingRatio = 0.85f, stiffness = 320f)
                     }
                 )
             },
-            label = "styleSwitch"
-        ) { style ->
-            if (style == WidgetUpdater.Style.ONE_UI) {
-                Column {
-                    // v3.2-bate13: デザイン → 質感 → 表示（歌詞入り）。
-                    // One UI の「形」と、独立した「歌詞」カードは廃止した。
-                    // v3.3: 「アニメーション」カードも廃止し、「表示」の中へ。
-                    OneUiDesignCard(state, look, expanded = "design" in expanded) {
-                        toggle("design")
-                    }
-                    // v3.3-beta2: 旧「下部グラデーション」カードはデザインカードに統合した
-                    // （背景と幕で同じ「ジャケット」が2か所に出て、どちらが効くのか
-                    //  分かりにくかったため。本人の指摘 2026-12-13）。
-                    OneUiGlassCard(state, look, expanded = "glass" in expanded) {
-                        toggle("glass")
-                    }
-                    TitleCard(state, look, expanded = "text" in expanded) {
-                        toggle("text")
-                    }
-                    // v3.3-beta7: 「表示」から歌詞を切り離し、独立した「歌詞」カードにした
-                    // （本人の指定。デザイン → 形 → 表示 と並ぶ4枚目）。
-                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
-                        toggle("lyrics")
-                    }
-                }
+            label = "designModeSwitchContent"
+        ) { mode ->
+            if (mode == DESIGN_MODE_CUSTOM) {
+                Column { CustomDesignComingSoon() }
             } else {
-                // v3.1-beta10: 選んでいるデザインで**実際に効く設定だけ**を出す。
-                // 円形・円形（丸ジャケ）・レコードは枠・ジャケ写・ボタンの形を
-                // 描画側が決めるので隠し、背景色は標準だけに出す（ほかの
-                // スタイルは背景を自分で決める）。サイズで標準に落ちる
-                // スタイル（レコードを 1×X で選んだときなど）は、実際に描く
-                // 標準の項目を出す。
-                val design = M3Design.resolve(
-                    look.design,
-                    previewWidthDp(state),
-                    state.sizeIndex >= 3
-                )
                 Column {
-                    // v3.2-bate14: M3 も One UI と同じ構成
-                    //  デザイン → 形 → 表示（歌詞入り）
-                    // v3.3: フェード切り替えは「表示」カードの中で設定する
-                    // （「アニメーション」カードは廃止。本人の指定）。
-                    M3DesignCard(state, look, design, expanded = "m3design" in expanded) {
-                        toggle("m3design")
-                    }
-                    M3ShapeCard(state, look, design, expanded = "m3shape" in expanded) {
-                        toggle("m3shape")
-                    }
-                    TitleCard(
-                        state, look, expanded = "text" in expanded,
-                        onToggle = { toggle("text") }
-                    )
-                    // v3.3-beta7: One UI と同じく、独立した「歌詞」カードを並べる。
-                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
-                        toggle("lyrics")
+                    DesignPickerCard(state, look)
+                    // v2.1-beta3.0.3: One UI ↔ Material 3 の切替は、切替の向きに合わせて
+                    // 左右からすべり込み＋フェードする（ベースの動きは従来のまま）。
+                    AnimatedContent(
+                        targetState = state.style,
+                        transitionSpec = {
+                            val forward = targetState == WidgetUpdater.Style.M3
+                            val enterFrom: (Int) -> Int = { if (forward) it / 4 else -it / 4 }
+                            val exitTo: (Int) -> Int = { if (forward) -it / 4 else it / 4 }
+                            val enter = slideInHorizontally(
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
+                                initialOffsetX = enterFrom
+                            ) + fadeIn(spring(dampingRatio = 1f, stiffness = 700f))
+                            val exit = slideOutHorizontally(
+                                animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                                targetOffsetX = exitTo
+                            ) + fadeOut(spring(dampingRatio = 1f, stiffness = 900f))
+                            (enter togetherWith exit).using(
+                                SizeTransform(clip = true) { _, _ ->
+                                    spring(dampingRatio = 0.85f, stiffness = 320f)
+                                }
+                            )
+                        },
+                        label = "styleSwitch"
+                    ) { style ->
+                        if (style == WidgetUpdater.Style.ONE_UI) {
+                            Column {
+                                // v3.2-bate13: デザイン → 質感 → 表示（歌詞入り）。
+                                // One UI の「形」と、独立した「歌詞」カードは廃止した。
+                                // v3.3: 「アニメーション」カードも廃止し、「表示」の中へ。
+                                OneUiDesignCard(state, look, expanded = "design" in expanded) {
+                                    toggle("design")
+                                }
+                                // v3.3-beta2: 旧「下部グラデーション」カードはデザインカードに統合した
+                                // （背景と幕で同じ「ジャケット」が2か所に出て、どちらが効くのか
+                                //  分かりにくかったため。本人の指摘 2026-12-13）。
+                                OneUiGlassCard(state, look, expanded = "glass" in expanded) {
+                                    toggle("glass")
+                                }
+                                TitleCard(state, look, expanded = "text" in expanded) {
+                                    toggle("text")
+                                }
+                                // v3.3-beta7: 「表示」から歌詞を切り離し、独立した「歌詞」カードにした
+                                // （本人の指定。デザイン → 形 → 表示 と並ぶ4枚目）。
+                                // v4.0-beta1.0: 日本語以外の言語では歌詞まわりを表示しない。
+                                if (AppLanguage.lyricsVisible(context)) {
+                                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
+                                        toggle("lyrics")
+                                    }
+                                }
+                            }
+                        } else {
+                            // v3.1-beta10: 選んでいるデザインで**実際に効く設定だけ**を出す。
+                            // 円形・円形（丸ジャケ）・レコードは枠・ジャケ写・ボタンの形を
+                            // 描画側が決めるので隠し、背景色は標準だけに出す（ほかの
+                            // スタイルは背景を自分で決める）。サイズで標準に落ちる
+                            // スタイル（レコードを 1×X で選んだときなど）は、実際に描く
+                            // 標準の項目を出す。
+                            val design = M3Design.resolve(
+                                look.design,
+                                previewWidthDp(state),
+                                state.sizeIndex >= 3
+                            )
+                            Column {
+                                // v3.2-bate14: M3 も One UI と同じ構成
+                                //  デザイン → 形 → 表示（歌詞入り）
+                                // v3.3: フェード切り替えは「表示」カードの中で設定する
+                                // （「アニメーション」カードは廃止。本人の指定）。
+                                M3DesignCard(state, look, design, expanded = "m3design" in expanded) {
+                                    toggle("m3design")
+                                }
+                                M3ShapeCard(state, look, design, expanded = "m3shape" in expanded) {
+                                    toggle("m3shape")
+                                }
+                                TitleCard(
+                                    state, look, expanded = "text" in expanded,
+                                    onToggle = { toggle("text") }
+                                )
+                                // v3.3-beta7: One UI と同じく、独立した「歌詞」カードを並べる。
+                                // v4.0-beta1.0: 日本語以外の言語では表示しない。
+                                if (AppLanguage.lyricsVisible(context)) {
+                                    LyricsCard(state, look, expanded = "lyrics" in expanded) {
+                                        toggle("lyrics")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -347,7 +371,9 @@ private fun AlbumGradientSwatch() {
 internal fun Header(
     state: AppState,
     titleRes: Int = R.string.screen_title,
-    subtitleRes: Int? = R.string.app_name
+    subtitleRes: Int? = R.string.app_name,
+    /** v4.0-beta1.0: at Music のような色付き背景の上では白い文字にする。 */
+    lightTitle: Boolean = false
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
@@ -358,13 +384,14 @@ internal fun Header(
                 stringRes(titleRes),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (lightTitle) Color.White else MaterialTheme.colorScheme.onSurface
             )
             subtitleRes?.let {
                 Text(
                     stringRes(it),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (lightTitle) Color.White.copy(alpha = 0.8f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -379,6 +406,8 @@ internal fun Header(
         } else {
             StatusPill(granted = false, onClick = { state.open(Route.PREPARE) })
         }
+        // v4.0-beta1.0: バージョン表示の右隣におやすみタイマーのボタン。
+        SleepTimerHeaderButton(state)
     }
 }
 
@@ -518,122 +547,15 @@ private fun PreviewControls(state: AppState, look: Look) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 左: M3 Expressive の Connected Button Group 風（選択側が濃色＋完全ピル）。
-        StyleSwitch(
-            selected = state.style,
-            onSelect = { state.chooseStyle(it) },
+        // v4.0-beta1.0: 左: 「デザイン / カスタム（Coming soon…）」の切り替え。
+        // （以前ここにあった One UI / Material 3 の大きな切替はデザイン選択カードへ统合した）
+        DesignModeSwitch(
+            selected = state.designMode,
+            onSelect = { state.chooseDesignMode(it) },
             modifier = Modifier.weight(1f)
         )
         // 右: 「1×4 ▾」のコンパクトなドロップダウンピル。
         SizeDropdown(state)
-    }
-}
-
-/**
- * v3.2-bate9: One UI / Material 3 の連結スイッチ。
- *
- * 選んでいる側を示す濃色のピルが、下部の `MainTabBar` と同じバネで **横へ
- * ぬるっとスライド** する（bate8 までは各項目が自分の背景をフェードさせて
- * いただけで、ピルは動いていなかった）。幅も 1 : 1.25 の比のまま一緒に伸び縮みする。
- */
-@Composable
-private fun StyleSwitch(
-    selected: WidgetUpdater.Style,
-    onSelect: (WidgetUpdater.Style) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val m3 = selected == WidgetUpdater.Style.M3
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(4.dp)
-    ) {
-        val gap = 4.dp
-        val available = (maxWidth - gap).coerceAtLeast(0.dp)
-        val firstWidth = available / 2.25f
-        val secondWidth = available - firstWidth
-        val pillWidth by animateDpAsState(
-            targetValue = if (m3) secondWidth else firstWidth,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-            label = "stylePillWidth"
-        )
-        val pillOffset by animateDpAsState(
-            targetValue = if (m3) firstWidth + gap else 0.dp,
-            animationSpec = ExpressiveMotion.defaultSpatialSpec(),
-            label = "stylePillOffset"
-        )
-        // 動くピル（選択中だけ）。中身より先に描くので、文字は上に乗る。
-        Box(
-            Modifier
-                .offset(x = pillOffset)
-                .width(pillWidth)
-                .height(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-        )
-        Row(
-            Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StyleSwitchItem(
-                label = "One UI",
-                iconRes = R.drawable.ic_m3shape_squircle,
-                selected = !m3,
-                width = firstWidth
-            ) { onSelect(WidgetUpdater.Style.ONE_UI) }
-            Spacer(Modifier.width(gap))
-            StyleSwitchItem(
-                label = "Material 3",
-                iconRes = R.drawable.ic_m3shape_scallop,
-                selected = m3,
-                width = secondWidth
-            ) { onSelect(WidgetUpdater.Style.M3) }
-        }
-    }
-}
-
-@Composable
-private fun StyleSwitchItem(
-    label: String,
-    iconRes: Int,
-    selected: Boolean,
-    width: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit
-) {
-    val ink by androidx.compose.animation.animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "styleSwitchInk"
-    )
-    Box(
-        modifier = Modifier
-            .width(width)
-            .height(40.dp)
-            .clip(CircleShape)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = ink,
-                maxLines = 1
-            )
-        }
     }
 }
 
@@ -1168,10 +1090,7 @@ internal fun M3DesignCard(
         onToggle = onToggle,
         modifier = Modifier.padding(top = 10.dp)
     ) {
-        M3SectionLabel(stringRes(R.string.m3_style_label))
-        M3DesignOptions(state, look)
         if (M3Design.showsBackground(design)) {
-            Spacer(Modifier.height(12.dp))
             M3SectionLabel(stringRes(R.string.m3_bg_label))
             M3BackgroundOptions(state, look)
         }
@@ -1306,32 +1225,6 @@ private fun M3SectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
     )
-}
-
-@Composable
-private fun M3DesignOptions(state: AppState, look: Look) {
-    SegmentGroup(
-        options = listOf(
-            SegmentOption(M3Design.CLASSIC, stringRes(R.string.design_classic)),
-            SegmentOption(M3Design.BLUR1, stringRes(R.string.design_blur1)),
-            SegmentOption(M3Design.TWOTONE, stringRes(R.string.design_twotone)),
-            SegmentOption(M3Design.CIRCLE, stringRes(R.string.design_circle)),
-            SegmentOption(M3Design.CIRCLE_ART, stringRes(R.string.design_circle_art)),
-            SegmentOption(M3Design.VINYL, stringRes(R.string.design_vinyl)),
-            // v3.3-beta1: 試験的機能の「全面ジャケット」。
-            SegmentOption(M3Design.FULL_COVER, stringRes(R.string.design_full_cover))
-        ),
-        selected = look.design,
-        onSelect = { state.setM3Design(it) }
-    )
-    if (!M3Design.supports(look.design, previewWidthDp(state), state.sizeIndex >= 3)) {
-        Text(
-            stringRes(R.string.design_square_only),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 6.dp)
-        )
-    }
 }
 
 @Composable

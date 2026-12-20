@@ -80,6 +80,12 @@ class MusicNotificationListener : NotificationListenerService() {
             var progressTicking = false
             var lyrics = false
             try {
+                // v4.0-beta1.0: おやすみタイマーの期限確認（1秒ごと）。
+                try {
+                    SleepTimer.onTick(this@MusicNotificationListener)
+                } catch (t: Throwable) {
+                    // タイマーの失敗で再生監視を止めない。
+                }
                 if (!shouldTick()) {
                     stopProgressTicker("nothing to update")
                     return
@@ -103,7 +109,7 @@ class MusicNotificationListener : NotificationListenerService() {
                 // v3.2-bate15: 画面 OFF 中（や、バー・歌詞が両方 OFF のとき）は
                 // 描き直さないが、at Music の集計のため 1秒ティックは続ける。
                 progressTicking = shouldTickProgress()
-                lyrics = WidgetPrefs.showLyrics(app)
+                lyrics = WidgetPrefs.showLyrics(app) && AppLanguage.lyricsVisible(app)
                 if (progressTicking) {
                     val progress = WidgetPrefs.showProgress(app)
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -113,6 +119,12 @@ class MusicNotificationListener : NotificationListenerService() {
                         (lastBarAt == 0L || now - lastBarAt >= ProgressSync.TICK_MS)
                     if (lineChanged || barDue) {
                         if (progress) lastBarAt = now
+                        // v4.0-beta1.0: for Tab ウィジェットの進捗バー・歌詞も同じタイミングで更新する。
+                        try {
+                            TabWidgetUpdater.tick(app)
+                        } catch (t: Throwable) {
+                            // タブウィジェットの失敗で再生監視を止めない。
+                        }
                         Log.i(
                             TAG,
                             "lyric update request (changed=$lineChanged, bar=$barDue)"
@@ -169,9 +181,9 @@ class MusicNotificationListener : NotificationListenerService() {
     private fun shouldTickProgress(): Boolean = ProgressSync.shouldTick(
         playing = NowPlaying.isPlaying && NowPlaying.hasSession,
         // v3.2: 歌詞だけ ON（再生バーは OFF）でも、行が進むように1秒ティックを回す。
-        showProgress = WidgetPrefs.showProgress(this) || WidgetPrefs.showLyrics(this),
+        showProgress = WidgetPrefs.showProgress(this) || (WidgetPrefs.showLyrics(this) && AppLanguage.lyricsVisible(this)),
         interactive = isInteractive(),
-        hasPlacedWidgets = WidgetUpdater.hasPlacedWidgets(this)
+        hasPlacedWidgets = WidgetUpdater.hasPlacedWidgets(this) || TabWidgetUpdater.hasPlaced(this)
     )
 
     /**
@@ -218,7 +230,8 @@ class MusicNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun shouldTick(): Boolean = shouldTickProgress() || shouldTickMusicNow()
+    private fun shouldTick(): Boolean =
+        shouldTickProgress() || shouldTickMusicNow() || SleepTimer.isActive(this)
 
     /** Music Now も止めてよければ、ティッカーを止める。 */
     private fun stopProgressTickerIfNoTracking() {
@@ -442,6 +455,18 @@ class MusicNotificationListener : NotificationListenerService() {
                 }
             }
             if (!accepted || !isCurrent()) return
+            // v4.0-beta1.0: 「あと◯曲」のおやすみタイマー。曲が切り替わったら残りを減らす。
+            try {
+                SleepTimer.onTrackChanged(this@MusicNotificationListener)
+            } catch (t: Throwable) {
+                // タイマーの失敗で再生監視を止めない。
+            }
+            // v4.0-beta1.0: すれ違い共有が ON なら、広告の楽曲タグを新しい曲に合わせる。
+            try {
+                ProximityShare.onTrackChanged(this@MusicNotificationListener)
+            } catch (t: Throwable) {
+                // 共有の失敗で再生監視を止めない。
+            }
             pushUpdate()
         }
 

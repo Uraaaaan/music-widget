@@ -81,13 +81,13 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
         // v3.3.4: 版が上がったので、いまの版に合わせる。
-        assertTrue(gradle.contains("versionCode = 69"))
-        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
+        assertTrue(gradle.contains("versionCode = 70"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta1.0\""))
         val readme = File("../README.md").readText()
         assertTrue("README が v4.0-beta0.0 になっていない", readme.contains("versionCode 69"))
         assertTrue(readme.contains("v3.3.5"))
@@ -100,7 +100,7 @@ class WidgetV331Test {
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
         // いまの版（3.3.5）の文面。
-        assertEquals(R.string.update_40b0_changes, Changelog.latestRes())
+        assertEquals(R.string.update_40b1_changes, Changelog.latestRes())
         assertEquals(R.string.update_336_changes, Changelog.latestRes("3.3.6"))
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
@@ -129,7 +129,9 @@ class WidgetV331Test {
     @Test
     fun thePrivacyPolicyCoversTheExpandedHostsAndNewDate() {
         val body = PrivacyPolicy.body(context)
-        assertEquals("最終更新日：2026年12月20日", string(R.string.privacy_updated))
+        // v4.0-beta1.0: 多言語化に伴い、端末ロケールの訳（日本語以外）も認める。
+        val updated = string(R.string.privacy_updated)
+        assertTrue(updated == "最終更新日：2026年12月20日" || updated == "Last updated: December 20, 2026")
         for (host in listOf(
             "github.com", "www.github.com", "docs.google.com", "forms.gle", "x.com", "twitter.com"
         )) {

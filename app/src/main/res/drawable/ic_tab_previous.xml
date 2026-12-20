@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 前の曲（v4.0-beta1.0 for Tab: 暗い色）: 角を丸めた三角 + 丸い縦棒。22dp 用。
+     Apple Music / One UI 7 のメディアボタンに寄せた柔らかい形。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.4,6.6 L6.4,17.4"
+        android:strokeColor="#FF2A2238"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5" />
+    <path
+        android:fillColor="#FF2A2238"
+        android:pathData="M17.6,7.1 L17.6,16.9 L10.4,12 Z"
+        android:strokeColor="#FF2A2238"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+</vector>

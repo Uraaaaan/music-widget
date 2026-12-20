@@ -52,7 +52,13 @@ enum class Route(val depth: Int) {
     LYRICS_PIN(3),
 
     /** v3.3.6: 隠しメニュー「その他 > 使い方 > 開発者オプション」（パスコードで開く）。 */
-    DEVELOPER(3)
+    DEVELOPER(3),
+
+    /** v4.0-beta1.0: 設定 > 言語（日本語 / English / 简体中文 / 한국어 / 端末に合わせる）。 */
+    LANGUAGE(1),
+
+    /** v4.0-beta1.0: その他 > すれ違い共有（BLE、既定 OFF）。 */
+    PROXIMITY(2)
 }
 
 /**
@@ -114,7 +120,19 @@ class AppState(
     }
 
     var sheetOpen by mutableStateOf(false)
-    var style by mutableStateOf(WidgetUpdater.Style.ONE_UI)
+    /** v4.0-beta1.0: デザインタブの大分類（デザイン / カスタム）。 */
+    var designMode by mutableStateOf(DESIGN_MODE_DESIGN)
+        private set
+    /** v4.0-beta1.0: おやすみタイマーのダイアログを開いているか。 */
+    var showSleepTimer by mutableStateOf(false)
+        private set
+    var style by mutableStateOf(
+        if (WidgetPrefs.widgetStyle(activity) == WidgetPrefs.STYLE_M3) {
+            WidgetUpdater.Style.M3
+        } else {
+            WidgetUpdater.Style.ONE_UI
+        }
+    )
         private set
     var sizeIndex by mutableIntStateOf(2)
         private set
@@ -382,9 +400,20 @@ class AppState(
 
     // ------------------------------------------------------------ デザイン --
 
+    /** v4.0-beta1.0: 「デザイン / カスタム」の切替。 */
+    fun chooseDesignMode(mode: String) {
+        designMode = if (mode == DESIGN_MODE_CUSTOM) DESIGN_MODE_CUSTOM else DESIGN_MODE_DESIGN
+        expandedCards = emptySet()
+    }
+
     fun chooseStyle(next: WidgetUpdater.Style) {
         if (next == style) return
         style = next
+        // v4.0-beta1.0: 選んだ系統を保存する（起動し直しても同じデザインで開く）。
+        WidgetPrefs.setWidgetStyle(
+            activity,
+            if (next == WidgetUpdater.Style.M3) WidgetPrefs.STYLE_M3 else WidgetPrefs.STYLE_ONE_UI
+        )
         // v3.2-bate15: One UI ⇔ Material 3 を切り替えたら、アコーディオンは閉じる
         // （片方で開いていた「表示」「アニメーション」が、切り替え先でも
         //  開きっぱなしにならないように）。
@@ -401,6 +430,55 @@ class AppState(
             push()
         }
         if (decor != null) decor.post(follow) else follow.run()
+    }
+
+    /**
+     * v4.0-beta1.0: デザイン選択カードから M3 系デザインを選ぶ。
+     * 系統（M3）と M3 のデザインを同時に切り替える。
+     */
+    fun selectM3Design(design: String) {
+        val normalized = M3Design.normalize(design)
+        WidgetPrefs.setM3Design(activity, normalized)
+        WidgetPrefs.setWidgetStyle(activity, WidgetPrefs.STYLE_M3)
+        val changed = style != WidgetUpdater.Style.M3
+        style = WidgetUpdater.Style.M3
+        if (changed) expandedCards = emptySet()
+        push()
+    }
+
+    /**
+     * v4.0-beta1.0: デザイン選択カードから One UI 系デザインを選ぶ。
+     * 系統（One UI）と背景（標準 / ジャケットぼかし）を同時に切り替える。
+     */
+    fun selectOneUiDesign(bgMode: String) {
+        WidgetPrefs.setBgMode(activity, bgMode)
+        WidgetPrefs.setWidgetStyle(activity, WidgetPrefs.STYLE_ONE_UI)
+        val changed = style != WidgetUpdater.Style.ONE_UI
+        style = WidgetUpdater.Style.ONE_UI
+        if (changed) expandedCards = emptySet()
+        push()
+    }
+
+    // ---------------------------------------------------- v4.0-beta1.0 言語 --
+
+    /** 設定 > 言語。保存して画面を作り直す（タブ・ルートは保存値から戻る）。 */
+    fun setAppLanguage(value: String) {
+        AppLanguage.setSetting(activity, value)
+        try {
+            activity.recreate()
+        } catch (t: Throwable) {
+            themeVersion++
+        }
+    }
+
+    // --------------------------------------------- v4.0-beta1.0 おやすみタイマー --
+
+    fun openSleepTimer() {
+        showSleepTimer = true
+    }
+
+    fun closeSleepTimer() {
+        showSleepTimer = false
     }
 
     fun setSize(index: Int) {
@@ -985,6 +1063,10 @@ class AppState(
         AppTheme.reset(activity)
         // v3.3（指示書 4-4）: 再生履歴も同期 commit() の結果を見る。
         val musicNowCleared = MusicNowRepository.clear(activity)
+        // v4.0-beta1.0: おやすみタイマー・すれ違い共有・言語も初期値へ戻す。
+        SleepTimer.cancel(activity)
+        ProximityShare.clearAll(activity)
+        AppLanguage.setSetting(activity, AppLanguage.SYSTEM)
         // v3.3.2: 「集計から除外した曲」のリストも初期化する。
         // v3.3.3: 削除できたかを戻り値で確かめ、失敗なら記録して再試行できるようにする。
         val exclusionsCleared = MusicNowExclusions.clear(activity)
@@ -1021,6 +1103,7 @@ class AppState(
         announcement = null
         musicNowPeriod = MusicNowRepository.currentPeriod()
         style = WidgetUpdater.Style.ONE_UI
+        designMode = DESIGN_MODE_DESIGN
         // v3.2.1: デザイン画面のアコーディオンは、起動直後と同じ「全部閉じた」状態へ。
         expandedCards = emptySet()
         route = Route.MAIN

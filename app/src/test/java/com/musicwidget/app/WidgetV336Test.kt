@@ -951,7 +951,9 @@ class WidgetV336Test {
 
         val builtIn = orderedPlayerEntries()
         val rakuten = builtIn.single { it.packageName == "jp.co.rakuten.music" }
-        assertEquals("楽天ミュージック", context.getString(rakuten.labelRes!!))
+        // v4.0-beta1.0: 多言語化に伴い、端末ロケールの訳（英語）も認める。
+        val rakutenLabel = context.getString(rakuten.labelRes!!)
+        assertTrue(rakutenLabel == "楽天ミュージック" || rakutenLabel == "Rakuten Music")
         assertEquals("らくてんみゅーじっく", rakuten.reading)
         assertEquals("並び順が五十音の最後でない", "jp.co.rakuten.music", builtIn.last().packageName)
 

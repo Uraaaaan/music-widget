@@ -413,9 +413,15 @@ class WidgetV32B8Test {
     fun designCardAndShapeCardAreSplit() {
         val src = File("src/main/java/com/musicwidget/app/MainScreen.kt").readText()
         val design = src.substringAfter("internal fun M3DesignCard(").substringBefore("internal fun M3ShapeCard(")
-        assertTrue(design.contains("M3DesignOptions"))
+        // v4.0-beta1.0: スタイル選択はデザイン選択カード（M3 / Others）へ移した。
+        assertFalse(design.contains("M3DesignOptions"))
         assertTrue(design.contains("M3BackgroundOptions"))
         assertTrue(design.contains("M3ColorOptions"))
+        val picker = File("src/main/java/com/musicwidget/app/DesignPicker.kt").readText()
+        assertTrue(picker.contains("DESIGN_CHOICES_M3"))
+        assertTrue(picker.contains("DESIGN_CHOICES_OTHERS"))
+        assertTrue(picker.contains("design_group_m3"))
+        assertTrue(picker.contains("design_group_others"))
         assertFalse("デザインカードに形の項目が残っている", design.contains("M3ContainerOptions"))
         assertFalse(design.contains("M3ArtOptions"))
         assertFalse(design.contains("M3ButtonOptions"))

@@ -105,7 +105,7 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
 
     /** v3.2-bate2: プレビューで「いま何行目か」を見るためのキー（歌詞 OFF は null）。 */
     private fun lyricLineKey(): String? = try {
-        if (WidgetPrefs.showLyrics(context)) LyricsRepository.lineKey(context) else null
+        if (WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context)) LyricsRepository.lineKey(context) else null
     } catch (t: Throwable) {
         null
     }
@@ -396,7 +396,7 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
         val surface = WidgetUpdater.surfaceSize(spec.widthDp, spec.heightDp, spec.capsule, m3)
         // v3.2-bate14: M3 も One UI 2×2 と同じく現在の行だけ（次の歌詞は出さない）。
         val lyricRows = if (m3) 2 else 1
-        val lyric = if (twoRows && WidgetPrefs.showLyrics(context)) {
+        val lyric = if (twoRows && WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context)) {
             LyricsRepository.currentWindow(context, lyricRows)
         } else {
             null

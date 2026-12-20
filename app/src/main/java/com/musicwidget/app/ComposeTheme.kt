@@ -1,9 +1,12 @@
 package com.musicwidget.app
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -14,13 +17,44 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+
+/**
+ * v4.0-beta1.0: ジャケット画像が変わったことを Compose に知らせる合図。
+ *
+ * [NowPlaying] は通常の変数なので Compose が変化を追えない。ジャケ写が
+ * 入れ替わったときにこの [version] を進め、アルバムカラー連動のテーマが
+ * 描き直し＆色の補間アニメーションを始められるようにする。
+ */
+object AlbumThemeSignal {
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun bump() {
+        try {
+            version++
+        } catch (t: Throwable) {
+            // テストなどで Compose の状態が使えない環境でも落とさない。
+        }
+    }
+}
+
+/**
+ * v4.0-beta1.0: ジャケット画像からテーマの種色を取る。
+ *
+ * 鮮やかな色（[AlbumColors.vivid] の primary）が取れなければ紫に戻す。
+ */
+internal fun albumThemeSeed(art: Bitmap?): Int =
+    AlbumColors.vivid(art)?.primary ?: AppTheme.ALBUM_FALLBACK_SEED
 
 /**
  * v2.1-beta3: Material 3 Expressive のモーショントークン。
@@ -86,12 +120,26 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val activity = context as? Activity
     val dark = runCatching { AppTheme.isNight(context) }.getOrDefault(false)
-    // 設定の読み取りやテーマ属性の解決に失敗しても、既定の配色で画面は出す。
-    val core = remember(themeVersion, dark) {
-        runCatching { AppTheme.scheme(context, dark) }.getOrNull()
+    // v4.0-beta1.0: 「ジャケット画像から抽出したカラーと連動」モード。
+    val albumMode = remember(themeVersion) {
+        runCatching { AppTheme.color(context) == AppTheme.COLOR_ALBUM }.getOrDefault(false)
     }
-    val dynamic = remember(themeVersion) {
-        runCatching { AppTheme.isDynamic(context) }.getOrDefault(false)
+    // ジャケットが変わるたびに再計算する（Compose の状態を読んで購読する）。
+    val albumTick = if (albumMode) AlbumThemeSignal.version else 0
+    // 設定の読み取りやテーマ属性の解決に失敗しても、既定の配色で画面は出す。
+    val core = remember(themeVersion, dark, albumMode, albumTick) {
+        runCatching {
+            if (albumMode) {
+                val seed = albumThemeSeed(NowPlaying.albumArt)
+                val base = AppTheme.fromSeed(seed, dark)
+                if (AppTheme.isDeep(context)) AppTheme.deepen(base, dark) else base
+            } else {
+                AppTheme.scheme(context, dark)
+            }
+        }.getOrNull()
+    }
+    val dynamic = remember(themeVersion, albumMode) {
+        runCatching { AppTheme.isDynamic(context) && !albumMode }.getOrDefault(false)
     }
     // v3.3-beta2: 「テーマカラーを濃くする」が ON のときは、ダイナミックでも
     // テーマから読んだ配色を濃くして使う（このスイッチが効くように）。
@@ -160,8 +208,48 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
         }
     }
 
+    // v4.0-beta1.0: ジャケットから取った色に切り替わるとき、主要な色を滑らかに補間する。
+    val colorSpec = tween<Color>(durationMillis = 650)
+    val animPrimary by animateColorAsState(scheme.primary, colorSpec, label = "themePrimary")
+    val animOnPrimary by animateColorAsState(scheme.onPrimary, colorSpec, label = "themeOnPrimary")
+    val animPrimaryContainer by animateColorAsState(scheme.primaryContainer, colorSpec, label = "themePrimaryContainer")
+    val animOnPrimaryContainer by animateColorAsState(scheme.onPrimaryContainer, colorSpec, label = "themeOnPrimaryContainer")
+    val animSecondaryContainer by animateColorAsState(scheme.secondaryContainer, colorSpec, label = "themeSecondaryContainer")
+    val animTertiary by animateColorAsState(scheme.tertiary, colorSpec, label = "themeTertiary")
+    val animTertiaryContainer by animateColorAsState(scheme.tertiaryContainer, colorSpec, label = "themeTertiaryContainer")
+    val animBackground by animateColorAsState(scheme.background, colorSpec, label = "themeBackground")
+    val animOnBackground by animateColorAsState(scheme.onBackground, colorSpec, label = "themeOnBackground")
+    val animSurface by animateColorAsState(scheme.surface, colorSpec, label = "themeSurface")
+    val animOnSurface by animateColorAsState(scheme.onSurface, colorSpec, label = "themeOnSurface")
+    val animOnSurfaceVariant by animateColorAsState(scheme.onSurfaceVariant, colorSpec, label = "themeOnSurfaceVariant")
+    val animSurfaceContainerLow by animateColorAsState(scheme.surfaceContainerLow, colorSpec, label = "themeSurfaceLow")
+    val animSurfaceContainer by animateColorAsState(scheme.surfaceContainer, colorSpec, label = "themeSurfaceContainer")
+    val animSurfaceContainerHigh by animateColorAsState(scheme.surfaceContainerHigh, colorSpec, label = "themeSurfaceHigh")
+    val animSurfaceContainerHighest by animateColorAsState(scheme.surfaceContainerHighest, colorSpec, label = "themeSurfaceHighest")
+    val animOutline by animateColorAsState(scheme.outline, colorSpec, label = "themeOutline")
+    val shownScheme = scheme.copy(
+        primary = animPrimary,
+        onPrimary = animOnPrimary,
+        primaryContainer = animPrimaryContainer,
+        onPrimaryContainer = animOnPrimaryContainer,
+        secondaryContainer = animSecondaryContainer,
+        onSecondaryContainer = scheme.onSecondaryContainer,
+        tertiary = animTertiary,
+        tertiaryContainer = animTertiaryContainer,
+        background = animBackground,
+        onBackground = animOnBackground,
+        surface = animSurface,
+        onSurface = animOnSurface,
+        onSurfaceVariant = animOnSurfaceVariant,
+        surfaceContainerLow = animSurfaceContainerLow,
+        surfaceContainer = animSurfaceContainer,
+        surfaceContainerHigh = animSurfaceContainerHigh,
+        surfaceContainerHighest = animSurfaceContainerHighest,
+        outline = animOutline
+    )
+
     MaterialTheme(
-        colorScheme = scheme,
+        colorScheme = shownScheme,
         shapes = ExpressiveShapes,
         content = content
     )
@@ -171,8 +259,8 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
         val view = LocalView.current
         SideEffect {
             val window = activity.window
-            window.statusBarColor = scheme.surface.toArgb()
-            window.navigationBarColor = scheme.surface.toArgb()
+            window.statusBarColor = shownScheme.surface.toArgb()
+            window.navigationBarColor = shownScheme.surface.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark

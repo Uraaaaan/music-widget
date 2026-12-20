@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- v2.1-beta2: アプリ内アップデートを廃止したので REQUEST_INSTALL_PACKAGES は
          持ちません。v3.2 で歌詞表示（v3.2-bate13 以降は LRCLIB のみ）のために
@@ -9,6 +10,17 @@
     <!-- v3.1.4 移植: 新しい版が公開されたことを通知で知らせる（Android 13+）。
          初回起動で一度だけ許可を聞き、断られてもほかの機能はそのまま動く。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- v4.0-beta1.0: すれ違い共有（BLE）。既定は OFF で、利用者が設定画面で
+         ON にしたときだけ使う。位置情報のための利用ではない（neverForLocation）。
+         Android 12（API 31）以降のみ対応し、位置情報権限は要求しない。 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADVERTISE"
+        tools:targetApi="s" />
 
     <!-- Android 11+ package visibility: needed for getLaunchIntentForPackage()
          to resolve each supported player. -->
@@ -145,6 +157,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/music_widget_m3_info" />
+        </receiver>
+
+        <!-- v4.0-beta1.0: for Tab ウィジェット（タブレットの横広ホーム画面向けの大型ウィジェット）。 -->
+        <receiver
+            android:name=".TabMusicWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_tab_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widget_tab_info" />
         </receiver>
 
         <receiver

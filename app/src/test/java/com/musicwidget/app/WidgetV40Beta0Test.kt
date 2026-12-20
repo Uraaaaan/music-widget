@@ -33,19 +33,23 @@ class WidgetV40Beta0Test {
 
     @Test
     fun versionIsFourZeroBetaZero() {
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
-        assertEquals(R.string.update_40b0_changes, Changelog.latestRes())
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
+        assertEquals(R.string.update_40b1_changes, Changelog.latestRes())
         assertEquals(R.string.update_336_changes, Changelog.latestRes("3.3.6"))
         // 旧版の文面はそのまま残っている。
         assertEquals(R.string.update_335_changes, Changelog.latestRes("3.3.5"))
+        // v4.0-beta1.0 で版が上がったため、いまの版の文面は update_40b1_changes。
         val text = context.getString(R.string.update_40b0_changes)
         assertTrue(text.contains("変更点"))
         assertFalse("内部の検証状況を書いている", text.contains("テスト") || text.contains("検証"))
+        val latest = context.getString(Changelog.latestRes())
+        assertTrue(latest.contains("すれ違い共有"))
+        assertFalse("内部の検証状況を書いている", latest.contains("テスト") || latest.contains("検証"))
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 69"))
-        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
+        assertTrue(gradle.contains("versionCode = 70"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta1.0\""))
     }
 
     // -------------------------------------------------- デッドコードの削除 --//

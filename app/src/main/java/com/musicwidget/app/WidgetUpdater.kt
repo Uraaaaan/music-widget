@@ -1618,6 +1618,12 @@ object WidgetUpdater {
             app, manager, MaterialMusicWidgetProvider::class.java, Style.M3, null, fade,
             sendOffsetMs = PROVIDER_SEND_OFFSET_MS
         )
+        // v4.0-beta1.0: for Tab ウィジェット（置かれているときだけ）。
+        try {
+            TabWidgetUpdater.updateAll(app)
+        } catch (t: Throwable) {
+            // タブウィジェットの失敗で既存のウィジェット更新を止めない。
+        }
         DiagnosticLog.add("widget", "updateAllQuiet sent (oneui + m3) fade=$fade")
     }
 
@@ -2244,7 +2250,7 @@ object WidgetUpdater {
         // （v3.2-bate15 までは前・現在・次の3行を出していた）。
         // [Lrc.window] の shown=1 は「前も次も返さない」の意味。
         val lyricRows = if (m3) 2 else 1
-        val lyric = if (twoRowsForLyrics && WidgetPrefs.showLyrics(context)) {
+        val lyric = if (twoRowsForLyrics && WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context)) {
             LyricsRepository.currentWindow(context, lyricRows)
         } else {
             null
@@ -3120,7 +3126,7 @@ object WidgetUpdater {
     ): M3Canvas.Inputs {
         val twoRows = variant.heightDp >= 120f
         val resolved = M3Design.resolve(design, variant.widthDp, twoRows)
-        val window = lyric ?: if (twoRows && WidgetPrefs.showLyrics(context)) {
+        val window = lyric ?: if (twoRows && WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context)) {
             LyricsRepository.currentWindow(context, 3)
         } else {
             null
@@ -3389,7 +3395,7 @@ object WidgetUpdater {
         lyricChanged: Boolean = false,
         onResult: ((Boolean) -> Unit)? = null
     ) {
-        if (!WidgetPrefs.showProgress(context) && !WidgetPrefs.showLyrics(context)) {
+        if (!WidgetPrefs.showProgress(context) && !(WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context))) {
             logDiagOnce("progress|off", "progress skip: progress & lyrics off")
             deliverProgressResult(onResult, false)
             return
@@ -3563,7 +3569,7 @@ object WidgetUpdater {
         progressRetryHandler.postDelayed({
             progressRetryPosted.set(false)
             try {
-                if (WidgetPrefs.showLyrics(app) || WidgetPrefs.showProgress(app)) {
+                if ((WidgetPrefs.showLyrics(app) && AppLanguage.lyricsVisible(app)) || WidgetPrefs.showProgress(app)) {
                     updateProgressOnly(app, lyricChanged = true)
                 }
             } catch (t: Throwable) {
@@ -3704,7 +3710,7 @@ object WidgetUpdater {
         var nothingToDo = 0
         val fraction = NowPlaying.progressFraction()
         val barOn = WidgetPrefs.showProgress(context)
-        val lyricsOn = WidgetPrefs.showLyrics(context)
+        val lyricsOn = WidgetPrefs.showLyrics(context) && AppLanguage.lyricsVisible(context)
         // v3.2: 歌詞だけを更新したいときは、長さが分からなくても続ける。
         if (fraction < 0f && !lyricsOn) {
             logDiagOnce(

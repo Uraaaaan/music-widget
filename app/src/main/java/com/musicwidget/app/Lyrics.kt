@@ -1111,13 +1111,13 @@ object LyricsRepository {
      * ウィジェットの onUpdate / onEnabled から呼ぶ。
      */
     fun ensure(context: Context) {
-        if (!WidgetPrefs.showLyrics(context)) return
+        if (!WidgetPrefs.showLyrics(context) || !AppLanguage.lyricsVisible(context)) return
         if (lines(context) == null) maybeFetch(context)
     }
 
     /** 取得を始める（いまの曲の歌詞を既にメモリに持っていれば何もしない）。 */
     fun maybeFetch(context: Context, force: Boolean = false) {
-        if (!WidgetPrefs.showLyrics(context)) return
+        if (!WidgetPrefs.showLyrics(context) || !AppLanguage.lyricsVisible(context)) return
         val title = NowPlaying.title
         val artist = NowPlaying.artist
         val album = NowPlaying.album
@@ -1477,7 +1477,7 @@ object LyricsRepository {
 
     /** いまの曲の表示用3行。歌詞が無ければ null。 */
     fun currentWindow(context: Context, shown: Int = 3): LyricWindow? {
-        if (!WidgetPrefs.showLyrics(context)) return null
+        if (!WidgetPrefs.showLyrics(context) || !AppLanguage.lyricsVisible(context)) return null
         val lines = lines(context) ?: return null
         if (lines.isEmpty()) return null
         return Lrc.window(

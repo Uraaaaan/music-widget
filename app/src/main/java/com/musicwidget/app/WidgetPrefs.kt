@@ -172,6 +172,25 @@ object WidgetPrefs {
     const val BG_TRANSLUCENT = "translucent"
 
     /**
+     * v4.0-beta1.0: 「デザイン」タブで最後に選んだデザインの系統（One UI / M3）。
+     * 以前は画面の状態（AppState.style）だけで、アプリを開き直すと One UI に
+     * 戻っていた。選んだデザインを覚えておくため、ここに保存する。
+     */
+    private const val KEY_WIDGET_STYLE = "widget_style"
+    const val STYLE_ONE_UI = "one_ui"
+    const val STYLE_M3 = "m3"
+
+    fun widgetStyle(context: Context): String {
+        val stored = prefs(context).getString(KEY_WIDGET_STYLE, STYLE_ONE_UI)
+        return if (stored == STYLE_M3) STYLE_M3 else STYLE_ONE_UI
+    }
+
+    fun setWidgetStyle(context: Context, value: String) {
+        val normalized = if (value == STYLE_M3) STYLE_M3 else STYLE_ONE_UI
+        prefs(context).edit().putString(KEY_WIDGET_STYLE, normalized).apply()
+    }
+
+    /**
      * v2.0 ジャケ写ぼかし: the current album art, blurred and centre-cropped to the
      * pill / card shape, under a thin dark scrim. One UI only — Material 3 has its
      * own colour system, so it keeps painting its surface there.
@@ -743,6 +762,7 @@ object WidgetPrefs {
     fun reset(context: Context) {
         prefs(context).edit()
             .putString(KEY_BG_MODE, BG_TRANSLUCENT)
+            .putString(KEY_WIDGET_STYLE, STYLE_ONE_UI)
             .putInt(KEY_BG_ALPHA, DEFAULT_ALPHA_PERCENT)
             .remove(KEY_BG_GRADIENT_LEGACY)
             .putString(KEY_ONEUI_TEXTURE, GlassStyle.TEXTURE_GLASS)

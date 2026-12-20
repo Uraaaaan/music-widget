@@ -1,6 +1,9 @@
 package com.musicwidget.app
 
 import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.util.Log
 import java.io.PrintWriter
@@ -22,6 +25,46 @@ import java.util.Locale
  *    `Thread.setDefaultUncaughtExceptionHandler` を登録し、[CrashActivity] を出す。
  */
 class WidgetApp : Application() {
+
+    /**
+     * v4.0-beta1.0: アプリ内言語（設定 > 言語）を、プロセス内の資源にも適用する。
+     * ウィジェットや通知リスナーは Application の Context で文字列を読むため、
+     * ここで包んでおくと選んだ言語の資源が使われる。
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.localized(base))
+    }
+
+    /**
+     * v4.0-beta1.0: アプリ内言語（既定は日本語）を、Application の資源にも適用する。
+     *
+     * ウィジェット・通知リスナー・テストなど、Activity 以外の Context から
+     * `getString()` を読む経路も選んだ言語で揃う。端末に合わせる（SYSTEM）のときは
+     * OS の設定をそのまま使う（包まない）。
+     */
+    private var languageResources: Resources? = null
+    private var languageResourcesSetting: String? = null
+
+    override fun getResources(): Resources {
+        val base = super.getResources()
+        return try {
+            val setting = AppLanguage.setting(this)
+            if (setting == AppLanguage.SYSTEM) return base
+            val locale = AppLanguage.localeFor(setting) ?: return base
+            if (languageResources != null && languageResourcesSetting == setting) {
+                return languageResources!!
+            }
+            val config = Configuration(base.configuration)
+            config.setLocale(locale)
+            // baseContext から作る（this から作ると getResources を再帰的に呼ぶ）。
+            val wrapped = baseContext.createConfigurationContext(config).resources
+            languageResources = wrapped
+            languageResourcesSetting = setting
+            wrapped
+        } catch (t: Throwable) {
+            base
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

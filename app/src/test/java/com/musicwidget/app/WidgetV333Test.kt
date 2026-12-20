@@ -75,12 +75,12 @@ class WidgetV333Test {
 
     @Test
     fun theVersionIsThreeThreeFour() {
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 69"))
-        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
+        assertTrue(gradle.contains("versionCode = 70"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta1.0\""))
         val readme = File("../README.md").readText()
         assertTrue("README が v4.0-beta0.0 になっていない", readme.contains("versionCode 69"))
         assertTrue(readme.contains("v3.3.5"))
@@ -88,7 +88,7 @@ class WidgetV333Test {
 
     @Test
     fun theChangelogForThreeThreeFourIsShortAndHasNoInternalStatus() {
-        assertEquals(R.string.update_40b0_changes, Changelog.latestRes())
+        assertEquals(R.string.update_40b1_changes, Changelog.latestRes())
         assertEquals(R.string.update_336_changes, Changelog.latestRes("3.3.6"))
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         // v3.3.3 / v3.3.2 の文面も残っている。

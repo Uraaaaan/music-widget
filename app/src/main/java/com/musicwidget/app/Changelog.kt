@@ -21,6 +21,8 @@ object Changelog {
      * （空の文面は出さない）。
      */
     fun latestRes(versionName: String = BuildConfig.VERSION_NAME): Int = when {
+        // v4.0-beta1.0: デザインタブ統合・おやすみタイマー・多言語化・アルバムカラー・at Music 刷新・for Tab・すれ違い共有。
+        versionName.contains("4.0-beta1") -> R.string.update_40b1_changes
         // v4.0-beta0.0: 機能追加なしのコード整理版。
         versionName.trim() == "4.0-beta0.0" || versionName.contains("4.0-beta0") ->
             R.string.update_40b0_changes

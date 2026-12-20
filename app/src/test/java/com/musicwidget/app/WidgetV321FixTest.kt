@@ -217,7 +217,9 @@ class WidgetV321FixTest {
         assertTrue(card.contains("WidgetPrefs.STOCK_GRADIENT_STRENGTH_RANGE"))
         assertTrue(card.contains("stockGradientStrengthText(strength)"))
         // 0% は「オフ（0%）」と出す。
-        assertEquals("オフ（0%）", context.getString(R.string.stock_gradient_strength_off, 0))
+        // v4.0-beta1.0: 多言語化に伴い、端末ロケールの訳（日本語以外）も認める。
+        val offLabel = context.getString(R.string.stock_gradient_strength_off, 0)
+        assertTrue(offLabel == "オフ（0%）" || offLabel == "Off (0%)")
         assertEquals("45%", context.getString(R.string.alpha_value_format, 45))
         // 設定は AppState 経由で保存する（プレビューもウィジェットも同じ値）。
         val state = source("AppState.kt")

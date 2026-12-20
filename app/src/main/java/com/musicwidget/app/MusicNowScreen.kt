@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -96,48 +97,53 @@ fun MusicNowScreen(state: AppState) {
     // v3.3.2: トップ曲を長押ししたときの「集計から除外」確認。
     var excludeTarget by remember { mutableStateOf<MusicNowRepository.SongStat?>(null) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            // v3.2-bate8: 下部のフローティングバーが「よく聴いたアーティスト」の
-            // 3〜5位に被らないよう、下の余白を 196 → 236dp に広げた。
-            .padding(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 236.dp)
-    ) {
-        Header(
-            state,
-            titleRes = R.string.music_now_title,
-            subtitleRes = null
-        )
-        // v3.2-bate13: 集計が OFF のときは、その旨を先に案内する
-        // （過去の保存データは消さないので、下の集計はそのまま見せる）。
-        if (!atMusicOn) {
-            AtMusicOffNotice()
-        }
-        // v3.2-bate9: 集計のリセットは「設定 > リセット」へ集約した（画面の ↻ は廃止）。
-        MusicNowHero(snapshot, periods, days, state = state)
-        if (snapshot.isEmpty) {
-            MusicNowEmpty()
-        } else {
+    Box(Modifier.fillMaxSize()) {
+        // v4.0-beta1.0: at Music 刷新。カラフルなメッシュ風グラデーションの背景。
+        AtMusicBackdrop(Modifier.fillMaxSize())
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                // v3.2-bate8: 下部のフローティングバーが「よく聴いたアーティスト」の
+                // 3〜5位に被らないよう、下の余白を 196 → 236dp に広げた。
+                .padding(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 236.dp)
+        ) {
+            Header(
+                state,
+                titleRes = R.string.music_now_title,
+                subtitleRes = null,
+                lightTitle = true
+            )
+            // v3.2-bate13: 集計が OFF のときは、その旨を先に案内する
+            // （過去の保存データは消さないので、下の集計はそのまま見せる）。
+            if (!atMusicOn) {
+                AtMusicOffNotice()
+            }
+            // v3.2-bate9: 集計のリセットは「設定 > リセット」へ集約した（画面の ↻ は廃止）。
+            MusicNowHero(snapshot, periods, days, state = state)
+            if (snapshot.isEmpty) {
+                MusicNowEmpty()
+            } else {
+                Spacer(Modifier.height(8.dp))
+                TopSongsCard(snapshot, onExclude = { excludeTarget = it })
+                Spacer(Modifier.height(10.dp))
+                TopArtistsCard(snapshot)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringRes(R.string.music_now_play_count_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 6.dp)
+            )
             Spacer(Modifier.height(8.dp))
-            TopSongsCard(snapshot, onExclude = { excludeTarget = it })
-            Spacer(Modifier.height(10.dp))
-            TopArtistsCard(snapshot)
+            Text(
+                stringRes(R.string.settings_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 6.dp)
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            stringRes(R.string.music_now_play_count_note),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp)
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringRes(R.string.settings_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp)
-        )
     }
 
     // v3.3.2: 集計から除外する前に、必ず確認する（誤操作でも履歴は消えない）。
@@ -192,7 +198,13 @@ private fun MusicNowHero(
     } else {
         null
     }
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)) {
+    // v4.0-beta1.0: at Music 刷新。ヒーローは明るいアンバーのカード（濃色の文字）。
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = AT_MUSIC_HERO_BG
+    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Row(
                 Modifier
@@ -205,13 +217,13 @@ private fun MusicNowHero(
                     title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = AT_MUSIC_HERO_INK
                 )
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_down),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = AT_MUSIC_HERO_INK,
                     modifier = Modifier.size(16.dp)
                 )
                 if (subtitle != null) {
@@ -219,7 +231,7 @@ private fun MusicNowHero(
                     Text(
                         "· $subtitle",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AT_MUSIC_HERO_SUB
                     )
                 }
             }
@@ -246,7 +258,7 @@ private fun MusicNowHero(
                                 Text(
                                     entry.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = AT_MUSIC_HERO_SUB
                                 )
                             }
                         },
@@ -268,14 +280,14 @@ private fun MusicNowHero(
                     Icon(
                         painter = painterResource(R.drawable.ic_headphones),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = AT_MUSIC_HERO_INK,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         stringRes(R.string.music_now_hero_caption),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AT_MUSIC_HERO_SUB
                     )
                 }
                 Spacer(Modifier.height(2.dp))
@@ -289,26 +301,26 @@ private fun MusicNowHero(
                         parts.first.toString(),
                         style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = AT_MUSIC_HERO_INK,
                         modifier = Modifier.alignByBaseline()
                     )
                     Text(
                         stringRes(R.string.music_now_hours_unit),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AT_MUSIC_HERO_SUB,
                         modifier = Modifier.padding(start = 3.dp).alignByBaseline()
                     )
                     Text(
                         parts.second.toString(),
                         style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = AT_MUSIC_HERO_INK,
                         modifier = Modifier.padding(start = 10.dp).alignByBaseline()
                     )
                     Text(
                         stringRes(R.string.music_now_minutes_unit),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AT_MUSIC_HERO_SUB,
                         modifier = Modifier.padding(start = 3.dp).alignByBaseline()
                     )
                 }
@@ -319,11 +331,14 @@ private fun MusicNowHero(
                 seconds = snapshot.totalSeconds,
                 // v3.3: 左の再生時間表示とぶつからない範囲で一回り大きくした
                 // （104×94 → 122×106。7日分の棒と矢印が見やすくなる）。
-                modifier = Modifier.width(122.dp).height(106.dp).padding(end = 2.dp)
+                modifier = Modifier.width(122.dp).height(106.dp).padding(end = 2.dp),
+                barInk = AT_MUSIC_HERO_INK,
+                lineStart = AT_MUSIC_HERO_ACCENT,
+                lineEnd = AT_MUSIC_HERO_ACCENT2
             )
         }
     }
-
+    }
 }
 
 /** 期間の見出し（月 / 年）。保存済みの一覧に名前があればそれを使う。 */
@@ -366,13 +381,15 @@ private fun TrendGraph(
     days: List<MusicNowRepository.DayStat>,
     plays: Int,
     seconds: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // v4.0-beta1.0: カードの背景色に合わせて色を差し替えられるようにした。
+    barInk: Color = MaterialTheme.colorScheme.onSurface,
+    lineStart: Color = MaterialTheme.colorScheme.primary,
+    lineEnd: Color = lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, 0.55f)
 ) {
-    val scheme = MaterialTheme.colorScheme
-    // 2色グラデーション（青〜紫系）。虹色にはしない。
-    val start = scheme.primary
-    val end = lerp(scheme.primary, scheme.tertiary, 0.55f)
-    val barInk = scheme.onSurface
+    // 2色グラデーション（既定は青〜紫系）。虹色にはしない。
+    val start = lineStart
+    val end = lineEnd
     val heights = remember(days, plays, seconds) { barHeights(days, seconds) }
     Canvas(modifier) {
         val w = size.width
@@ -510,7 +527,7 @@ internal fun arrowPoints(
 private fun AtMusicOffNotice() {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = AT_MUSIC_INDIGO_CARD,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
     ) {
         Row(
@@ -520,7 +537,7 @@ private fun AtMusicOffNotice() {
             Icon(
                 painter = painterResource(R.drawable.ic_music_note),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                tint = Color.White,
                 modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(12.dp))
@@ -529,13 +546,13 @@ private fun AtMusicOffNotice() {
                     stringRes(R.string.at_music_off_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = Color.White
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     stringRes(R.string.at_music_off_body),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = Color.White
                 )
             }
         }
@@ -546,7 +563,7 @@ private fun AtMusicOffNotice() {
 private fun MusicNowEmpty() {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = AT_MUSIC_INDIGO_CARD,
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
     ) {
         Column(
@@ -557,13 +574,13 @@ private fun MusicNowEmpty() {
                 Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(Color(0xFF4B3A8A)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_music_note),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = Color.White,
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -572,13 +589,13 @@ private fun MusicNowEmpty() {
                 stringRes(R.string.music_now_empty_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = Color.White
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 stringRes(R.string.music_now_empty_body),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.8f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
@@ -595,7 +612,7 @@ private fun TopSongsCard(
     val songs = snapshot.songs.take(5)
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = AT_MUSIC_SONGS_BG,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -604,7 +621,7 @@ private fun TopSongsCard(
                     stringRes(R.string.music_now_top_songs),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -638,16 +655,23 @@ private fun SongRow(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // v4.0-beta1.0: 順位はカラフルな丸チップに。
+        val rankBg = when (rank) {
+            1 -> AT_MUSIC_RANK_1
+            2 -> AT_MUSIC_RANK_2
+            3 -> AT_MUSIC_RANK_3
+            else -> Color.White.copy(alpha = 0.16f)
+        }
+        val rankInk = if (rank <= 3) Color(0xFF2A1400) else Color.White
         Box(
-            Modifier.size(24.dp),
+            Modifier.size(24.dp).clip(CircleShape).background(rankBg),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 rank.toString(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (rank == 1) FontWeight.Bold else FontWeight.Medium,
-                color = if (rank == 1) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
+                color = rankInk
             )
         }
         Spacer(Modifier.width(6.dp))
@@ -656,14 +680,14 @@ private fun SongRow(
                 song.title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (rank == 1) FontWeight.SemiBold else FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 song.artist,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = AT_MUSIC_LAVENDER,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -673,7 +697,7 @@ private fun SongRow(
             stringRes(R.string.music_now_plays, song.plays),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
+            color = AT_MUSIC_AMBER_TEXT
         )
     }
 }
@@ -685,7 +709,7 @@ private fun TopArtistsCard(snapshot: MusicNowRepository.MonthSnapshot) {
     val artists = snapshot.artists.take(5)
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = AT_MUSIC_INDIGO_CARD,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -694,7 +718,7 @@ private fun TopArtistsCard(snapshot: MusicNowRepository.MonthSnapshot) {
                     stringRes(R.string.music_now_top_artists),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -707,15 +731,15 @@ private fun TopArtistsCard(snapshot: MusicNowRepository.MonthSnapshot) {
                         (index + 1).toString(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium,
-                        color = if (index == 0) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (index == 0) AT_MUSIC_AMBER_TEXT
+                        else AT_MUSIC_LAVENDER,
                         modifier = Modifier.width(24.dp)
                     )
                     Text(
                         artist.artist,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -728,7 +752,7 @@ private fun TopArtistsCard(snapshot: MusicNowRepository.MonthSnapshot) {
                             durationText(artist.seconds)
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AT_MUSIC_LAVENDER
                     )
                 }
             }
@@ -801,6 +825,14 @@ fun SettingsTab(state: AppState) {
             badge = SheetBadge.Theme,
             index = 1
         ) { state.open(Route.THEME) }
+        // v4.0-beta1.0: 設定 > 言語。
+        SheetItem(
+            iconRes = R.drawable.ic_language,
+            title = stringRes(R.string.language_title),
+            subtitle = stringRes(R.string.language_sheet_subtitle),
+            badge = SheetBadge.Theme,
+            index = 2
+        ) { state.open(Route.LANGUAGE) }
         // v3.2-bate13: at Music の集計 ON / OFF を設定直下に追加。
         SheetItem(
             iconRes = R.drawable.ic_music_note,
@@ -810,21 +842,21 @@ fun SettingsTab(state: AppState) {
                 state.atMusicStateLabel()
             ),
             badge = SheetBadge.Theme,
-            index = 2
+            index = 3
         ) { state.open(Route.AT_MUSIC) }
         SheetItem(
             iconRes = R.drawable.ic_mail,
             title = stringRes(R.string.inquiry_title),
             subtitle = stringRes(R.string.inquiry_subtitle),
             badge = SheetBadge.Inquiry,
-            index = 3
+            index = 4
         ) { confirmInquiry = true }
         SheetItem(
             iconRes = R.drawable.ic_more,
             title = stringRes(R.string.misc_title),
             subtitle = null,
             badge = SheetBadge.Misc,
-            index = 4
+            index = 5
         ) { state.open(Route.MISC) }
 
         if (confirmInquiry) {
@@ -861,5 +893,55 @@ fun SettingsTab(state: AppState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp)
         )
+    }
+}
+
+
+// ------------------------------------------------------ v4.0-beta1.0: 背景と色 --//
+
+/** at Music 刷新の固定配色（ライト / ダークどちらでも高コントラストになる）。 */
+private val AT_MUSIC_HERO_BG = Color(0xFFFFE7B3)
+private val AT_MUSIC_HERO_INK = Color(0xFF2A1A00)
+private val AT_MUSIC_HERO_SUB = Color(0xFF6B5230)
+private val AT_MUSIC_HERO_ACCENT = Color(0xFFD9480F)
+private val AT_MUSIC_HERO_ACCENT2 = Color(0xFF8B2FD6)
+private val AT_MUSIC_SONGS_BG = Color(0xFF6D28D9)
+private val AT_MUSIC_INDIGO_CARD = Color(0xFF24164E)
+private val AT_MUSIC_LAVENDER = Color(0xFFE4D8FF)
+private val AT_MUSIC_AMBER_TEXT = Color(0xFFFFD58A)
+private val AT_MUSIC_RANK_1 = Color(0xFFFFC857)
+private val AT_MUSIC_RANK_2 = Color(0xFFFF9E6B)
+private val AT_MUSIC_RANK_3 = Color(0xFFFF7AB6)
+
+/**
+ * v4.0-beta1.0: at Music の背景。Apple Music Replay 風のカラフルなメッシュ／ぼかし風グラデ。
+ *
+ * ぼかし（RenderEffect）は API 31 以降でしか使えないので、大きな放射グラデを
+ * 重ねて「にじんだ色の面」を作る（リキッドグラスなどの半透明ガラス表現は使わない）。
+ */
+@Composable
+private fun AtMusicBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        // 下地: 紫がかった濃色。
+        drawRect(color = Color(0xFF3A1560))
+        fun blob(cx: Float, cy: Float, radius: Float, color: Color, alpha: Float) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
+                    center = Offset(cx, cy),
+                    radius = radius
+                ),
+                radius = radius,
+                center = Offset(cx, cy)
+            )
+        }
+        blob(w * 0.10f, h * 0.06f, w * 0.85f, Color(0xFFFF5E62), 0.85f) // コーラル
+        blob(w * 0.95f, h * 0.18f, w * 0.80f, Color(0xFFE040FB), 0.70f) // マゼンタ
+        blob(w * 0.50f, h * 0.52f, w * 0.95f, Color(0xFF7C2AE8), 0.80f) // バイオレット
+        blob(w * 0.08f, h * 0.90f, w * 0.80f, Color(0xFFFF9A3C), 0.75f) // アンバー
+        blob(w * 0.95f, h * 0.98f, w * 0.75f, Color(0xFFFF4E8B), 0.55f) // ピンク
     }
 }

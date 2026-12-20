@@ -58,9 +58,11 @@ class WidgetV32B10Test {
         val src = File("src/main/java/com/musicwidget/app/MusicNowScreen.kt").readText()
         val tab = src.substringAfter("fun SettingsTab(").substringBefore("if (confirmInquiry) {")
         // v3.2-bate13: at Music（集計 ON/OFF）が加わり5項目。
+        // v4.0-beta1.0: 言語が加わり6項目。
         val order = listOf(
             "R.string.players_label",
             "R.string.app_theme_label",
+            "R.string.language_title",
             "R.string.at_music_label",
             "R.string.inquiry_title",
             "R.string.misc_title"
@@ -73,8 +75,8 @@ class WidgetV32B10Test {
             last = at
         }
         assertEquals(
-            "設定タブ直下が5項目になっていない",
-            5,
+            "設定タブ直下が6項目になっていない",
+            6,
             Regex("SheetItem\\(").findAll(tab).count()
         )
         for (moved in listOf("R.string.section_prepare", "R.string.steps_title", "R.string.reset_title")) {
@@ -88,11 +90,13 @@ class WidgetV32B10Test {
         val other = src.substringAfter("private fun MiscDetail(")
             .substringBefore("// -------------------------------------------------- プライバシーポリシー --")
         // v3.3-beta7（本人指定）: 使い方 / ラボ / 更新履歴 / プライバシーポリシー / リセット。
+        // v4.0-beta1.0: ラボの下に「すれ違い共有」が加わった。
         // 未許可のときだけ「準備」が先頭に残る。
         val order = listOf(
             "R.string.section_prepare" to "Route.PREPARE",
             "R.string.steps_title" to "Route.USAGE",
             "R.string.lab_title" to "Route.LAB",
+            "R.string.proximity_title" to "Route.PROXIMITY",
             "R.string.updates_title" to "Route.UPDATES",
             "R.string.privacy_title" to "Route.PRIVACY",
             "R.string.reset_title" to "Route.RESET"
@@ -105,7 +109,7 @@ class WidgetV32B10Test {
             last = at
             assertTrue("$title が $route を開かない", other.contains(route))
         }
-        assertEquals("その他の項目数が6つでない", 6, Regex("SheetItem\\(").findAll(other).count())
+        assertEquals("その他の項目数が7つでない", 7, Regex("SheetItem\\(").findAll(other).count())
     }
 
     @Test
@@ -227,8 +231,8 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))

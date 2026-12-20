@@ -399,6 +399,14 @@ class MediaActionReceiver : BroadcastReceiver() {
         }
 
         /**
+         * v4.0-beta1.0: おやすみタイマー用の一時停止。再生中のときに呼ぶ
+         * （既存のトグル経路 = Apple Music は通知 Action、ほかは transportControls）。
+         */
+        internal fun pauseForSleepTimer(context: Context) {
+            handleAction(context, WidgetUpdater.ACTION_TOGGLE)
+        }
+
+        /**
          * v3.3.5: Apple Music の現在の通知から対応する Action を探して送る。
          * 送れたら true。通知が無い・アクションが無い・送信失敗なら false。
          */

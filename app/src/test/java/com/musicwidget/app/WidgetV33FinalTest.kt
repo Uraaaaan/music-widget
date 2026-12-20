@@ -547,14 +547,16 @@ class WidgetV33FinalTest {
 
     @Test
     fun theVersionIsTheFinalThirtyThree() {
-        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
-        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta1.0", BuildConfig.VERSION_NAME)
+        assertEquals(70, BuildConfig.VERSION_CODE)
     }
 
     @Test
     fun thePrivacyPolicyIsTheFinalThirtyThreeText() {
         val body = PrivacyPolicy.body(context)
-        assertEquals("最終更新日：2026年12月20日", string(R.string.privacy_updated))
+        // v4.0-beta1.0: 多言語化に伴い、端末ロケールの訳（英語）も認める。
+        val updated = string(R.string.privacy_updated)
+        assertTrue(updated == "最終更新日：2026年12月20日" || updated == "Last updated: December 20, 2026")
         assertTrue("外部設定の自動取得の節が無い", body.contains("2-4. 外部設定データの自動取得"))
         assertTrue("6時間ごとの取得を書いていない", body.contains("6時間ごと"))
         assertTrue(

@@ -185,6 +185,16 @@ fun SettingsSheet(state: AppState) {
                 index = 1 + updateExtra
             ) { go(Route.THEME) }
 
+            // v4.0-beta1.0: 設定 > 言語。
+            SheetItem(
+                iconRes = R.drawable.ic_language,
+                title = stringRes(R.string.language_title),
+                subtitle = stringRes(R.string.language_sheet_subtitle),
+                badge = SheetBadge.Theme,
+                shown = shown,
+                index = 2 + updateExtra
+            ) { go(Route.LANGUAGE) }
+
             // v3.2-bate13: at Music の集計 ON / OFF を設定直下に追加。
             SheetItem(
                 iconRes = R.drawable.ic_music_note,
@@ -195,7 +205,7 @@ fun SettingsSheet(state: AppState) {
                 ),
                 badge = SheetBadge.Theme,
                 shown = shown,
-                index = 2 + updateExtra
+                index = 3 + updateExtra
             ) { go(Route.AT_MUSIC) }
 
             SheetItem(
@@ -204,7 +214,7 @@ fun SettingsSheet(state: AppState) {
                 subtitle = stringRes(R.string.inquiry_subtitle),
                 badge = SheetBadge.Inquiry,
                 shown = shown,
-                index = 3 + updateExtra
+                index = 4 + updateExtra
             ) { confirmInquiry = true }
 
             SheetItem(
@@ -213,7 +223,7 @@ fun SettingsSheet(state: AppState) {
                 subtitle = null,
                 badge = SheetBadge.Misc,
                 shown = shown,
-                index = 4 + updateExtra
+                index = 5 + updateExtra
             ) { go(Route.MISC) }
 
             // v3.2: 「更新があります」を押したら、既存の更新ダイアログ
@@ -496,6 +506,8 @@ fun SettingsScreen(state: AppState, route: Route) {
         Route.LYRICS_PIN -> stringRes(R.string.lyrics_pin_title)
         Route.RESET -> stringRes(R.string.reset_title)
         Route.DEVELOPER -> stringRes(R.string.developer_title)
+        Route.LANGUAGE -> stringRes(R.string.language_title)
+        Route.PROXIMITY -> stringRes(R.string.proximity_title)
         Route.MAIN -> stringRes(R.string.settings_title)
     }
     Column(
@@ -519,6 +531,8 @@ fun SettingsScreen(state: AppState, route: Route) {
             Route.LYRICS_PIN -> LyricsPinDetail(state)
             Route.RESET -> ResetDetail(state)
             Route.DEVELOPER -> DeveloperDetail(state)
+            Route.LANGUAGE -> LanguageDetail(state)
+            Route.PROXIMITY -> ProximityDetail(state)
             Route.MAIN -> Unit
         }
     }
@@ -553,6 +567,7 @@ private fun ThemeDetail(state: AppState) {
     SegmentGroup(
         options = listOf(
             SegmentOption(AppTheme.COLOR_DYNAMIC, stringRes(R.string.color_dynamic), leading = { ThemeSwatch(AppTheme.COLOR_DYNAMIC) }),
+            SegmentOption(AppTheme.COLOR_ALBUM, stringRes(R.string.color_album), leading = { ThemeSwatch(AppTheme.COLOR_ALBUM) }),
             SegmentOption(AppTheme.COLOR_RED, stringRes(R.string.color_red), leading = { ThemeSwatch(AppTheme.COLOR_RED) }),
             SegmentOption(AppTheme.COLOR_BLUE, stringRes(R.string.color_blue), leading = { ThemeSwatch(AppTheme.COLOR_BLUE) }),
             SegmentOption(AppTheme.COLOR_PURPLE, stringRes(R.string.color_purple), leading = { ThemeSwatch(AppTheme.COLOR_PURPLE) }),
@@ -910,7 +925,28 @@ private fun ThemeSwatch(kind: String) {
         AppTheme.COLOR_CUSTOM -> custom
         else -> scheme.primary
     }
-    if (kind == AppTheme.COLOR_DYNAMIC) {
+    if (kind == AppTheme.COLOR_ALBUM) {
+        // v4.0-beta1.0: ジャケットから取った色に連動するスウォッチ（カラフルな見本）。
+        val albumColors = remember(kind) {
+            runCatching {
+                val vivid = AlbumColors.vivid(NowPlaying.albumArt)
+                if (vivid != null) {
+                    listOf(vivid.primary, vivid.secondary, vivid.deep, vivid.pale)
+                } else {
+                    listOf(0xFFFF6B6B.toInt(), 0xFFF7B267.toInt(), 0xFF7C4DFF.toInt(), 0xFF4ECDC4.toInt())
+                }
+            }.getOrElse {
+                listOf(0xFFFF6B6B.toInt(), 0xFFF7B267.toInt(), 0xFF7C4DFF.toInt(), 0xFF4ECDC4.toInt())
+            }
+        }
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Brush.sweepGradient(albumColors.map { Color(it) }))
+                .border(1.dp, scheme.outlineVariant, CircleShape)
+        )
+    } else if (kind == AppTheme.COLOR_DYNAMIC) {
         val wallpaper = remember {
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -2008,6 +2044,15 @@ private fun MiscDetail(state: AppState) {
         badge = SheetBadge.Lab,
         index = index++
     ) { state.open(Route.LAB) }
+
+    // v4.0-beta1.0: すれ違い共有（BLE、既定 OFF）。
+    SheetItem(
+        iconRes = R.drawable.ic_proximity_share,
+        title = stringRes(R.string.proximity_title),
+        subtitle = stringRes(R.string.proximity_subtitle),
+        badge = SheetBadge.Lab,
+        index = index++
+    ) { state.open(Route.PROXIMITY) }
 
     SheetItem(
         iconRes = R.drawable.ic_history,
