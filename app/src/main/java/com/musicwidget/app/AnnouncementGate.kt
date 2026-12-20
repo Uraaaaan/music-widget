@@ -93,65 +93,6 @@ object AnnouncementGate {
      */
     fun safeUrl(url: String?): String? = SafeInput.safeHttpsUrl(url, ALLOWED_HOSTS)
 
-    // ------------------------------------------ 本文中の URL をリンクにする --//
-
-    /**
-     * v3.3（レビュー指摘3）: お知らせ本文を、リンクにする URL と、そのままの
-     * 文字に分けたもの。
-     */
-    sealed interface BodySegment {
-        /** そのまま表示する文字（安全でない URL の候補もここに入る）。 */
-        data class Plain(val text: String) : BodySegment
-
-        /** タップで開ける URL。 */
-        data class Link(val text: String, val url: String) : BodySegment
-    }
-
-    /**
-     * 本文のうち、URL として拾う候補。
-     *
-     * `https://` で始まり、ASCII の表示可能文字が続く範囲だけを候補にする。
-     * 日本語の本文は URL の前後に空白が無いことが多い（「詳細はhttps://…です」）
-     * ため、全角文字を候補に含めないことで「です」のような本文を URL に
-     * 巻き込まない。
-     */
-    private val URL_CANDIDATE = Regex("https://[!-~]+")
-
-    /** URL の末尾に付いた本文の記号（リンクに含めず、本文の文字として残す）。 */
-    private const val URL_TRAILING = ".,;:!?'\"()[]{}<>"
-
-    /**
-     * v3.3（レビュー指摘3）: 本文を [BodySegment] の並びにする。
-     *
-     * - 候補のうち [safeUrl]（https・許可ホスト・userInfo なし）を通ったものだけを
-     *   [BodySegment.Link] にする。通らないもの（http・別ドメイン・偽装）は
-     *   リンクにせず、[BodySegment.Plain] として本文の文字のまま残す。
-     * - URL の直後に付いた `。` `)` などはリンクに含めない。
-     */
-    fun bodySegments(body: String): List<BodySegment> {
-        val text = if (body.length > RemoteConfigValidator.MAX_ANNOUNCEMENT_BODY) {
-            body.take(RemoteConfigValidator.MAX_ANNOUNCEMENT_BODY)
-        } else {
-            body
-        }
-        if (text.isEmpty()) return emptyList()
-        val segments = ArrayList<BodySegment>()
-        var cursor = 0
-        for (match in URL_CANDIDATE.findAll(text)) {
-            val start = match.range.first
-            if (start < cursor) continue
-            val display = match.value.trimEnd { it in URL_TRAILING }
-            // 表示の直前にもう一度、受信時と同じ規則で確かめる。
-            // 通らなければリンクにせず、そのままの文字として残す（cursor は進めない）。
-            val url = safeUrl(display) ?: continue
-            if (start > cursor) segments += BodySegment.Plain(text.substring(cursor, start))
-            segments += BodySegment.Link(display, url)
-            cursor = start + display.length
-        }
-        if (cursor < text.length) segments += BodySegment.Plain(text.substring(cursor))
-        return segments
-    }
-
     /**
      * v3.3（レビュー指摘3）: 本文を、安全な URL だけリンクにした [AnnotatedString]。
      *
@@ -164,9 +105,11 @@ object AnnouncementGate {
         // 番号付きリスト・引用・水平線）で表示する。
         //
         // リンクと装飾は [BoldText] 側で同時に扱う（URL をリンクにしたあと、
-        // その外側の `**` などを装飾する）。リンク先の判定は、ここまでの
-        // [bodySegments] と同じ許可リスト（[RemoteConfigValidator.ANNOUNCEMENT_HOSTS]）
-        // と [SafeInput.safeHttpsUrl] を使うので、リンクにできる範囲は変わらない。
+        // その外側の `**` などを装飾する）。リンク先の判定は
+        // [RemoteConfigValidator.ANNOUNCEMENT_HOSTS] と [SafeInput.safeHttpsUrl] を
+        // 使い、安全な URL だけをリンクにする。
+        // v4.0-beta0.0: 旧 bodySegments()（BodySegment / URL_CANDIDATE / URL_TRAILING）は
+        // この annotatedBody() に置き換わって使われていなかったため削除した。
         return BoldText.annotated(
             raw = body,
             style = BoldText.MarkdownStyle(linkColor = linkColor),

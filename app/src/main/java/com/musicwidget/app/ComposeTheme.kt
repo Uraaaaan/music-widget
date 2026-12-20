@@ -3,7 +3,6 @@ package com.musicwidget.app
 import android.app.Activity
 import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme

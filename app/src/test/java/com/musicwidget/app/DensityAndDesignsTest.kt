@@ -33,31 +33,8 @@ class DensityAndDesignsTest {
         assertTrue(WidgetPrefs.alphaForPercent(90) > 240)
         // 0% は完全な透明。
         assertEquals(0, WidgetPrefs.alphaForPercent(0))
-        // 100% 超の「色を沈める」計算は、範囲が 100 までなので常に 1 倍。
-        assertEquals(1f, WidgetPrefs.densityFactor(100), 0.001f)
-        assertEquals(1f, WidgetPrefs.densityFactor(300), 0.001f)
-    }
-
-    @Test
-    fun densityColorLeavesTheSurfaceAloneAcrossTheWholeSlider() {
-        // beta4 の「100% 超で暗く」は撤去。どの位置でも面の色はそのまま。
-        val base = 0xFFE8C66A.toInt() // 明るい黄色
-        for (p in WidgetPrefs.ALPHA_RANGE) {
-            assertEquals("p=$p", base, WidgetPrefs.densityColor(base, p))
-        }
-        assertEquals(base, WidgetPrefs.densityColor(base, 300))
-    }
-
-    @Test
-    fun densityScrimStaysZeroAcrossTheWholeSlider() {
-        for (p in WidgetPrefs.ALPHA_RANGE) {
-            assertEquals("p=$p", 0, WidgetPrefs.densityScrim(p))
-        }
-        // 古い設定（beta4 の 300%）も幕は足さない。
-        assertEquals(0, WidgetPrefs.densityScrim(300))
-        val base = 0xFF1C1D22.toInt()
-        assertEquals(base, WidgetPrefs.densityColor(base, 0))
-        assertEquals(base, WidgetPrefs.densityColor(base, 100))
+        // v4.0-beta0.0: 100% 超の「色を沈める」計算（densityFactor/densityColor/
+        // densityScrim）は恒等関数になっていたため削除した。
     }
 
     @Test

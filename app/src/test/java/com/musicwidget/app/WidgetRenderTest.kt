@@ -978,7 +978,6 @@ class WidgetRenderTest {
         WidgetPrefs.setBgMode(context, WidgetPrefs.BG_ALBUM)
         WidgetPrefs.setAlphaPercent(context, 100)
         WidgetPrefs.setFadeEnabled(context, true)
-        WidgetPrefs.setFadeDurationMs(context, 500)
         val short = "ハルジオン"
         val artist = "結束バンド"
         applyNowPlaying(short, artist)

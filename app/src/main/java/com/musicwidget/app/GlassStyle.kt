@@ -46,15 +46,6 @@ object GlassStyle {
 
     val TONES = listOf(TONE_AUTO, TONE_BLACK, TONE_WHITE)
 
-    // ---- v2.1-beta3.0.3 以前の「oneui_glass」の値（引き継ぎ用） ----
-    const val GLASS_AUTO = "auto"
-    const val GLASS_OFF = "off"
-    const val GLASS_BLACK = "black"
-    const val GLASS_WHITE = "white"
-
-    /** v2.0-beta2 で廃止: ジャケットから抽出した2色でガラスを染める見た目。 */
-    const val GLASS_ALBUM_LEGACY = "album"
-
     private const val BLACK_BASE = 0xFF1C1D22.toInt()
     private const val BLACK_ALT = 0xFF2E3038.toInt()
 

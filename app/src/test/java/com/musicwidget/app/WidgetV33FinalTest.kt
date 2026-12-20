@@ -547,8 +547,8 @@ class WidgetV33FinalTest {
 
     @Test
     fun theVersionIsTheFinalThirtyThree() {
-        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
-        assertEquals(68, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
+        assertEquals(69, BuildConfig.VERSION_CODE)
     }
 
     @Test

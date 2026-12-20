@@ -2,7 +2,7 @@
 
 Android のホーム画面から音楽アプリを操作するウィジェットアプリです。Samsung One UI をイメージした **One UI** と、Material Design 3 をベースにした **Material 3** の2種類のデザインを用意しています。
 
-本READMEは、`v3.3.6`（`versionCode = 68` / `versionName = "3.3.6"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
+本READMEは、`v4.0-beta0.0`（`versionCode = 69` / `versionName = "4.0-beta0.0"`）の公開方針および開発方針に基づいています。実機・CIでの最終確認が完了する前の項目については、公開前に確認が必要です。
 ## 配布先とアプリ識別子
 
 | 項目 | 内容 |
@@ -12,12 +12,12 @@ Android のホーム画面から音楽アプリを操作するウィジェット
 
 APKは [Uraaaaan/music-widget](https://github.com/Uraaaaan/music-widget) のGitHub Releasesから配布しています。更新の確認先も同じリポジトリです。
 
-- **対象バージョン**: `v3.3.6`（at Music 60% 判定・強制アップデート下限・お知らせ毎回表示・下部グラデ自動反転・APK直リンク・エラー画面の問い合わせ導線・開発者オプション・楽天ミュージック標準対応）
-- **versionName**: `3.3.6`
-- **versionCode**: `68`
+- **対象バージョン**: `v4.0-beta0.0`（機能追加なしのコード整理版。v3.3.6 相当の機能を維持したまま、デッドコード・未使用リソース・古い移行処理を整理。GitHub Pre-release）
+- **versionName**: `4.0-beta0.0`
+- **versionCode**: `69`
 - **署名証明書**: 既存の署名鍵（証明書のCN: `Uraaaaan-629`）を維持します。
 
-**リリース状況（2026-12-20 時点）**: `v3.3.6` は、at Music の再生カウント判定を「曲の長さの60%（曲の長さが取得できない・0以下のときは60秒）」へ変更、強制アップデートの下限指定 `[from: X]`（X以上を対象）、外部設定のお知らせの毎回表示（`showEveryLaunch`）、One UI 2×2 下部グラデーション「自動」の反転、更新ボタンからの APK 直リンク、エラー画面の「エラーをコピーして問い合わせを開く」ボタン、隠しメニューの開発者オプション（公開鍵署名のチャレンジ＆レスポンス認証・詳細診断ログ）、楽天ミュージックの標準対応、外部設定の並行処理・完全初期化との競合修正を行う版です。最終テスト・Lint・ビルド・署名と実機での確認はこれから（未実施）です（公開は実機確認と GO 待ち）。前版の `v3.3.5` は、**全件ユニットテスト・`lintDebug` / `lintRelease`・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.5`・任意アップデート）。前版の `v3.3.4` は、**全件ユニットテスト・`lintDebug` / `lintRelease`・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.4`・任意アップデート）。`v3.3.4` の実機での確認はこれから（未実施）です。前版の `v3.3.2` は正式版として公開済みです。`v3.3.3` は実機で操作ボタンが効かなくなったため公開を停止（Release とタグを削除）しました。
+**リリース状況（2026-12-20 時点）**: `v4.0-beta0.0` は、機能追加なしでデッドコード・未使用リソース・古い移行処理を整理した **プレリリース（Pre-release）** です（`Latest` は `v3.3.6` のまま）。前版の `v3.3.6` は、at Music の再生カウント判定を「曲の長さの60%（曲の長さが取得できない・0以下のときは60秒）」へ変更、強制アップデートの下限指定 `[from: X]`（X以上を対象）、外部設定のお知らせの毎回表示（`showEveryLaunch`）、One UI 2×2 下部グラデーション「自動」の反転、更新ボタンからの APK 直リンク、エラー画面の「エラーをコピーして問い合わせを開く」ボタン、隠しメニューの開発者オプション（公開鍵署名のチャレンジ＆レスポンス認証・詳細診断ログ）、楽天ミュージックの標準対応、外部設定の並行処理・完全初期化との競合修正を行う版です。最終テスト・Lint・ビルド・署名と実機での確認はこれから（未実施）です（公開は実機確認と GO 待ち）。前版の `v3.3.5` は、**全件ユニットテスト・`lintDebug` / `lintRelease`・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.5`・任意アップデート）。前版の `v3.3.4` は、**全件ユニットテスト・`lintDebug` / `lintRelease`・Release APK の署名確認（証明書の CN: `Uraaaaan-629`）まで完了**したうえで、**正式版として公開済み**です（タグ `v3.3.4`・任意アップデート）。`v3.3.4` の実機での確認はこれから（未実施）です。前版の `v3.3.2` は正式版として公開済みです。`v3.3.3` は実機で操作ボタンが効かなくなったため公開を停止（Release とタグを削除）しました。
 
 `v3.3` は `v3.3-beta7` の機能をすべて維持したうえで、正式版に向けた仕上げを入れています。クラッシュ画面の戻る操作を `OnBackPressedDispatcher` に移して予測型「戻る」ジェスチャーに対応し、ウィジェットプレビューのビュー取得の重複・通知権限の API レベル判定・完全初期化の削除失敗の検知（外部設定・共有画像・診断情報・at Music・最後に再生した曲）を修正しました。あわせて、本人の指定による3点（ポップアップを外側タップで閉じない・at Music 右上のグラフを7日分の実データどおりに・モノクロテーマの青み除去）と、プライバシーポリシーの v3.3 文面への差し替えを行っています。お知らせのダイアログは、本文中のリンクも「詳細を見る」もブラウザを開くだけで、閉じず・既読にもしません（既読になるのは「閉じる」・戻るのときだけ）。更新前のお知らせ・更新履歴・リリースノートは基本の Markdown（見出し・太字・斜体・取り消し線・インラインコード・箇条書きと入れ子・番号付きリスト・引用・水平線）を記号のまま出さずに表示します。
 
@@ -426,6 +426,16 @@ LRCLIBのApp IDを設定する場合は、Gradle設定の `LRCLIB_APP_ID` に指
 ---
 
 ## バージョン履歴
+
+### v4.0-beta0.0（versionCode 69）
+
+**機能追加なしのコード整理版（GitHub Pre-release・`Latest` は v3.3.6 のまま）**
+
+- デッドコードの削除: `ExpressiveComponents` の旧 `MorphIconButton` / `FloatingIsland` / `SizeChip`、`WidgetTransition.settleAfterFade` → `WidgetUpdater.hideFadeOverlay` → `hideFadeOverlayProvider` の旧フェード後始末、`AnnouncementGate.bodySegments` 一式、`Shapes.scallopPath`、`M3Canvas.drawCircleScrim`、`DeveloperOptions.currentChallenge`、`GlassStyle.GLASS_AUTO`、`WidgetUpdater.PROGRESS_MAX_RETRIES` / `PROGRESS_RETRY_BASE_MS`、重複していた `M3Canvas.averageLuminance`（`WidgetBackground.averageLuminance` に統一）。
+- 未使用リソースの削除: 未使用の文字列32件・スタイル11件・色2件（`island_toggle_bg` / `island_toggle_text`）。`mipmap-anydpi-v26` を `mipmap-anydpi` に統合。
+- 古い移行処理・互換分岐の整理: 旧 `bg_mode`（transparent / solid）の移行、`oneui_glass` の移行、`oneUiShape()` の保存値書き戻しと `setOneUiShape`、`densityFactor` / `densityColor` / `densityScrim`（常に恒等）、旧 `steps` の読み替え、旧フェード速度の書き戻しと `setFadeDurationMs`、`interludeDetection` / `setInterludeDetection`、旧歌詞ディスクキャッシュの掃除（`cleanLegacy`）、v3.3-beta1 形式の外部設定フォールバック。
+- `minSdk 26` で不要になった `SDK_INT` 分岐を削除（`pinCurrentWidget` / `UpdateNotifier`）。
+- 動作・見た目の変更はありません（v3.3.6 相当の機能を維持）。
 
 ### v3.3.6（versionCode 68）
 

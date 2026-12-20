@@ -277,8 +277,18 @@ android {
         //  - CrashActivity に「エラーをコピーして問い合わせを開く」ボタンを追加
         //  - 開発者オプション（隠し・SHA-256 ハッシュ照合・メモリ上の診断ログ）を追加
         //  - 楽天ミュージック（jp.co.rakuten.music）を標準対応アプリに追加
-        versionCode = 68
-        versionName = "3.3.6"
+        // v4.0-beta0.0（2026-12-20・機能追加なしのコード整理版）:
+        //  - デッドコード削除（旧 MorphIconButton / FloatingIsland / SizeChip、
+        //    旧フェード後始末 settleAfterFade→hideFadeOverlay→hideFadeOverlayProvider、
+        //    旧 AnnouncementGate.bodySegments 一式、Shapes.scallopPath、
+        //    重複していた M3Canvas.averageLuminance など）
+        //  - 未使用リソース（文字列32件・スタイル11件・色2件）を削除
+        //  - 古い移行処理・互換分岐の整理（bg_mode 旧値移行、oneui_glass 移行、
+        //    density の恒等計算、旧 steps、旧フェード速度、間奏フラグ、
+        //    旧歌詞ディスクキャッシュ掃除、v3.3-beta1 外部設定フォーマット）
+        //  - minSdk 26 で不要な SDK_INT 分岐を削除、mipmap-anydpi-v26 → mipmap-anydpi
+        versionCode = 69
+        versionName = "4.0-beta0.0"
     }
 
     signingConfigs {

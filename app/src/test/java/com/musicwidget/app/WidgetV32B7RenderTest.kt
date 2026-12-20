@@ -53,12 +53,11 @@ class WidgetV32B7RenderTest {
         WidgetPrefs.setOneUiTexture(activity, GlassStyle.TEXTURE_FLAT)
         WidgetPrefs.setOneUiTone(activity, GlassStyle.TONE_BLACK)
         WidgetPrefs.setShowLyrics(activity, false)
-        WidgetPrefs.setOneUiShape(activity, OneUiShape.STANDARD)
         prepare(activity, 13_000L, "夜明けまでの距離を")
         renderWidget(activity, "oneui-2x2-24dp.png", 170f, 165f)
 
-        WidgetPrefs.setOneUiShape(activity, OneUiShape.LEAF_A)
-        renderWidget(activity, "oneui-shape-leaf_a-2x2.png", 170f, 165f)
+        // v4.0-beta0.0: One UI の形は常に標準（setOneUiShape は削除）。
+        renderWidget(activity, "oneui-shape-standard-2x2.png", 170f, 165f)
     }
 
     // ------------------------------------------------------------- アプリ画面 --//

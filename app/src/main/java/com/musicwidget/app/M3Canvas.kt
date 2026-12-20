@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -682,7 +681,7 @@ object M3Canvas {
      * 円形フルカード（v3.1-beta8・本人が選んだ案1）。
      *
      *  全体 : ジャケ写を**円いっぱいにフル背景**として敷く（ぼかさない）
-     *  下半分: 暗いグラデを重ねる（[drawCircleScrim]）
+     *  下半分: 暗いグラデを重ねる
      *  下     : その上に曲名（表示設定があればアーティスト名も）と大きな ⏮ ▶ ⏭
      *
      * v3.1-beta7 までは「ぼかした円の上に小さめのジャケ写」だったため、
@@ -1052,7 +1051,7 @@ object M3Canvas {
                     c.drawBitmap(blurred, null, RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
                     // 淡いジャケ写（白・パステル）だと白い曲名が沈むので、
                     // できあがったぼかしの明るさを測って、明るいときだけ幕を濃くする。
-                    val bright = averageLuminance(blurred)
+                    val bright = WidgetBackground.averageLuminance(blurred)
                     val veil = ((bright - 0.52f) * 190f).toInt().coerceIn(0, 84)
                     if (veil > 0) {
                         c.drawRect(0f, 0f, w, h, Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1335,29 +1334,6 @@ object M3Canvas {
         })
     }
 
-    /** 円形の下半分に重ねる暗いグラデーション（v3.1-beta8・案1）。
-     *
-     * ジャケ写をフル背景にしたので、曲名とボタンのある下側だけを沈めて
-     * 白文字・白ボタンが読めるようにする。上側は写真の色をそのまま見せる。
-     */
-    private fun drawCircleScrim(c: Canvas, w: Float, h: Float, r: Float) {
-        val top = h * 0.36f
-        c.drawRect(0f, top, w, h, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, top, 0f, h,
-                intArrayOf(0x00000000, 0xB3000000.toInt(), 0xF0000000.toInt()),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        })
-        // 円らしさを出す外周のごく薄いリム。
-        c.drawCircle(w / 2f, h / 2f, r - 1f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = 0x33FFFFFF
-        })
-    }
-
     /** 背景の上に置く文字の色（明るい面なら濃く、暗い面なら白）。 */
     private fun inkFor(i: Inputs): Int {
         // v3.2: 設定で「白 / 黒」を選んだら、背景に関係なくそれを使う。
@@ -1373,25 +1349,6 @@ object M3Canvas {
             M3Background.ALBUM -> onColor(i.palette.surface)
             else -> i.palette.onSurface
         }
-    }
-
-    /** ビットマップの平均の明るさ（間引いて読む）。 */
-    private fun averageLuminance(bitmap: Bitmap): Float {
-        var sum = 0f
-        var count = 0
-        val stepX = (bitmap.width / 12).coerceAtLeast(1)
-        val stepY = (bitmap.height / 8).coerceAtLeast(1)
-        var y = stepY / 2
-        while (y < bitmap.height) {
-            var x = stepX / 2
-            while (x < bitmap.width) {
-                sum += AlbumColors.luminance(bitmap.getPixel(x, y))
-                count++
-                x += stepX
-            }
-            y += stepY
-        }
-        return if (count == 0) 0f else sum / count
     }
 
     private fun onColor(color: Int): Int =

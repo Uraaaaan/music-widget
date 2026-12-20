@@ -290,7 +290,7 @@ object WidgetShapes {
         SCALLOP8 -> polar { t -> 0.84f + 0.16f * cos(8f * t) }
         SCALLOP10 -> polar { t -> 0.86f + 0.14f * cos(10f * t) }
         SCALLOP16 -> polar { t -> 0.89f + 0.11f * cos(16f * t) }
-        // v3.2 までのスカラップ（12 ローブ）。Shapes.scallopPath と同じ式。
+        // v3.2 までのスカラップ（12 ローブ）。
         SCALLOP -> polar { t -> 0.86f + 0.14f * cos(12f * t) }
         CLOVER -> polar { t -> 0.68f + 0.32f * cos(4f * t) }
         FLOWER -> polar { t -> 0.62f + 0.38f * cos(6f * t) }

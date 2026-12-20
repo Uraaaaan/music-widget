@@ -115,21 +115,19 @@ class WidgetV321Test {
     }
 
     @Test
-    fun interludeDetectionIsAStandardFeatureNow() {
-        // v3.3-beta2: 間奏検知は標準機能（常時有効）。保存値があっても OFF にしない。
-        assertTrue("標準で有効になっていない", WidgetPrefs.interludeDetection(context))
-        WidgetPrefs.setInterludeDetection(context, false)
-        assertTrue("OFF にできてしまう", WidgetPrefs.interludeDetection(context))
-        WidgetPrefs.reset(context)
-        assertTrue("リセット後に無効になっている", WidgetPrefs.interludeDetection(context))
-    }
-
-    @Test
-    fun theWidgetUsesTheLabSwitchFromTheSettings() {
+    fun interludeDetectionIsAlwaysOn() {
+        // v3.3-beta2: 間奏検知は標準機能（常時有効）。
+        // v4.0-beta0.0: 旧ラボスイッチの保存値と読み書き（interludeDetection /
+        // setInterludeDetection）は削除した。ウィジェットの表示は常に interlude = true。
         val lyrics = source("Lyrics.kt")
+        assertFalse(
+            "旧 interludeDetection が残っている",
+            lyrics.contains("WidgetPrefs.interludeDetection")
+        )
         assertTrue(
-            "設定を見ていない",
-            lyrics.contains("WidgetPrefs.interludeDetection(context)")
+            "currentWindow が間奏検知を有効にしていない",
+            lyrics.substringAfter("fun currentWindow(context: Context, shown: Int = 3)")
+                .contains("interlude = true")
         )
         // 間奏に入った瞬間も「行が変わった」とみなして塗り直す。
         val key = lyrics.substringAfter("fun lineKey(context: Context)").substringBefore("fun currentWindow")
@@ -728,7 +726,6 @@ class WidgetV321Test {
     @Test
     fun lineKeyChangesWhenTheInterludeStartsAndEnds() {
         WidgetPrefs.setShowLyrics(context, true)
-        WidgetPrefs.setInterludeDetection(context, true)
         NowPlaying.title = "間奏テスト"
         NowPlaying.artist = "テスト"
         LyricsRepository.save(

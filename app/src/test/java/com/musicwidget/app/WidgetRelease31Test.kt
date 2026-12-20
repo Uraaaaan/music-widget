@@ -52,8 +52,7 @@ class WidgetRelease31Test {
         for (old in listOf("ぼかし V1", "2色背景", "円形（丸ジャケ）")) {
             assertFalse("旧名称が残っている: $old", strings.contains(old))
         }
-        // ヒント文言も新しい名称に揃っている。
-        assertTrue(string("design_twotone_hint").contains("2色グラデ"))
+        // v4.0-beta0.0: 使われなくなった design_*_hint は削除した。
     }
 
     // ------------------------------------------------- 2. M3 2×2 の配置 ------
@@ -377,8 +376,8 @@ class WidgetRelease31Test {
     @Test
     fun theVersionIsTheReleaseOne() {
         val gradle = gradleFile().readText()
-        assertTrue(gradle.contains("versionCode = 68"))
-        assertTrue(gradle.contains("versionName = \"3.3.6\""))
+        assertTrue(gradle.contains("versionCode = 69"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
     }
 
     // ------------------------------------------------------------- helpers --

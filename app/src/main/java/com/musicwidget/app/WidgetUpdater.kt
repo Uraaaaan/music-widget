@@ -424,7 +424,7 @@ object WidgetUpdater {
      * v3.2-bate11: ウィジェットへの送信を1本に直列化するロック。
      *
      * 曲送りの全体更新（[updateAll]）、1秒ティッカー（[updateProgressOnly]）、
-     * フェードの後始末（[hideFadeOverlay]）がそれぞれ別のスレッドから
+     * フェード後の再送（[WidgetTransition.refreshAfterFade]）がそれぞれ別のスレッドから
      * `updateAppWidget` を呼ぶため、組み立てと送信の途中で別の更新が割り込むと、
      * 古い状態を組んだ RemoteViews が後から届いて新しい表示を上書きすることが
      * あった（歌詞がたまに戻る・フリーズする原因）。
@@ -457,12 +457,6 @@ object WidgetUpdater {
     // ------------------------------------- v3.2.1: 更新失敗の再試行 --//
 
     private const val TAG = "WidgetUpdater"
-
-    /** 1回の要求で、連続して再試行する回数（短時間連打を防ぐ上限）。 */
-    internal const val PROGRESS_MAX_RETRIES = PlaybackUpdatePolicy.MAX_PROGRESS_RETRIES
-
-    /** 再試行の間隔（1回目 300ms、以降 1秒ずつ増やす）。 */
-    internal const val PROGRESS_RETRY_BASE_MS = PlaybackUpdatePolicy.BASE_RETRY_MS
 
     /**
      * v3.3.1: 送信結果を受け取る要求（コールバック）の待ち行列。
@@ -1748,103 +1742,6 @@ object WidgetUpdater {
     private val frameHandler by lazy { Handler(Looper.getMainLooper()) }
 
 
-    /**
-     * v3.2-bate2: 標準フェードの後始末。枠（widget_flipper_host）を隠すだけの
-     * 部分更新を送る。ウィジェット全体を描き直さないので、フェード後に
-     * チラつかない（以前の 0.38 秒後の全体再描画が原因だった）。
-     */
-    internal fun hideFadeOverlay(context: Context) {
-        val app = context.applicationContext
-        // v3.2-bate3: サイズ別 map の組み直し（12個）は重いので、メインスレッド
-        // （フェード後の Handler）からではなく更新ワーカーで行う。
-        updateExecutor.execute {
-            try {
-                synchronized(pushLock) {
-                    val manager = AppWidgetManager.getInstance(app) ?: return@execute
-                    hideFadeOverlayProvider(app, manager, MusicWidgetProvider::class.java, Style.ONE_UI)
-                    hideFadeOverlayProvider(app, manager, MaterialMusicWidgetProvider::class.java, Style.M3)
-                }
-            } catch (ignored: Throwable) {
-                // 次の全体更新で消える。
-            }
-        }
-    }
-
-    /**
-     * v3.2-bate3: フェード後の枠消し。
-     *
-     * bate2 は単一レイアウトの RemoteViews を `partiallyUpdateAppWidget` して
-     * いた。One UI は responsive（サイズ別 map）で配置されているため、単一
-     * レイアウトの部分更新が適用されず、`widget_flipper_host` が GONE にならずに
-     * 崩れた画像が残り続けることがあった（実機スクショの重大バグ）。
-     *
-     * いまは本番と同じ形（API 31+ はサイズ別 map、旧OSは単一）を組み直して
-     * `updateAppWidget` で送る。各エントリで flipper は GONE、中身も今の曲で
-     * 描き直されているので、見た目は変わらない（＝チラつかない）。
-     */
-    private fun hideFadeOverlayProvider(
-        context: Context,
-        manager: AppWidgetManager,
-        provider: Class<*>,
-        style: Style
-    ) {
-        val ids = try {
-            manager.getAppWidgetIds(ComponentName(context, provider))
-        } catch (e: Exception) {
-            return
-        }
-        // v3.1.4 移植: 強制アップデート中にフェードの後始末が来ても、
-        // 通常の絵で上書きしない（案内カードのまま）。
-        val forced = try {
-            UpdateState.forced(context)
-        } catch (t: Throwable) {
-            null
-        }
-        for (id in ids) {
-            try {
-                if (forced != null) {
-                    val options: Bundle = try {
-                        manager.getAppWidgetOptions(id)
-                    } catch (e: Exception) {
-                        Bundle()
-                    }
-                    manager.updateAppWidget(id, lockedRemoteViews(context, options, forced, style))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    // v3.2-bate9: 後始末も **そのウィジェットの実寸** で組み直す。
-                    // ここだけ実寸を渡さずに作ると、フェード中に送った絵と
-                    // 余白・ジャケ写の寸法が微妙に違い、枠が消えた瞬間に
-                    // 背景とボタンが1pxズレて見えていた。
-                    val options: Bundle = try {
-                        manager.getAppWidgetOptions(id)
-                    } catch (e: Exception) {
-                        Bundle()
-                    }
-                    manager.updateAppWidget(
-                        id,
-                        responsive(
-                            context, style, null, false,
-                            cellWidthDp = cellWidthDp(options, context),
-                            cellHeightDp = cellHeightDp(options, context),
-                            cellVariant = variantFor(options, variants(style), context),
-                            // 後始末でキャプチャを増やさない。
-                            captureFrames = false
-                        )
-                    )
-                } else {
-                    val options: Bundle = try {
-                        manager.getAppWidgetOptions(id)
-                    } catch (e: Exception) {
-                        Bundle()
-                    }
-                    val views = legacy(context, options, style, null, false)
-                    manager.partiallyUpdateAppWidget(id, views)
-                }
-            } catch (e: Exception) {
-                // ランチャーによっては失敗する。次の全体更新で消える。
-            }
-        }
-    }
-
     private fun updateProvider(
         context: Context,
         manager: AppWidgetManager,
@@ -2477,10 +2374,7 @@ object WidgetUpdater {
             views.setInt(
                 R.id.widget_bg_image,
                 "setColorFilter",
-                WidgetPrefs.densityColor(
-                    glass?.base ?: context.getColor(R.color.widget_bg_base),
-                    densityPercent
-                )
+                glass?.base ?: context.getColor(R.color.widget_bg_base)
             )
             views.setInt(R.id.widget_bg_image, "setImageAlpha", if (art != null) 0 else 255)
         } else if (albumMode) {
@@ -2492,7 +2386,7 @@ object WidgetUpdater {
                     surface.second,
                     if (twoRows) TWO_ROW_RADIUS_DP else null,
                     art,
-                    scrim = 0x0C000000 or (WidgetPrefs.densityScrim(densityPercent) shl 24),
+                    scrim = 0x0C000000,
                     saturation = saturation,
                     sourcePx = WidgetPrefs.blurSourcePx(WidgetPrefs.blurPercent(context)),
                     radius = WidgetPrefs.blurRadius(WidgetPrefs.blurPercent(context)),
@@ -2586,10 +2480,7 @@ object WidgetUpdater {
                 views.setInt(
                     R.id.widget_bg_image,
                     "setColorFilter",
-                    WidgetPrefs.densityColor(
-                        glass?.base ?: context.getColor(R.color.widget_bg_base),
-                        densityPercent
-                    )
+                    glass?.base ?: context.getColor(R.color.widget_bg_base)
                 )
             }
             views.setInt(R.id.widget_bg_image, "setImageAlpha", alpha)
@@ -3655,7 +3546,7 @@ object WidgetUpdater {
     /**
      * v3.2.1: 送信に失敗したときの再試行。
      *
-     * 回数（[PROGRESS_MAX_RETRIES]）と間隔（[PROGRESS_RETRY_BASE_MS] から増やす）に
+     * 回数（[PlaybackUpdatePolicy.MAX_PROGRESS_RETRIES]）と間隔（[PlaybackUpdatePolicy.BASE_RETRY_MS] から増やす）に
      * 上限を置き、短時間の連打や無限ループにしない。ウィジェットが置かれて
      * いない・プロバイダが無い場合は、呼び出し側が「送るものが無い」を成功として
      * 返すのでここには来ない。

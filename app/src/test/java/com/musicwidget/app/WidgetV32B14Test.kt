@@ -267,13 +267,12 @@ class WidgetV32B14Test {
     }
 
     @Test
-    fun theAppPrunesCrashesAndLegacyLyricsOnStart() {
+    fun theAppPrunesOldCrashesOnStart() {
         val app = source("WidgetApp.kt")
         val body = app.substringAfter("override fun onCreate()")
-        assertTrue("起動時に旧歌詞キャッシュを消していない", body.contains("LyricsRepository.cleanLegacy(this)"))
+        // v4.0-beta0.0: 旧歌詞ディスクキャッシュの掃除（cleanLegacy）は削除した。
+        assertFalse("旧歌詞キャッシュの掃除が残っている", body.contains("cleanLegacy"))
         assertTrue("起動時に古い診断情報を消していない", body.contains("CrashStore.prune(this)"))
-        // 歌詞表示の ON / OFF に関係なく実行する（showLyrics の判定をはさまない）。
-        assertFalse(body.contains("showLyrics"))
     }
 
     // --------------------------------- 5. 共有画像キャッシュの7日・初期化 --//

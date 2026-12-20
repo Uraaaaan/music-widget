@@ -71,15 +71,8 @@ class WidgetBeta10Test {
     @Test
     fun theSettingsCaptionsFitOnOneLine() {
         // セグメントの説明は labelSmall（11sp）で 1行。約 22 文字を超えると「…」になる。
+        // v4.0-beta0.0: 使われなくなった design_*_hint は削除した（m3_bg_hint は現役）。
         val strings = readStrings()
-        for (key in listOf(
-            "design_classic_hint", "design_blur1_hint", "design_twotone_hint",
-            "design_circle_hint", "design_circle_art_hint", "design_vinyl_hint"
-        )) {
-            val text = strings.getValue(key)
-            assertTrue("$key=$text (${text.length}字)", text.length <= 20)
-        }
-        // 背景色の説明も1行（約 24 文字）。
         assertTrue(strings.getValue("m3_bg_hint").length <= 24)
     }
 

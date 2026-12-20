@@ -499,11 +499,10 @@ object RemoteConfigManager {
      *
      * - `current` が指す世代が読める・署名が通る → それを使う。
      * - だめなら、ほかの世代を新しい順に試し、通ったものを `current` に戻す。
-     * - `current` が無い（v3.3-beta1 の保存形式）なら、ルートの
-     *   `config.json` / `config.sig` をそのまま読む（次の保存で世代へ移行）。
+     * v4.0-beta0.0: v3.3-beta1 のルート直下 `config.json` / `config.sig` 形式の
+     * 読み込みは削除した（残っていても、次回取得で世代形式へ作り直される）。
      */
     private fun readStoredPair(context: Context): StoredPair? {
-        val dir = directory(context)
         val keys = verificationKeys ?: RemoteConfigSignatureVerifier.activeKeys()
         val current = readGeneration(context, currentName(context))
         if (current != null && verifies(current, keys)) return current
@@ -515,19 +514,6 @@ object RemoteConfigManager {
             // 復旧: 検証できた世代を current にする（次の起動でも同じ設定）。
             writeCurrent(context, gen.name)
             return candidate
-        }
-
-        // v3.3-beta1 の保存形式（ルート直下）からの読み込み。
-        val legacyRaw = fileOps.read(File(dir, FILE_CONFIG))
-        val legacySig = fileOps.read(File(dir, FILE_SIG))?.toString(Charsets.UTF_8)?.trim()
-        if (legacyRaw != null && !legacySig.isNullOrBlank()) {
-            val legacy = StoredPair(
-                raw = legacyRaw,
-                signature = legacySig,
-                stamp = "legacy:${legacyRaw.size}:${sha256(legacyRaw)}",
-                generation = "legacy"
-            )
-            if (verifies(legacy, keys)) return legacy
         }
         return null
     }

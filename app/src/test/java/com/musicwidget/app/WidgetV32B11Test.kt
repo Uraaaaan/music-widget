@@ -98,9 +98,10 @@ class WidgetV32B11Test {
     }
 
     @Test
-    fun oldChineseLyricsOnDiskAreDeletedAndNeverUsed() {
+    fun oldChineseLyricsOnDiskAreNeverUsed() {
         // v3.2-bate13: 歌詞はディスクに保存しない。旧ファイルに何が入っていても
-        // 「取得済み」とみなさず、最初のアクセスで消す。
+        // 「取得済み」とみなさない。
+        // v4.0-beta0.0: 旧キャッシュの掃除（cleanLegacy）は削除した（残っていても読まない）。
         LyricsRepository.resetForTest()
         for (name in listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
@@ -111,13 +112,10 @@ class WidgetV32B11Test {
             "旧キャッシュを取得済みとして使っている",
             LyricsRepository.hasEntry(context, "オトモノガタリ", "Melo:ok")
         )
-        LyricsRepository.hasEntry(context, "別の曲", "別の歌手")
-        for (name in listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")) {
-            assertTrue(
-                "旧キャッシュ（$name）が消えていない",
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).all.isEmpty()
-            )
-        }
+        assertFalse(
+            "別の曲でも旧キャッシュを取得済みとして使っている",
+            LyricsRepository.hasEntry(context, "別の曲", "別の歌手")
+        )
     }
 
     // ------------------------------------------------ フェード（合成フレーム） --//

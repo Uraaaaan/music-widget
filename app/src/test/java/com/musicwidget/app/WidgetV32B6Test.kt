@@ -58,8 +58,8 @@ class WidgetV32B6Test {
 
     @Test
     fun theVersionIsTheCurrentBuild() {
-        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
-        assertEquals(68, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
+        assertEquals(69, BuildConfig.VERSION_CODE)
         assertTrue(
             context.getString(R.string.update_32_changes).contains("at Music")
         )
@@ -72,15 +72,13 @@ class WidgetV32B6Test {
 
     @Test
     fun theFadeSpeedIsFixedAtSevenTenths() {
-        // v3.2-bate10: 速さの選択は廃止。どの旧値が残っていても 0.7 秒で固定し、
-        // 読み込み時に 0.7 秒へ保存し直す。
+        // v3.2-bate10: 速さの選択は廃止。どの旧値が残っていても 0.27 秒で固定。
+        // v4.0-beta0.0: 旧保存値の書き戻しと setFadeDurationMs は削除した。
         val store = WidgetPrefs.store(context)
         for (old in listOf(300, 400, 500, 800, 1000, 1234)) {
             store.edit().putInt("fade_duration_ms", old).commit()
             assertEquals(WidgetPrefs.FADE_DEFAULT_MS, WidgetPrefs.fadeDurationMs(context))
-            assertEquals(270, store.getInt("fade_duration_ms", 0))
         }
-        WidgetPrefs.setFadeDurationMs(context, 1000)
         assertEquals(270, WidgetPrefs.fadeDurationMs(context))
     }
 
@@ -105,7 +103,6 @@ class WidgetV32B6Test {
     @Test
     fun theFadeIsActuallyArmedInEveryWidgetSize() {
         WidgetPrefs.setFadeEnabled(context, true)
-        WidgetPrefs.setFadeDurationMs(context, 700)
         prepareNowPlaying(13_000L, "夜明けまでの距離を数えながら笑う長い長い一節です")
         val style = WidgetUpdater.Style.ONE_UI
         for (variant in WidgetUpdater.variants(style)) {

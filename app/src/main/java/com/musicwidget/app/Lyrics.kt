@@ -829,15 +829,6 @@ internal class RequestGate(
  */
 object LyricsRepository {
 
-    /**
-     * v3.2-bate13: 歌詞はディスクへ保存しない（本人の「一応歌詞は保存しない設定に
-     * して」）。
-     *
-     * 以前の版が作ったディスクキャッシュ（v1 / v2 / v3）は、起動後の最初の
-     * アクセスでまとめて消す。残っていても読みには使わない。
-     */
-    private val LEGACY_PREFS = listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")
-
     /** 歌詞が見つからなかった曲を、同じ曲のあいだだけ再試行しない時間。 */
     private const val FAIL_RETRY_MS = 10 * 60 * 1000L
 
@@ -894,10 +885,6 @@ object LyricsRepository {
 
     @Volatile
     private var failedAt: Long = 0L
-
-    /** 旧ディスクキャッシュを消したか（プロセスごとに1回）。 */
-    @Volatile
-    private var legacyCleaned = false
 
     /**
      * v3.2-bate14: LRCLIB から 429 / 503 を受けたあと、次にリクエストしてよい
@@ -1099,38 +1086,12 @@ object LyricsRepository {
             .joinToString("") { "%02x".format(it) }
     }
 
-    /** 旧バージョンが残したディスクキャッシュを消す。 */
-    private fun purgeLegacy(context: Context) {
-        val app = context.applicationContext
-        for (name in LEGACY_PREFS) {
-            try {
-                app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().apply()
-            } catch (ignored: Throwable) {
-                // 消せなくても、読みには使わない。
-            }
-        }
-    }
-
-    /**
-     * 旧バージョンが残したディスクキャッシュを、プロセスごとに一度だけ消す。
-     *
-     * v3.2-bate14: 歌詞表示の ON / OFF に関係なく、アプリ起動時（[WidgetApp]）から
-     * 必ず呼ぶ。以前は「歌詞を読むとき」だけだったため、歌詞を出さない設定の
-     * 端末に古い歌詞ファイルが残り続けていた。
-     */
-    fun cleanLegacy(context: Context) {
-        if (legacyCleaned) return
-        legacyCleaned = true
-        purgeLegacy(context)
-    }
-
     /**
      * メモリに保持している歌詞。（null = まだ取りに行っていない / 失敗した）
      * 取得済みで歌詞が無い曲は、空のリストを返す（[isEmpty] で判定）。
      */
     fun cached(context: Context, title: String, artist: String): List<LyricLine>? {
         if (title.isBlank()) return null
-        cleanLegacy(context)
         val k = key(title, artist)
         return if (k == inMemoryKey) inMemoryLines else null
     }
@@ -1138,7 +1099,6 @@ object LyricsRepository {
     /** いまの曲の歌詞をメモリに持っているか（空でも「取得済み」）。 */
     fun hasEntry(context: Context, title: String, artist: String): Boolean {
         if (title.isBlank()) return false
-        cleanLegacy(context)
         return key(title, artist) == inMemoryKey && inMemoryLines != null
     }
 
@@ -1158,7 +1118,6 @@ object LyricsRepository {
     /** 取得を始める（いまの曲の歌詞を既にメモリに持っていれば何もしない）。 */
     fun maybeFetch(context: Context, force: Boolean = false) {
         if (!WidgetPrefs.showLyrics(context)) return
-        cleanLegacy(context)
         val title = NowPlaying.title
         val artist = NowPlaying.artist
         val album = NowPlaying.album
@@ -1428,18 +1387,16 @@ object LyricsRepository {
         failedKey = null
         failedAt = 0L
         currentKey = null
-        legacyCleaned = false
         transportForTest = null
         resetSessionForTest()
     }
 
     /**
-     * v3.2-bate13: 完全初期化用。メモリの歌詞と、旧バージョンが残した
-     * ディスクキャッシュをすべて消す。次に歌詞を ON にしたとき、もう一度
-     * 取りに行く。
+     * v3.2-bate13: 完全初期化用。メモリの歌詞をすべて消す。次に歌詞を ON に
+     * したとき、もう一度取りに行く。
      */
+    @Suppress("UNUSED_PARAMETER")
     fun clearCache(context: Context) {
-        purgeLegacy(context)
         inMemoryKey = null
         inMemoryLines = null
         failedKey = null
@@ -1461,7 +1418,6 @@ object LyricsRepository {
      * 上書き・破棄される。歌詞が無ければ空文字で「取得済み」を表す。
      */
     fun save(context: Context, title: String, artist: String, lrc: String?) {
-        cleanLegacy(context)
         val k = key(title, artist)
         inMemoryKey = k
         inMemoryLines = Lrc.parse(lrc.orEmpty())
@@ -1480,7 +1436,6 @@ object LyricsRepository {
     fun lines(context: Context): List<LyricLine>? {
         val title = NowPlaying.title
         if (title.isBlank()) return null
-        cleanLegacy(context)
         val k = key(title, artist = NowPlaying.artist)
         return if (k == inMemoryKey) inMemoryLines else null
     }
@@ -1509,14 +1464,13 @@ object LyricsRepository {
         val index = Lrc.indexAt(lines, position)
         // v3.2.1: 間奏（・・・）に入った瞬間も「行が変わった」とみなす。
         // ここが変わらないと、間奏の表示に切り替わってもウィジェットが塗り直されない。
-        val interlude = WidgetPrefs.interludeDetection(context) &&
-            Lrc.isInterlude(
-                lines,
-                index,
-                position,
-                // v3.3.5: 外部設定のしきい値を currentWindow() と同じく渡す。
-                RemoteConfigApplier.lyricsTiming(context)
-            )
+        val interlude = Lrc.isInterlude(
+            lines,
+            index,
+            position,
+            // v3.3.5: 外部設定のしきい値を currentWindow() と同じく渡す。
+            RemoteConfigApplier.lyricsTiming(context)
+        )
         return NowPlaying.title + "\u0000" + NowPlaying.artist + "\u0000" + index +
             (if (interlude) "\u0000i" else "")
     }
@@ -1530,10 +1484,10 @@ object LyricsRepository {
             lines,
             lyricPosition(context),
             shown,
-            // v3.2.1: 設定 > その他 > ラボ「間奏を自動検知する」。
-            WidgetPrefs.interludeDetection(context),
+            // v3.3-beta2: 間奏の自動検知は標準機能（常時有効）。
+            interlude = true,
             // v3.3-beta1: 外部設定のしきい値（OFF・未取得なら既定値）。
-            RemoteConfigApplier.lyricsTiming(context)
+            timing = RemoteConfigApplier.lyricsTiming(context)
         )
     }
 

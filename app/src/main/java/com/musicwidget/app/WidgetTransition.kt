@@ -414,33 +414,4 @@ object WidgetTransition {
         }, remaining + 60L)
     }
 
-    /**
-     * v3.2-bate2: フェード後の後始末。
-     *
-     * 以前は 0.38 秒後にウィジェット全体を作り直して枠を GONE にしていたため、
-     * ホーム側で「一瞬別の絵が出る・チラつく」バグになっていた。いまは
-     * **枠（widget_flipper）を隠す部分更新だけ** を送る（下の新しい絵はもう
-     * 同じ内容で描かれているので、見た目は変わらない）。
-     *
-     * v3.2-bate6: 待ち時間は選んだフェードの速さに合わせる。
-     */
-    fun settleAfterFade(context: Context) {
-        val app = context.applicationContext
-        val delay = fadeSettleDelayMs(app)
-        val token = synchronized(lock) { settleGeneration }
-        handler.postDelayed({
-            // v3.3.3: 実行時も同じ lock で世代と期限をまとめて確かめる。
-            val proceed = synchronized(lock) {
-                if (token != settleGeneration) return@synchronized false
-                fadeUntilMs = 0L
-                true
-            }
-            if (!proceed) return@postDelayed
-            try {
-                WidgetUpdater.hideFadeOverlay(app)
-            } catch (ignored: Throwable) {
-                // 次の全体更新で自然に消える。
-            }
-        }, delay)
-    }
 }

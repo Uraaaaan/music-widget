@@ -61,8 +61,8 @@ class WidgetV32B8RenderTest {
         WidgetPrefs.setShowProgress(activity, true)
         prepare(activity, 13_000L, "夜明けまでの距離を")
         renderWidget(activity, "oneui-2x2-centered.png", 170f, 165f)
-        WidgetPrefs.setOneUiShape(activity, OneUiShape.LEAF_A)
-        renderWidget(activity, "oneui-2x2-leaf_a.png", 170f, 165f)
+        // v4.0-beta0.0: One UI の形は常に標準（setOneUiShape は削除）。
+        renderWidget(activity, "oneui-2x2-standard.png", 170f, 165f)
     }
 
     @Test

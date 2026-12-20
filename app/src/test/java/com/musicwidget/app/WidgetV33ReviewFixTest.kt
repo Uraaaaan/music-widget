@@ -140,27 +140,36 @@ class WidgetV33ReviewFixTest {
     // ============================================ 3. 本文中の URL をリンクに --//
 
     @Test
-    fun aSafeUrlInTheBodyBecomesALinkAndTheRestStaysText() {
+    fun theAnnotatedBodyLinksSafeUrlsAndKeepsTheRestAsText() {
         val body = "公開しました。https://github.com/Uraaaaan/music-widget/releases/tag/v3.3 を確認してください。"
-        val segments = AnnouncementGate.bodySegments(body)
-        assertEquals("本文の区切りが想定と違う: $segments", 3, segments.size)
+        val annotated = AnnouncementGate.annotatedBody(body, Color.Blue, onLink = {})
+        val links = annotated.getLinkAnnotations(0, annotated.length)
+            .map { (it.item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag }
         assertEquals(
-            AnnouncementGate.BodySegment.Plain("公開しました。"),
-            segments[0]
+            "本文のリンクが想定と違う: $links",
+            listOf("https://github.com/Uraaaaan/music-widget/releases/tag/v3.3"),
+            links
         )
+        // URL の直後に付いた句読点・閉じ括弧はリンクに含めない。
+        val trailing = AnnouncementGate.annotatedBody("(https://github.com/x).", Color.Blue, onLink = {})
+        val trailingLinks = trailing.getLinkAnnotations(0, trailing.length)
+            .map { (it.item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag }
+        assertEquals("https://github.com/x", trailingLinks.single())
+        // 日本語の本文や URL のない本文も文字を消さない。
+        // リンクの範囲は URL のところで止まり、「です。」を巻き込まない。
+        val jp = AnnouncementGate.annotatedBody("詳細はhttps://github.com/xです。", Color.Blue, onLink = {})
+        assertTrue("日本語の本文を消している: ${jp.text}", jp.text.contains("詳細はhttps://github.com/xです。"))
         assertEquals(
-            AnnouncementGate.BodySegment.Link(
-                text = "https://github.com/Uraaaaan/music-widget/releases/tag/v3.3",
-                url = "https://github.com/Uraaaaan/music-widget/releases/tag/v3.3"
-            ),
-            segments[1]
+            "https://github.com/x",
+            jp.getLinkAnnotations(0, jp.length)
+                .single().item.let { (it as androidx.compose.ui.text.LinkAnnotation.Clickable).tag }
         )
-        assertEquals(AnnouncementGate.BodySegment.Plain(" を確認してください。"), segments[2])
-    }
+        val plain = AnnouncementGate.annotatedBody("お知らせです。", Color.Blue, onLink = {})
+        assertEquals("お知らせです。", plain.text)
+        assertTrue(plain.getLinkAnnotations(0, plain.length).isEmpty())
 
-    @Test
-    fun onlyTheAllowedHttpsHostsBecomeLinks() {
-        val body = listOf(
+        // 許可ホストと拒否ケース（v4.0-beta0.0: 旧 bodySegments テストの担保を annotatedBody で維持）。
+        val hosts = listOf(
             "https://github.com/Uraaaaan/music-widget",
             "https://www.github.com/Uraaaaan/music-widget",
             "http://github.com/Uraaaaan/music-widget",
@@ -168,44 +177,21 @@ class WidgetV33ReviewFixTest {
             "https://github.com@evil.example.com/x",
             "https://evilgithub.com/x"
         ).joinToString(" ")
-        val links = AnnouncementGate.bodySegments(body)
-            .filterIsInstance<AnnouncementGate.BodySegment.Link>()
-        assertEquals("安全でない URL までリンクにしている: $links", 2, links.size)
-        assertEquals("https://github.com/Uraaaaan/music-widget", links[0].url)
-        assertEquals("https://www.github.com/Uraaaaan/music-widget", links[1].url)
-        // リンクにしなかった URL は、本文の文字として残る。
-        val plain = AnnouncementGate.bodySegments(body)
-            .filterIsInstance<AnnouncementGate.BodySegment.Plain>()
-            .joinToString("") { it.text }
-        assertTrue("http の URL を消している", plain.contains("http://github.com/Uraaaaan/music-widget"))
-        assertTrue("別ドメインの URL を消している", plain.contains("https://evil.example.com/phish"))
-        assertTrue("偽装 URL を消している", plain.contains("https://github.com@evil.example.com/x"))
-    }
-
-    @Test
-    fun theUrlStopsBeforeJapaneseTextAndTrailingPunctuation() {
-        val segments = AnnouncementGate.bodySegments("詳細はhttps://github.com/xです。")
-        assertEquals("本文の区切りが想定と違う: $segments", 3, segments.size)
-        assertEquals(AnnouncementGate.BodySegment.Plain("詳細は"), segments[0])
+        val checked = AnnouncementGate.annotatedBody(hosts, Color.Blue, onLink = {})
+        val linked = checked.getLinkAnnotations(0, checked.length)
+            .map { (it.item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag }
         assertEquals(
-            AnnouncementGate.BodySegment.Link("https://github.com/x", "https://github.com/x"),
-            segments[1]
+            listOf(
+                "https://github.com/Uraaaaan/music-widget",
+                "https://www.github.com/Uraaaaan/music-widget"
+            ),
+            linked
         )
-        assertEquals(AnnouncementGate.BodySegment.Plain("です。"), segments[2])
-
-        // URL の直後に付いた句読点・閉じ括弧はリンクに含めない。
-        val trailing = AnnouncementGate.bodySegments("(https://github.com/x).")
-            .filterIsInstance<AnnouncementGate.BodySegment.Link>()
-        assertEquals(1, trailing.size)
-        assertEquals("https://github.com/x", trailing[0].url)
-    }
-
-    @Test
-    fun aBodyWithoutUrlsStaysPlainText() {
-        val segments = AnnouncementGate.bodySegments("お知らせです。")
-        assertEquals(1, segments.size)
-        assertEquals(AnnouncementGate.BodySegment.Plain("お知らせです。"), segments[0])
-        assertTrue("空の本文で何か作っている", AnnouncementGate.bodySegments("").isEmpty())
+        // リンクにしなかった URL も本文の文字として残る。
+        assertTrue(checked.text.contains("http://github.com/Uraaaaan/music-widget"))
+        assertTrue(checked.text.contains("https://evil.example.com/phish"))
+        assertTrue(checked.text.contains("https://github.com@evil.example.com/x"))
+        assertTrue(checked.text.contains("https://evilgithub.com/x"))
     }
 
     @Test

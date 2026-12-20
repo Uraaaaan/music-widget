@@ -154,9 +154,6 @@ object DeveloperOptions {
             fresh
         }
 
-    /** 表示中のチャレンジ（無ければ null）。 */
-    fun currentChallenge(): Challenge? = synchronized(lock) { active }
-
     /** チャレンジ文字列 `mw-dev-v1.<nonce>.<issuedAtMs>` から発行時刻を読む。壊れていれば null。 */
     internal fun parseChallenge(text: String): Challenge? {
         val parts = text.trim().split('.')

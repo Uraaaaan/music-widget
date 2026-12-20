@@ -31,7 +31,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.min
@@ -65,7 +63,7 @@ import kotlin.math.min
  *  見出し（通知アクセスの状態）→ ライブプレビュー → サイズチップ（1×2〜2×4）
  *  → 曲名カード → 選んでいるデザインの設定カード（アコーディオン）
  *
- * 画面下には [FloatingIsland] が浮かぶ（設定画面では出さない）。
+ * 画面下には [MainTabBar] が浮かぶ（設定画面では出さない）。
  */
 @Composable
 fun MainScreen(state: AppState) {

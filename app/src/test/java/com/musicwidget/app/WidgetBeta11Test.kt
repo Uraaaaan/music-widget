@@ -45,13 +45,6 @@ class WidgetBeta11Test {
     }
 
     @Test
-    fun theProgressHintTalksAboutOneSecond() {
-        val text = readStrings().getValue("progress_hint")
-        assertTrue(text, text.contains("1秒おき"))
-        assertFalse("古い「30秒おき」が残っている: $text", text.contains("30秒"))
-    }
-
-    @Test
     fun theBlurBackgroundIsNoLongerAChoice() {
         assertFalse(M3Background.CHOICES.contains(M3Background.BLUR))
         // ほかの選択肢は残っている（標準の背景色として意味があるもの）。

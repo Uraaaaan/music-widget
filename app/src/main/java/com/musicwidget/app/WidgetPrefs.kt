@@ -21,13 +21,10 @@ object WidgetPrefs {
 
     /** v2.1-beta3.0.4 で廃止（グラデーション削除）。読み書きしない。 */
     private const val KEY_BG_GRADIENT_LEGACY = "bg_gradient"
-    private const val KEY_ONEUI_GLASS = "oneui_glass"
     private const val KEY_ONEUI_TEXTURE = "oneui_texture"
     private const val KEY_ONEUI_TONE = "oneui_tone"
     private const val KEY_GLASS_RIM = "glass_rim"
 
-    /** v3.2-bate6: One UI のシェイプ（標準 / リーフA / リーフB / 右上しずく / 左上しずく / まる）。 */
-    private const val KEY_ONEUI_SHAPE = "oneui_shape"
     private const val KEY_M3_COLOR = "m3_color"
     private const val KEY_M3_CONTAINER = "m3_container"
     private const val KEY_M3_ART_SHAPE = "m3_art_shape"
@@ -78,22 +75,11 @@ object WidgetPrefs {
     /** v3.2: ウィジェットに歌詞を出すか。 */
     private const val KEY_SHOW_LYRICS = "show_lyrics"
 
-    /** v3.2-bate6: フェード切り替えの速さ（ミリ秒。400 / 700 / 1000）。 */
-    private const val KEY_FADE_MS = "fade_duration_ms"
-
     /** v3.2-bate2: 歌詞のタイミング微調整（0.1 秒単位、-20..20）。 */
     private const val KEY_LYRIC_OFFSET = "lyric_offset_tenths"
 
     /** v3.2-bate13: at Music の集計 ON / OFF（既定 ON）。 */
     private const val KEY_AT_MUSIC_ENABLED = "at_music_enabled"
-
-    /**
-     * v3.2.1: 設定 > その他 > ラボ「間奏を自動検知する」（既定 OFF）。
-     *
-     * ON のとき、歌詞（LRC）に間奏の印が無くても、長い前奏や行と行の長い間を
-     * 間奏とみなして、ウィジェットの現在行に「・・・」を出す（[Lrc] の判定）。
-     */
-    private const val KEY_INTERLUDE_DETECT = "interlude_detect"
 
     /** v3.3-beta1: 「全面ジャケット」で曲名を出すか（既定 OFF）。 */
     private const val KEY_FULL_COVER_TITLE = "full_cover_title"
@@ -182,14 +168,8 @@ object WidgetPrefs {
      * 標準の ViewFlipper で、下から上へ短くスライド＋フェードする。
      */
 
-    /** No background: the wallpaper shows through. */
-    const val BG_TRANSPARENT = "transparent"
-
     /** One UI / M3 style surface with a user-set opacity (slider). */
     const val BG_TRANSLUCENT = "translucent"
-
-    /** Opaque surface (dark pill for One UI, M3 surface for Material 3). */
-    const val BG_SOLID = "solid"
 
     /**
      * v2.0 ジャケ写ぼかし: the current album art, blurred and centre-cropped to the
@@ -200,45 +180,27 @@ object WidgetPrefs {
 
     /**
      * v2.2-beta: 「透明 / 半透明 / 背景あり」の3区分をやめた。背景は
-     *  **標準（スライダーの濃さ）** と **ジャケ写ぼかし** の2つだけで、
-     *  濃さ 0% が完全な透明、100% が最大の濃さ。旧「透明」は 0%、
-     *  旧「背景あり」は 100% として引き継ぐ（[migrate]）。
+     *  **標準（スライダーの濃さ）** と **ジャケ写ぼかし** の2つだけ。
+     *  濃さ 0% が完全な透明、100% が最大の濃さ。
+     * v4.0-beta0.0: 旧値（transparent / solid）の移行処理は削除した。
      */
     val BG_MODES = listOf(BG_TRANSLUCENT, BG_ALBUM)
 
     /** 濃さの初期値: 0%（何も敷かない、これまでどおりの見た目）。 */
     const val DEFAULT_ALPHA_PERCENT = 0
 
-    /**
-     * v2.2-beta: 旧バージョンが保存した bg_mode を新しい2択へ移す。
-     * 透明 → 濃さ 0%、背景あり → 濃さ 100%。何度呼んでも安全。
-     */
-    private fun migrate(context: Context) {
-        val store = prefs(context)
-        val stored = store.getString(KEY_BG_MODE, null)
-        if (stored == BG_TRANSPARENT || stored == BG_SOLID) {
-            store.edit()
-                .putString(KEY_BG_MODE, BG_TRANSLUCENT)
-                .putInt(KEY_BG_ALPHA, if (stored == BG_SOLID) 100 else 0)
-                .apply()
-        }
-    }
-
     fun bgMode(context: Context): String {
-        migrate(context)
         val stored = prefs(context).getString(KEY_BG_MODE, BG_TRANSLUCENT)
         return if (stored != null && BG_MODES.contains(stored)) stored else BG_TRANSLUCENT
     }
 
     fun setBgMode(context: Context, mode: String) {
-        // 旧値も受け付ける（設定画面から来るのは 標準 / ジャケ写ぼかし だけ）。
-        if (!BG_MODES.contains(mode) && mode != BG_TRANSPARENT && mode != BG_SOLID) return
+        if (!BG_MODES.contains(mode)) return
         prefs(context).edit().putString(KEY_BG_MODE, mode).apply()
     }
 
     /** 濃さ 0..100。0 は完全に透明、100 で一番濃く塗る（v3.1-beta5 で 0〜100% に戻した）。 */
     fun alphaPercent(context: Context): Int {
-        migrate(context)
         return prefs(context).getInt(KEY_BG_ALPHA, DEFAULT_ALPHA_PERCENT)
             .coerceIn(ALPHA_RANGE.first, ALPHA_RANGE.last)
     }
@@ -258,102 +220,8 @@ object WidgetPrefs {
      */
     val ALPHA_RANGE = 0..100
 
-    /**
-     * 100% を超えた濃さの倍率（1.0..1.8）。
-     *
-     * いまは 0〜100% なので常に 1。古い設定（beta4 の 300% など）を読み込んでも
-     * 壊れないよう、計算だけ残しておく（alphaPercent が 100 に丸める）。
-     */
-    fun densityFactor(percent: Int): Float {
-        val p = percent.coerceIn(ALPHA_RANGE.first, ALPHA_RANGE.last)
-        if (p <= 100) return 1f
-        return 1f + (p - 100) / 200f * 0.8f
-    }
-
-    /**
-     * v3.1-beta4: 濃さに応じた面の色。100% 以下はそのまま、超えると暗く・濃くする。
-     * 黒系はさらに黒く、白系はグレーへ沈む（どちらも「濃い」に見える）。
-     */
-    fun densityColor(base: Int, percent: Int): Int {
-        val factor = densityFactor(percent)
-        if (factor <= 1f) return base
-        // 1.0 → 0.55 まで落とす（300%）。RGB を同じ比率で下げるので色味は保つ。
-        val scale = (1f - (factor - 1f) / 0.8f * 0.45f).coerceIn(0.45f, 1f)
-        fun channel(shift: Int): Int {
-            val v = (base shr shift) and 0xFF
-            return (v * scale).toInt().coerceIn(0, 255)
-        }
-        return (base and 0xFF000000.toInt()) or
-            (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
-    }
-
-    /**
-     * v3.1-beta4: ジャケ写ぼかしに足す追加の幕（黒のアルファ）。
-     * 100% で 0、300% で 0x66（40%）。
-     */
-    fun densityScrim(percent: Int): Int {
-        val p = percent.coerceIn(ALPHA_RANGE.first, ALPHA_RANGE.last)
-        if (p <= 100) return 0
-        return (((p - 100) / 200f) * 0x66).toInt().coerceIn(0, 0x66)
-    }
-
-    /**
-     * v1.5 One UI ガラス: which glass look the One UI widget paints with
-     * (フラット / 黒ガラス / 白ガラス / ジャケ写カラー). Material 3 has its own
-     * surface colours and ignores this.
-     */
-    /**
-     * v2.1-beta3.0.4: One UI の見た目は「質感（ガラス / フラット）」と
-     * 「色（自動 / 黒 / 白）」の2つに分かれた。
-     *
-     * 前のバージョンは `oneui_glass` 1つに auto / off / black / white を
-     * 詰めていたので、初回だけ読み替えて新しい2つのキーへ移す:
-     *
-     *   auto  → ガラス + 自動（これまでどおり端末に合わせる）
-     *   black → ガラス + 黒
-     *   white → ガラス + 白
-     *   off   → フラット + 自動（旧フラットは黒固定だったが、いまは端末に合わせる）
-     *   album → ガラス + 黒（v2.0-beta2 で廃止したジャケ写ガラス）
-     *
-     * `oneui_glass` はあとから読まれないよう、移したら消す（何度呼んでも安全）。
-     */
-    private fun migrateGlass(context: Context) {
-        val store = prefs(context)
-        if (!store.contains(KEY_ONEUI_GLASS)) return
-        val stored = store.getString(KEY_ONEUI_GLASS, null)
-        val texture: String
-        val tone: String
-        when (stored) {
-            GlassStyle.GLASS_OFF -> {
-                texture = GlassStyle.TEXTURE_FLAT
-                tone = GlassStyle.TONE_AUTO
-            }
-
-            GlassStyle.GLASS_BLACK, GlassStyle.GLASS_ALBUM_LEGACY -> {
-                texture = GlassStyle.TEXTURE_GLASS
-                tone = GlassStyle.TONE_BLACK
-            }
-
-            GlassStyle.GLASS_WHITE -> {
-                texture = GlassStyle.TEXTURE_GLASS
-                tone = GlassStyle.TONE_WHITE
-            }
-
-            else -> {
-                texture = GlassStyle.TEXTURE_GLASS
-                tone = GlassStyle.TONE_AUTO
-            }
-        }
-        store.edit()
-            .putString(KEY_ONEUI_TEXTURE, texture)
-            .putString(KEY_ONEUI_TONE, tone)
-            .remove(KEY_ONEUI_GLASS)
-            .apply()
-    }
-
     /** 質感: ガラス（ツヤ・フチ線あり）/ フラット（塗りだけ）。 */
     fun oneUiTexture(context: Context): String {
-        migrateGlass(context)
         val stored = prefs(context).getString(KEY_ONEUI_TEXTURE, GlassStyle.TEXTURE_GLASS)
         return if (stored != null && GlassStyle.TEXTURES.contains(stored)) {
             stored
@@ -364,20 +232,17 @@ object WidgetPrefs {
 
     fun setOneUiTexture(context: Context, value: String) {
         if (!GlassStyle.TEXTURES.contains(value)) return
-        migrateGlass(context)
         prefs(context).edit().putString(KEY_ONEUI_TEXTURE, value).apply()
     }
 
     /** 色: 自動（端末のライト / ダークに追従）/ 黒 / 白。 */
     fun oneUiTone(context: Context): String {
-        migrateGlass(context)
         val stored = prefs(context).getString(KEY_ONEUI_TONE, GlassStyle.TONE_AUTO)
         return if (stored != null && GlassStyle.TONES.contains(stored)) stored else GlassStyle.TONE_AUTO
     }
 
     fun setOneUiTone(context: Context, value: String) {
         if (!GlassStyle.TONES.contains(value)) return
-        migrateGlass(context)
         prefs(context).edit().putString(KEY_ONEUI_TONE, value).apply()
     }
 
@@ -385,20 +250,11 @@ object WidgetPrefs {
      * v3.2-bate13: One UI の「形」は廃止した（本人の「形は廃止で」）。
      *
      * 描画側がここだけを見るので、常に [OneUiShape.STANDARD]（2行は24dp角丸、
-     * 1行はピル）を返す。旧バージョンが保存したリーフ・しずく・まるが残って
-     * いても、標準として扱い、保存値も標準へ揃える。
+     * 1行はピル）を返す。v4.0-beta0.0: 旧保存値の書き戻しと setOneUiShape は
+     * 不要になったため削除した。
      */
-    fun oneUiShape(context: Context): String {
-        val store = prefs(context)
-        if (store.getString(KEY_ONEUI_SHAPE, OneUiShape.STANDARD) != OneUiShape.STANDARD) {
-            store.edit().putString(KEY_ONEUI_SHAPE, OneUiShape.STANDARD).apply()
-        }
-        return OneUiShape.STANDARD
-    }
-
-    fun setOneUiShape(context: Context, value: String) {
-        prefs(context).edit().putString(KEY_ONEUI_SHAPE, OneUiShape.STANDARD).apply()
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun oneUiShape(context: Context): String = OneUiShape.STANDARD
 
     /** ガラスのフチ線: the crisp 1dp border around the glass surface. */
     fun glassRim(context: Context): Boolean =
@@ -889,11 +745,9 @@ object WidgetPrefs {
             .putString(KEY_BG_MODE, BG_TRANSLUCENT)
             .putInt(KEY_BG_ALPHA, DEFAULT_ALPHA_PERCENT)
             .remove(KEY_BG_GRADIENT_LEGACY)
-            .remove(KEY_ONEUI_GLASS)
             .putString(KEY_ONEUI_TEXTURE, GlassStyle.TEXTURE_GLASS)
             .putString(KEY_ONEUI_TONE, GlassStyle.TONE_AUTO)
             .putBoolean(KEY_GLASS_RIM, true)
-            .putString(KEY_ONEUI_SHAPE, OneUiShape.STANDARD)
             .putString(KEY_M3_COLOR, M3Style.COLOR_DYNAMIC)
             .putString(KEY_M3_CONTAINER, M3Style.CONTAINER_CARD)
             .putString(KEY_M3_ART_SHAPE, M3Style.ART_SQUIRCLE)
@@ -928,18 +782,13 @@ object WidgetPrefs {
             .putBoolean(KEY_REMOTE_PURGE_PENDING, false)
             // v3.3: 確認済みのお知らせの記録も消す（初期化後は同じお知らせも出せる）。
             .remove(KEY_SEEN_ANNOUNCEMENTS)
-            // v3.2.1: ラボの間奏検知（既定 OFF）と、2×2 の下部グラデーション
-            // （未設定＝従来の文字色設定から決める）も初期値へ戻す。
-            // v3.3-beta2: 間奏検知は標準機能（保存値は互換のため残す）。
-            .putBoolean(KEY_INTERLUDE_DETECT, true)
+            // v3.2.1: 2×2 の下部グラデーション（未設定＝従来の文字色設定から決める）も初期値へ戻す。
             .remove(KEY_STOCK_GRADIENT)
             .remove(KEY_STOCK_GRADIENT_COLOR)
             .putInt(KEY_STOCK_GRADIENT_STRENGTH, DEFAULT_STOCK_GRADIENT_STRENGTH)
             // v3.2-bate14: at Music の初期値は OFF（新規インストールと同じ）。
             // 既存利用者の移行は [atMusicEnabled] が面倒を見る。
             .putBoolean(KEY_AT_MUSIC_ENABLED, false)
-            // v3.2-bate5: フェードは既定の 0.5 秒。
-            .putInt(KEY_FADE_MS, FADE_DEFAULT_MS)
             .remove(KEY_ENABLED_PLAYERS)
             .remove(KEY_DISABLED_PLAYERS)
             // v3.3-beta6（指示書 1-1）: 最後に使った音楽アプリ（last_music_package）も
@@ -1002,36 +851,22 @@ object WidgetPrefs {
     /** 前後の絵を ViewFlipper のフェードで切り替える（速さは [fadeDurationMs]）。 */
     const val TRANSITION_FADE = "fade"
 
-    /**
-     * v3.2-bate5: 廃止した「段階クロスフェード」の旧保存値。
-     *
-     * 読み込み時にだけ使い、見つけたら「フェード ON」として保存し直す
-     * （[transition]）。設定画面から新しく保存されることはない。
-     */
-    private const val TRANSITION_STEPS_LEGACY = "steps"
-
     val TRANSITIONS = listOf(TRANSITION_NONE, TRANSITION_FADE)
 
     /**
      * v3.2-bate5: 曲が変わったときの切り替え方。
      *
-     * 「段階クロスフェード」は廃止した。旧バージョンが保存した `steps` は
-     * その場で `fade` に読み替えて保存する（本人の指定どおり、STEPS だった
-     * ときは FADE 扱いにフォールバック）。
+     * v4.0-beta0.0: 廃止した「段階クロスフェード」の旧保存値 `steps` の
+     * 読み替えは削除した（残っていても [TRANSITION_NONE] に落ちる）。
      */
     fun transition(context: Context): String {
         val stored = prefs(context).getString(KEY_TRANSITION, TRANSITION_NONE)
-        if (stored == TRANSITION_STEPS_LEGACY) {
-            prefs(context).edit().putString(KEY_TRANSITION, TRANSITION_FADE).apply()
-            return TRANSITION_FADE
-        }
         return if (stored != null && TRANSITIONS.contains(stored)) stored else TRANSITION_NONE
     }
 
     fun setTransition(context: Context, value: String) {
-        val normalized = if (value == TRANSITION_STEPS_LEGACY) TRANSITION_FADE else value
-        if (!TRANSITIONS.contains(normalized)) return
-        prefs(context).edit().putString(KEY_TRANSITION, normalized).apply()
+        if (!TRANSITIONS.contains(value)) return
+        prefs(context).edit().putString(KEY_TRANSITION, value).apply()
     }
 
     /** v3.2-bate5: 「フェード切り替え」スイッチが ON か。 */
@@ -1074,27 +909,15 @@ object WidgetPrefs {
      * v3.2-bate15: さらに **0.27 秒** へ。中間フレームは 2 枚（3枚から減らすと
      * One UI Home に間引かれにくい）、90ms 間隔 × 2枚 + 最後の実物更新（3つ目）
      * ＝およそ 0.27 秒。溶け方は ease-out quad のままで、パッと切り替わらない。
-     * 旧バージョンが保存した速さ（300 / 400 / 500 / 700 / 800 / 1000）は、
-     * 読み込み時に 0.27 秒へ寄せて保存し直す。
+     *
+     * v4.0-beta0.0: 旧保存値（300 / 400 / 500 / 700 / 800 / 1000）の書き戻しと
+     * setFadeDurationMs は削除した。速さの選択は無いので常にこの値。
      */
     const val FADE_DEFAULT_MS = 270
 
     /** フェードの速さ（ミリ秒）。速さの選択は無いので常に [FADE_DEFAULT_MS]。 */
-    fun fadeDurationMs(context: Context): Int {
-        val store = prefs(context)
-        if (store.getInt(KEY_FADE_MS, FADE_DEFAULT_MS) != FADE_DEFAULT_MS) {
-            store.edit().putInt(KEY_FADE_MS, FADE_DEFAULT_MS).apply()
-        }
-        return FADE_DEFAULT_MS
-    }
-
-    /**
-     * 旧バージョンの呼び出しとの互換用。渡された値に関係なく 0.27 秒で保存する
-     * （速さの選択 UI はもう無い）。
-     */
-    fun setFadeDurationMs(context: Context, durationMs: Int) {
-        prefs(context).edit().putInt(KEY_FADE_MS, FADE_DEFAULT_MS).apply()
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun fadeDurationMs(context: Context): Int = FADE_DEFAULT_MS
 
     // -------------------------------------------------------- v3.2 ぼかし --
 
@@ -1172,25 +995,11 @@ object WidgetPrefs {
         prefs(context).edit().putBoolean(KEY_SHOW_LYRICS, show).apply()
     }
 
-    /**
-     * v3.2.1: 設定 > その他 > ラボ「間奏を自動検知する」（既定 OFF）。
-     *
-     * 未設定なら false。完全初期化（[reset]）でも false に戻る。
+    /*
+     * v3.3-beta2: 間奏の自動検知は標準機能（常時有効）になった。
+     * v4.0-beta0.0: 旧ラボスイッチの保存値と読み書き（interludeDetection /
+     * setInterludeDetection）は不要になったため削除した。
      */
-    /**
-     * v3.3-beta2: 間奏の自動検知は **標準機能**（常時有効）。
-     *
-     * v3.2.1〜v3.3-beta1 はラボのスイッチ（既定 OFF）で切り替えていたが、
-     * 本人の指定（2026-12-13）で標準機能へ昇格した。保存値
-     * （[KEY_INTERLUDE_DETECT]）は、古いバージョンへ戻したときのために残し、
-     * ここでは常に true を返す（OFF にはできない）。
-     */
-    fun interludeDetection(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
-
-    /** 互換用。標準化したので保存するだけで、[interludeDetection] は常に true。 */
-    fun setInterludeDetection(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_INTERLUDE_DETECT, enabled).apply()
-    }
 
     // -------------------------------------- v3.2.1 One UI 2×2 下部グラデ --//
 

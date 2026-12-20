@@ -38,16 +38,6 @@ class WidgetApp : Application() {
             // 消せなくても動作には影響しない。
         }
 
-        // v3.2-bate14: 旧バージョンが残した歌詞のディスクキャッシュを、起動のたびに
-        // 消す。歌詞表示を ON / OFF どちらにしていても実行する（bate13 までは
-        // 「歌詞を読むとき」だけだったため、歌詞を出さない端末に古い歌詞が
-        // 残り続けていた）。いまの歌詞はメモリに1曲ぶんだけなので、消して困らない。
-        try {
-            LyricsRepository.cleanLegacy(this)
-        } catch (t: Throwable) {
-            // 消せなくても起動は続ける（読みには使わない）。
-        }
-
         // v3.2-bate14: 30日より古いクラッシュの診断情報は、起動時に自動で消す。
         try {
             CrashStore.prune(this)

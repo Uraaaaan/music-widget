@@ -154,7 +154,6 @@ class WidgetV32B10Test {
     @Test
     fun theFadeSpeedIsFixedAtSevenTenths() {
         WidgetPrefs.setFadeEnabled(context, true)
-        WidgetPrefs.setFadeDurationMs(context, 1_000)
         assertEquals(270, WidgetPrefs.fadeDurationMs(context))
         // v3.2-bate15: フェードは 270ms（+100ms の後始末）。
         assertEquals(370L, WidgetTransition.fadeSettleDelayMs(context))
@@ -228,8 +227,8 @@ class WidgetV32B10Test {
     @Test
     fun theVersionIsTheCurrentBuild() {
         // v3.3-beta1: 版が上がっても、更新ダイアログの文面は現在の版のものを出す。
-        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
-        assertEquals(68, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
+        assertEquals(69, BuildConfig.VERSION_CODE)
         // v3.2: 更新ダイアログ／更新履歴は v3.2 の内容を見る。
         val body = context.getString(R.string.update_32_changes)
         assertTrue(body.contains("at Music"))

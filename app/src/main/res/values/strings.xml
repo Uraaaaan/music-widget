@@ -31,14 +31,11 @@
     <!-- v3.2.1: 1行 / 2行 が「曲名」の行数であることを示す見出し（歌詞ではない）。 -->
     <string name="title_lines_label">曲名の行数</string>
     <string name="artist_label">アーティスト名を表示</string>
-    <string name="title_lines_changed">曲名を「%1$s」にしました</string>
-    <string name="artist_changed">アーティスト名を%1$sにしました</string>
     <string name="artist_on_short">表示</string>
     <string name="artist_off_short">非表示</string>
 
     <!-- v2.1-beta5 再生バー -->
     <string name="progress_label">再生バーを表示</string>
-    <string name="progress_hint">曲の進み具合を細いバーで出します（1秒おきに伸びます）</string>
     <string name="progress_on_short">バーあり</string>
     <string name="progress_off_short">バーなし</string>
 
@@ -58,28 +55,23 @@
     <!-- 背景 -->
     <string name="bg_label">背景</string>
     <string name="bg_album">ジャケットぼかし</string>
-    <string name="bg_changed">背景を「%1$s」に変更しました</string>
 
     <string name="alpha_label">濃さ</string>
     <string name="alpha_value_format">%1$d%%</string>
 
     <!-- v2.1-beta5 ジャケ写ぼかしの彩度 -->
     <string name="saturation_label">彩度</string>
-    <string name="saturation_hint" formatted="false">100% でジャケ写の色そのまま。上げるほどビビッド、0% でモノクロ（最大 300%）。</string>
 
     <!-- v3.2 文字色・切り替え・ぼかし具合・歌詞 -->
     <string name="text_ink_label">文字色</string>
     <string name="text_ink_auto">自動</string>
     <string name="text_ink_white">白</string>
     <string name="text_ink_black">黒</string>
-    <string name="text_ink_changed">文字色を「%1$s」にしました</string>
     <!-- v3.2-bate5: 段階クロスフェード廃止 → フェード ON/OFF と速さだけ。 -->
     <string name="fade_label">フェード切り替え</string>
-    <string name="fade_hint">曲が変わるとき、前の絵から新しい絵へふわっと切り替えます。</string>
     <string name="fade_on_short">フェード</string>
     <string name="fade_off_summary">フェードなし</string>
     <string name="blur_label">ぼかし具合</string>
-    <string name="blur_hint" formatted="false">0% でジャケ写そのまま、100% で強くぼかす（ジャケ写ぼかしのときだけ）。</string>
     <string name="lyrics_label">歌詞を表示</string>
     <string name="lyrics_reload">この曲の歌詞を取り直す</string>
     <string name="lyrics_reloading">歌詞を取り直しています</string>
@@ -90,14 +82,10 @@
     <string name="glass_auto">自動（端末に合わせる）</string>
     <string name="glass_texture_label">質感</string>
     <string name="glass_texture_glass">ガラス</string>
-    <string name="glass_texture_glass_hint">ツヤとフチ線のあるすりガラス</string>
     <string name="glass_texture_flat">フラット</string>
-    <string name="glass_texture_flat_hint">ツヤなしのベタ塗り（白 / 黒）</string>
     <string name="glass_tone_label">色</string>
     <string name="tone_black">黒</string>
     <string name="tone_white">白</string>
-    <string name="glass_texture_changed">質感を「%1$s」にしました</string>
-    <string name="glass_tone_changed">色を「%1$s」にしました</string>
     <string name="glass_auto_now_short">自動（いま%1$s）</string>
     <string name="glass_rim_label">フチ線</string>
 
@@ -112,7 +100,6 @@
     <string name="m3_container_label">ウィジェット枠</string>
     <string name="m3_art_label">ジャケットの形</string>
     <string name="m3_button_label">ボタンの枠</string>
-    <string name="m3_changed">%1$sを「%2$s」にしました</string>
 
     <!-- v3.1: M3 のスタイル（正式版で名称を刷新） -->
     <string name="design_classic">ダイナミック（テーマ色）</string>
@@ -122,12 +109,6 @@
     <string name="design_circle_art">円形 2</string>
     <string name="design_vinyl">レコード</string>
     <!-- v3.1-beta10: 説明文はセグメントの1行（末尾「…」なし）に収まる長さにする。 -->
-    <string name="design_classic_hint">枠と形を下で選ぶ基本の見た目</string>
-    <string name="design_blur1_hint">背景だけジャケ写のぼかし</string>
-    <string name="design_twotone_hint">背景だけジャケ写の2色グラデ</string>
-    <string name="design_circle_hint">ウィジェット自体が真円</string>
-    <string name="design_circle_art_hint">ぼかし円に大きめの丸ジャケ</string>
-    <string name="design_vinyl_hint">盤とジャケ写のレコード</string>
     <string name="design_square_only">レコードは 2×2 のみ。いまは標準で表示</string>
 
     <!-- v3.1-beta1: M3 の背景色ソース -->
@@ -135,11 +116,9 @@
     <string name="m3_bg_dynamic">Material You</string>
     <string name="m3_bg_album">アルバム色</string>
     <string name="m3_bg_twotone">2色グラデ</string>
-    <string name="m3_bg_blur">ぼかし背景</string>
     <string name="m3_bg_manual">手動カラー</string>
     <string name="m3_bg_none">透明</string>
     <string name="m3_bg_hint">面の色を選べます（手動カラーは下で指定）</string>
-    <string name="m3_bg_changed">背景色を「%1$s」にしました</string>
 
     <!-- アプリテーマ（v2.0-beta2） -->
     <string name="app_theme_label">アプリテーマ</string>
@@ -234,7 +213,6 @@
     <string name="bg_hint" formatted="false">濃さ 0% で透明、100% でいちばん濃く塗ります。色の強さは彩度で変えられます（最大 300%）</string>
     <string name="status_short_granted">許可済み</string>
     <string name="status_short_denied">未許可</string>
-    <string name="cd_open_settings">設定を開く</string>
     <string name="cd_add_widget">ウィジェットをホームに追加</string>
     <string name="theme_custom_rgb">カスタムカラー</string>
     <!-- v3.3-beta2: テーマカラーを濃くする -->
@@ -261,7 +239,6 @@
     <string name="stock_gradient_title">下部グラデーション</string>
     <!-- v3.3-beta2: デザインカードに統合したときの説明（1行）。 -->
     <string name="stock_gradient_in_design_hint">2×2 の下に敷く幕の色と濃さ。文字とボタンの色は幕に合わせて自動で決まります。</string>
-    <string name="stock_gradient_hint">One UI 2×2 の下側にかかる色と強さを選べます。強さ 0％ はグラデーションなし（ジャケ写そのまま）。文字とボタンの色は「表示」の文字色（白 / 黒 / 自動）に従います。</string>
     <!-- v3.2.2: ジャケットの色に応じて白 / 黒を自動で選ぶ -->
     <string name="stock_gradient_auto">自動</string>
     <string name="stock_gradient_white">白</string>
@@ -333,6 +310,7 @@
     <!-- v3.3.2: 更新履歴・更新後ポップアップの文面 -->
     <!-- v3.3.4: ボタン復旧・セッション消滅対策・
          更新の軽量化・描画の安定化 -->
+    <string name="update_40b0_changes" formatted="false">## 変更点\n - 不要になったコードを削除し、古い設定の移行処理を整理しました\n - 動作や見た目の変更はありません\n\n詳細はこちら↓↓↓\nhttps://github.com/Uraaaaan/music-widget/releases/tag/v4.0-beta0.0</string>
     <string name="update_336_changes" formatted="false">## 新機能\n - 更新ボタンから、APKを直接ダウンロードできるようにしました\n - 楽天ミュージックを標準の対応アプリに追加しました\n - エラー画面に「エラーをコピーして問い合わせを開く」ボタンを追加しました\n\n## 改善\n - at Musicで1回として数える条件を「曲の長さの60%（曲の長さが取得できないときは60秒）」に変更しました\n - One UI 2×2の下部グラデーション「自動」を反転しました\n - 外部設定のお知らせを、起動するたびに毎回表示できるようにしました\n\n## その他\n - プライバシーポリシーを更新しました\n\n詳細はこちら↓↓↓\nhttps://github.com/Uraaaaan/music-widget/releases/tag/v3.3.6</string>
     <string name="update_335_changes" formatted="false">## バグの修正\n - Apple Musicの再生・停止・前へ・次へボタンが反応しない問題を修正しました\n - at Musicの集計や歌詞表示の細かな不具合を修正しました\n\n## 改善\n - アプリを開くたびに、お知らせなどの外部設定を取得するようにしました\n - 設定 > at Music の「除外した曲」から、記録されている曲を選んで除外できるようにしました\n - 不要なコードやリソースを整理し、動作を軽くしました\n\n## その他\n - プレビュー用のサンプル曲名を変更しました\n - プライバシーポリシーを更新しました\n\n詳細はこちら↓↓↓\nhttps://github.com/Uraaaaan/music-widget/releases/tag/v3.3.5</string>\n    <string name="update_334_changes" formatted="false">## バグの修正\n - Material 3のウィジェットで、歌詞のリアルタイム更新が止まる問題を修正しました\n - ウィジェットの再生・停止・前へ・次へボタンが反応しなくなる問題を修正しました\n - 再生中に音楽アプリを終了したとき、一時停止の表示や再生バーが残る問題を修正しました\n - 明るいジャケットのぼかし背景で、再生バーが見えにくくなる問題を修正しました\n - セッションの切り替えや連打時に、操作先のアプリと表示がずれる問題を修正しました\n\n## 改善\n - ウィジェットの再生バー更新を軽くし、長い曲では更新間隔を自動で調整するようにしました\n - ウィジェットの背景画像の解像度を見直し、動作を軽くしました\n - 通知へのアクセスが未許可のときに、ウィジェットのボタンから案内を開くようにしました\n\n## その他\n - ウィジェットを追加・リサイズした直後の動作を安定化しました\n - 外部設定の描画や更新確認の安定性を高めました\n\n詳細はこちら↓↓↓\nhttps://github.com/Uraaaaan/music-widget/releases/tag/v3.3.4</string>
     <!-- v3.3.3: Material 3 の歌詞更新停止と、再生・停止・前へ・次へボタン無反応の修正 -->
@@ -346,7 +324,6 @@
     <string name="update_dialog_ok">OK</string>
     <string name="update_32_changes" formatted="false">●**よりシンプルなUIへ**\n・UIを刷新\n・適切な文章量へ\n・見つけやすい設定項目\n\n●**待ちに待った新機能**\n・一部のOneUIウィジェットを刷新\n・「at Music」の提供開始\n・歌詞の表示に対応\n\n●**プライバシーを配慮した設計へ**\n・リセット機能を強化\n・プライバシーポリシーの全面刷新\n・セキュリティ機能を追加\n\n・細かなバグを改善</string>
     <!-- v3.2.2: 今回の変更点（更新ダイアログ / 更新履歴。本人指定の文面） -->
-    <string name="update_322_changes" formatted="false">●**機能を追加しました**\n・at Musicの引き継ぎ機能\n\n●**細かなバグを修正しました**\n・RGBカスタムカラーが正しく表示されない事象\n・フローティングツールバーが画面左寄りに表示される事象</string>
 
     <!-- v3.2.1: 前回の変更点（更新履歴の記録用） -->
     <string name="update_321_changes" formatted="false">●**機能を追加しました**\n・One UIウィジェット（2×2）の色をカスタム可能に\n・歌詞表示で間奏を検知できるように改善（※設定 ＞ その他 ＞ ラボ ＞ 間奏を自動検知する からONにしてください）\n●**細かなバグを改善しました**\n・One UIウィジェットの歌詞表示に関するバグ\n・アプリ起動時に「デザイン」タブが開いた状態になるバグ\n・アプリテーマで「カスタム」を選択した際にスライダーの色が正しく表示されないバグ</string>
@@ -368,7 +345,6 @@
     <string name="shape_card_title">形</string>
     <!-- v3.2-bate9: One UI の「ガラス・ぼかし」カード -->
     <string name="texture_card_title">質感</string>
-    <string name="lyric_anim_label">歌詞アニメーション</string>
     <string name="sheet_players_count_subtitle">曲を読み取るアプリ（%1$d/%2$d）</string>
     <!-- v3.2-bate7: タブを廃止したので、スタイル選択の見出しを足した。 -->
     <string name="m3_style_label">スタイル</string>
@@ -450,13 +426,6 @@
 
 
     <!-- v3.2-bate6: One UI のシェイプ -->
-    <string name="shape_standard">標準</string>
-    <string name="shape_leaf_a">リーフA</string>
-    <string name="shape_leaf_b">リーフB</string>
-    <string name="shape_drop_right">右上しずく</string>
-    <string name="shape_drop_left">左上しずく</string>
-    <string name="shape_round">まる</string>
-    <string name="shape_changed">シェイプを「%1$s」にしました</string>
 
     <string name="shape_name_squircle">スクワークル</string>
     <string name="shape_name_round">ラウンデッド</string>

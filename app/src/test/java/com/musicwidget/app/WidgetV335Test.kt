@@ -476,9 +476,10 @@ class WidgetV335Test {
 
     @Test
     fun versionAndChangelogAreForThreeThreeFive() {
-        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
-        assertEquals(68, BuildConfig.VERSION_CODE)
-        assertEquals(R.string.update_336_changes, Changelog.latestRes())
+        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
+        assertEquals(69, BuildConfig.VERSION_CODE)
+        assertEquals(R.string.update_40b0_changes, Changelog.latestRes())
+        assertEquals(R.string.update_336_changes, Changelog.latestRes("3.3.6"))
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         val text = context.getString(R.string.update_335_changes)
         assertTrue(text.contains("Apple Music"))
@@ -488,8 +489,8 @@ class WidgetV335Test {
         assertFalse("内部の検証状況を書いている", text.contains("テスト") || text.contains("検証"))
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
-        assertTrue(gradle.contains("versionCode = 68"))
-        assertTrue(gradle.contains("versionName = \"3.3.6\""))
+        assertTrue(gradle.contains("versionCode = 69"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
     }
 
     @Test

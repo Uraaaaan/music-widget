@@ -3,7 +3,6 @@ package com.musicwidget.app
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,7 +13,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +22,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -43,263 +38,37 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+
 
 /*
  * v2.1-beta3: M3 Expressive の部品。
  *
- *  - 押すと 丸 ↔ 角丸四角 にモーフィングするボタン（バネ物理）
  *  - 2dp の隙間で「上端大丸・中・下端大丸」になるセグメントリスト
  *  - スプリングでぬるっと開くアコーディオンカード
- *  - 下部のフローティング島（One UI | Material 3 ＋ ＋ 歯車）
+ *  - 3タブの下部バー（[MainTabBar]）
  *
  * バネは ComposeTheme.kt の [ExpressiveMotion]（1.5.0 の MotionScheme.expressive()
  * と同じ値）を使う。material3 1.4.0 では MotionScheme が internal のため。
- */
-// ---------------------------------------------------------------- もふボタン --
-
-/**
- * 押している間だけ、丸（50%）↔ 角丸四角（26%）にシェイプモーフィングして
- * ちょっと沈むボタン。[cornerPercent] は普段の角丸（50 = 真円）。
- */
-@Composable
-fun MorphIconButton(
-    iconRes: Int,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
-    cornerPercent: Float = 50f,
-    pressedCornerPercent: Float = 26f,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    tint: Color = MaterialTheme.colorScheme.onSurface
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val corner by animateFloatAsState(
-        targetValue = if (pressed) pressedCornerPercent else cornerPercent,
-        animationSpec = ExpressiveMotion.defaultSpatialSpec(),
-        label = "morphCorner"
-    )
-    // 押すと沈み、離すとバネで少しだけ跳ねて戻る。
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = ExpressiveMotion.pressSpec(),
-        label = "morphScale"
-    )
-    Box(
-        modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(8.dp, RoundedCornerShape(percent = corner.coerceIn(0f, 50f).toInt()))
-            .clip(RoundedCornerShape(percent = corner.coerceIn(0f, 50f).toInt()))
-            .background(container)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(size * 0.43f)
-        )
-    }
-}
-
-// -------------------------------------------------------------- フローティング島 --
-
-/** 下部の島の丸ボタンの直径（dp）。 */
-private val ISLAND_CIRCLE_DP = 52.dp
-
-/** 選ばれているタブが横に伸びたときの幅（dp）。ラベルが入る大きさ。 */
-private val ISLAND_ONE_UI_W_DP = 108.dp
-private val ISLAND_M3_W_DP = 122.dp
-
-/**
- * 下部の島。Nowbar Hub の FloatingIsland と同じ形にした。
  *
- * 2026-12-02 本人の「横バネこの前の天気Appみたいにしてくれない？ Nowbar hubみたいな
- * やつね」を受けて、Hub（`nowbar-hub/.../HubRoot.kt` の `FloatingIsland` /
- * `IslandItem`）の作りをそのまま持ってきた:
- *
- *  - 4つの丸（One UI / Material 3 / ＋ / ⚙）を1つの面に並べる
- *  - **選ばれているタブだけ**が横に伸びてラベルが出る（ほかは正円）
- *  - 幅は硬め・高初速のばね（stiffness 700 / dampingRatio 0.64）で、触った瞬間に
- *    スパッと動き出し、最後に小気味よくプルンと弾む
- *  - 押した瞬間だけ（stiffness 800 / dampingRatio 0.60）で 0.92 倍に縮む
- *
- * 選ばれている面の色も Hub と同じ primary / onPrimary。
- *
- * 2026-12-02 本人の追加指定:「Nowbar hubのバネは触って少し経ってから反応するから嫌」。
- * Hub の `StiffnessLow`（200f）は初速が遅く、ワンテンポ遅れて動き出すように感じる
- * ため、天気アプリ（M3 Expressive）のような **即応 + 最後に弾む** 硬いばねに変えた。
+ * v4.0-beta0.0: 旧「もふボタン」「フローティング島」「サイズチップ」は
+ * 3タブ下部バー刷新（v3.2-bate6）で使われなくなっていたため削除した。
  */
-@Composable
-fun FloatingIsland(state: AppState, modifier: Modifier = Modifier) {
-    val m3 = state.style == WidgetUpdater.Style.M3
-    Surface(
-        modifier = modifier.padding(bottom = 22.dp),
-        shape = RoundedCornerShape(34.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shadowElevation = 14.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            IslandItem(
-                label = "One UI",
-                iconRes = R.drawable.ic_m3shape_squircle,
-                selected = !m3,
-                expandedWidth = ISLAND_ONE_UI_W_DP,
-                contentDescription = "One UI"
-            ) { state.chooseStyle(WidgetUpdater.Style.ONE_UI) }
-            IslandItem(
-                label = "Material 3",
-                iconRes = R.drawable.ic_m3shape_scallop,
-                selected = m3,
-                expandedWidth = ISLAND_M3_W_DP,
-                contentDescription = "Material 3"
-            ) { state.chooseStyle(WidgetUpdater.Style.M3) }
-            IslandItem(
-                label = null,
-                iconRes = R.drawable.ic_add,
-                selected = false,
-                expandedWidth = ISLAND_CIRCLE_DP,
-                contentDescription = state.activity.getString(R.string.cd_add_widget)
-            ) { state.pinCurrentWidget() }
-            IslandItem(
-                label = null,
-                iconRes = R.drawable.ic_settings,
-                selected = false,
-                expandedWidth = ISLAND_CIRCLE_DP,
-                contentDescription = state.activity.getString(R.string.cd_open_settings)
-            ) { state.sheetOpen = true }
-        }
-    }
-}
-
-/**
- * 島の1項目。選ばれているときだけ [expandedWidth] まで横に伸びて [label] を出す。
- * 幅と押し込みは Hub と同じスプリング。
- */
-@Composable
-private fun IslandItem(
-    label: String?,
-    iconRes: Int,
-    selected: Boolean,
-    expandedWidth: Dp,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-
-    // 幅はばねで伸縮。硬め（700）・減衰 0.64 の高初速スプリングにして、
-    // 触った瞬間にラグなく動き出し、最後に小気味よくプルンと弾んで収まる。
-    // （Hub の StiffnessLow=200 は初速が遅く「少し経ってから反応する」と
-    //   2026-12-02 に本人から指摘があった。）
-    val width by animateDpAsState(
-        targetValue = if (selected && label != null) expandedWidth else ISLAND_CIRCLE_DP,
-        animationSpec = spring(
-            dampingRatio = 0.64f,
-            stiffness = 700f
-        ),
-        label = "islandWidth"
-    )
-    // 押した瞬間だけ少し縮む。こちらも硬く速いばねで、指に吸い付くように。
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.60f,
-            stiffness = 800f
-        ),
-        label = "islandPress"
-    )
-
-    Surface(
-        modifier = Modifier
-            .width(width)
-            .height(ISLAND_CIRCLE_DP)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = onClick
-            ),
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(22.dp)
-                )
-                if (label != null) {
-                    AnimatedVisibility(
-                        visible = selected,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        Row {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------- 3タブの下部バー --
 
 /**
@@ -468,51 +237,6 @@ private fun MainTabItem(
                 }
             }
         }
-    }
-}
-
-// ------------------------------------------------------------ サイズチップ --
-
-/**
- * 1×2 〜 2×4 のサイズ切替。選ぶとプレビューの枠がスプリングで伸び縮みする。
- */
-@Composable
-fun SizeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, ExpressiveMotion.pressSpec(), label = "chipScale")
-    val bg by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        label = "chipBg"
-    )
-    val ink by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "chipInk"
-    )
-    Box(
-        modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = ink
-        )
     }
 }
 

@@ -608,8 +608,7 @@ class WidgetV333AuditTest {
             "abort" to body("fun abort() {", "fun armFade()"),
             "markFadeShown" to body("fun markFadeShown(context: Context) {", "fun isFadeActive()"),
             "isFadeActive" to body("fun isFadeActive(): Boolean =", "private val refreshScheduled"),
-            "refreshAfterFade" to body("fun refreshAfterFade(context: Context) {", "fun settleAfterFade"),
-            "settleAfterFade" to body("fun settleAfterFade(context: Context) {", "\n}\n"),
+            "refreshAfterFade" to body("fun refreshAfterFade(context: Context) {", "\n}\n"),
             "resetForTest" to body("internal fun resetForTest() {", "fun consumeFade()")
         )
         for ((name, methodBody) in methods) {

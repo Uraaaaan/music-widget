@@ -3,7 +3,6 @@ package com.musicwidget.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -507,12 +506,6 @@ class AppState(
     // ------------------------------------------------------ v3.2.1 ラボ --
 
     /**
-     * v3.2.1: 「設定 > その他 > ラボ > 間奏を自動検知する」（既定 OFF）。
-     * ON / OFF を変えたら、ウィジェットの歌詞もすぐ塗り直す。
-     */
-    fun interludeDetection(): Boolean = WidgetPrefs.interludeDetection(activity)
-
-    /**
      * v3.3-beta1: 「ラボ > ベータ版にする」。ON にしたら、すぐ新しい版を
      * 調べ直す（プレリリースが見つかれば更新カード・通知に出る）。
      */
@@ -521,11 +514,6 @@ class AppState(
     fun setBetaChannel(enabled: Boolean) {
         WidgetPrefs.setBetaChannel(activity, enabled)
         checkForUpdates()
-        push()
-    }
-
-    fun setInterludeDetection(enabled: Boolean) {
-        WidgetPrefs.setInterludeDetection(activity, enabled)
         push()
     }
 
@@ -786,12 +774,6 @@ class AppState(
         push()
     }
 
-    /** v3.2-bate6: One UI のシェイプ（標準 / リーフA / リーフB / 右上しずく / 左上しずく / まる）。 */
-    fun setOneUiShape(value: String) {
-        WidgetPrefs.setOneUiShape(activity, value)
-        push()
-    }
-
     fun setRim(enabled: Boolean) {
         WidgetPrefs.setGlassRim(activity, enabled)
         push()
@@ -921,7 +903,6 @@ class AppState(
 
     /** いま選んでいるデザインのウィジェットを、ホームに追加するよう頼む。 */
     fun pinCurrentWidget() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val provider = if (style == WidgetUpdater.Style.M3) {
             MaterialMusicWidgetProvider::class.java
         } else {

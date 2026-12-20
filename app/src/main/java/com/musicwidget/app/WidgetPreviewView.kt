@@ -296,7 +296,6 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
         val artShape: String,
         val alpha: Int,
         /** v3.1-beta4: 濃さ（0..300）。100 超は色を沈める。 */
-        val density: Int,
         val bgMode: String,
         val showArtist: Boolean,
         val lines: Int,
@@ -491,7 +490,6 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
             container = container,
             artShape = if (m3) WidgetPrefs.m3ArtShape(context) else M3Style.ART_CIRCLE,
             alpha = alpha,
-            density = densityPercent,
             bgMode = WidgetPrefs.bgMode(context),
             showArtist = showArtist,
             lines = lines,
@@ -688,7 +686,7 @@ class WidgetPreviewView(context: Context) : FrameLayout(context) {
                         i.surfaceW, i.surfaceH,
                         if (i.twoRows) WidgetUpdater.TWO_ROW_RADIUS_DP else null,
                         i.art,
-                        scrim = 0x0C000000 or (WidgetPrefs.densityScrim(i.density) shl 24),
+                        scrim = 0x0C000000,
                         saturation = i.saturation,
                         sourcePx = i.blurSourcePx,
                         radius = i.blurRadius

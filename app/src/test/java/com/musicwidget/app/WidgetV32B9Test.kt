@@ -393,10 +393,10 @@ class WidgetV32B9Test {
             .substringBefore("fun update(context: Context, manager: AppWidgetManager, appWidgetId")
         assertTrue("ウィジェットごとの寸法を使っていない", provider.contains("cellWidthDp(options"))
         assertTrue("ウィジェットごとの options を読んでいない", provider.contains("getAppWidgetOptions(id)"))
-        // 後始末も実寸で組み直す。
-        val settle = src.substringAfter("private fun hideFadeOverlayProvider(")
-            .substringBefore("private fun updateProvider(")
-        assertTrue("後始末が実寸で組み直していない", settle.contains("cellVariant = variantFor(options"))
+        // v4.0-beta0.0: 旧フェード後始末（settleAfterFade / hideFadeOverlay /
+        // hideFadeOverlayProvider）は refreshAfterFade 方式に置き換わって使われて
+        // いなかったため削除した。
+        assertFalse("旧 hideFadeOverlay が残っている", src.contains("hideFadeOverlay"))
     }
 
     @Test
@@ -443,7 +443,6 @@ class WidgetV32B9Test {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         WidgetPrefs.setShowLyrics(activity, true)
         WidgetPrefs.setAlphaPercent(activity, 42)
-        WidgetPrefs.setOneUiShape(activity, OneUiShape.ROUND)
         AppTheme.setMode(activity, AppTheme.MODE_DARK)
         AppTheme.setColor(activity, AppTheme.COLOR_RED)
         LyricsRepository.save(activity, "曲", "歌手", "[00:01.00]歌詞")

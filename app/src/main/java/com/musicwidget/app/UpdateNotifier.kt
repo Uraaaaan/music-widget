@@ -131,7 +131,6 @@ object UpdateNotifier {
     }
 
     private fun ensureChannel(context: Context, manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -145,12 +144,7 @@ object UpdateNotifier {
     }
 
     internal fun buildNotification(context: Context, info: UpdateInfo): android.app.Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            android.app.Notification.Builder(context)
-        }
+        val builder = android.app.Notification.Builder(context, CHANNEL_ID)
         // v3.3.6: 本文の定型文も、直リンクがあるときは「APK のダウンロードが始まる」旨にする。
         val fallback = if (info.apkUrl != null) {
             "タップするとAPKのダウンロードが始まります。"

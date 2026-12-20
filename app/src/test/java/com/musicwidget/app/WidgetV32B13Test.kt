@@ -62,12 +62,12 @@ class WidgetV32B13Test {
     }
 
     @Test
-    fun oldFadeSpeedsAreRewrittenToTheShortOne() {
+    fun oldFadeSpeedsAreIgnoredAndStayShort() {
+        // v4.0-beta0.0: 旧保存値の書き戻しは削除。値に関係なく常に 270ms を返す。
         val store = WidgetPrefs.store(context)
         for (old in listOf(300, 400, 500, 700, 800, 1000)) {
             store.edit().putInt("fade_duration_ms", old).commit()
             assertEquals(270, WidgetPrefs.fadeDurationMs(context))
-            assertEquals(270, store.getInt("fade_duration_ms", 0))
         }
     }
 
@@ -112,7 +112,7 @@ class WidgetV32B13Test {
     }
 
     @Test
-    fun lyricsAreNeverWrittenToDiskAndOldCachesAreDeleted() {
+    fun lyricsAreNeverWrittenToDiskAndOldCachesAreNotUsed() {
         LyricsRepository.resetForTest()
         for (name in listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
@@ -123,21 +123,16 @@ class WidgetV32B13Test {
             "旧キャッシュを取得済みとして使っている",
             LyricsRepository.hasEntry(context, "ラブソングが歌えない", "結束バンド")
         )
-        LyricsRepository.hasEntry(context, "別の曲", "別の歌手")
-        for (name in listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")) {
-            assertTrue(
-                "旧キャッシュ（$name）が消えていない",
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).all.isEmpty()
-            )
-        }
-        // 新しく取得した歌詞も、ディスクには書かれない。
+        // v4.0-beta0.0: 旧キャッシュの掃除（cleanLegacy）は削除した（残っていても読まない）。
+        // 新しく取得した歌詞も、ディスクには書かれない（既存の旧キー1件のまま）。
         NowPlaying.title = "ラブソングが歌えない"
         NowPlaying.artist = "結束バンド"
         LyricsRepository.save(context, "ラブソングが歌えない", "結束バンド", "[00:01.00]だまって聞いて")
         for (name in listOf("lyric_cache", "lyric_cache_v2", "lyric_cache_v3")) {
-            assertTrue(
+            assertEquals(
                 "歌詞がディスク（$name）に書かれている",
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).all.isEmpty()
+                1,
+                context.getSharedPreferences(name, Context.MODE_PRIVATE).all.size
             )
         }
     }
@@ -278,15 +273,10 @@ class WidgetV32B13Test {
 
     @Test
     fun oneUiAlwaysDrawsTheStandardShape() {
-        WidgetPrefs.setOneUiShape(context, OneUiShape.LEAF_A)
-        assertEquals(OneUiShape.STANDARD, WidgetPrefs.oneUiShape(context))
-        assertEquals(
-            "保存値が標準に戻っていない",
-            OneUiShape.STANDARD,
-            WidgetPrefs.store(context).getString("oneui_shape", null)
-        )
-        // 旧値が直接残っていても標準として読む。
+        // v4.0-beta0.0: 旧保存値の書き戻しと setOneUiShape は削除し、常に標準を返す。
         WidgetPrefs.store(context).edit().putString("oneui_shape", OneUiShape.ROUND).commit()
+        assertEquals(OneUiShape.STANDARD, WidgetPrefs.oneUiShape(context))
+        WidgetPrefs.store(context).edit().putString("oneui_shape", OneUiShape.LEAF_A).commit()
         assertEquals(OneUiShape.STANDARD, WidgetPrefs.oneUiShape(context))
     }
 

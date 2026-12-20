@@ -81,15 +81,15 @@ class WidgetV331Test {
 
     @Test
     fun theVersionIsThreeThreeOne() {
-        assertEquals("3.3.6", BuildConfig.VERSION_NAME)
-        assertEquals(68, BuildConfig.VERSION_CODE)
+        assertEquals("4.0-beta0.0", BuildConfig.VERSION_NAME)
+        assertEquals(69, BuildConfig.VERSION_CODE)
         val gradle = File("build.gradle.kts").let { if (it.isFile) it else File("app/build.gradle.kts") }
             .readText()
         // v3.3.4: 版が上がったので、いまの版に合わせる。
-        assertTrue(gradle.contains("versionCode = 68"))
-        assertTrue(gradle.contains("versionName = \"3.3.6\""))
+        assertTrue(gradle.contains("versionCode = 69"))
+        assertTrue(gradle.contains("versionName = \"4.0-beta0.0\""))
         val readme = File("../README.md").readText()
-        assertTrue("README が v3.3.6 になっていない", readme.contains("versionCode 68"))
+        assertTrue("README が v4.0-beta0.0 になっていない", readme.contains("versionCode 69"))
         assertTrue(readme.contains("v3.3.5"))
         // v3.3.2 以前の履歴も残す。
         assertTrue(readme.contains("v3.3.2"))
@@ -100,7 +100,8 @@ class WidgetV331Test {
     fun theChangelogForThreeThreeOneIsConfirmed() {
         assertEquals(R.string.update_331_changes, Changelog.latestRes("3.3.1"))
         // いまの版（3.3.5）の文面。
-        assertEquals(R.string.update_336_changes, Changelog.latestRes())
+        assertEquals(R.string.update_40b0_changes, Changelog.latestRes())
+        assertEquals(R.string.update_336_changes, Changelog.latestRes("3.3.6"))
         assertEquals(R.string.update_334_changes, Changelog.latestRes("3.3.4"))
         assertEquals(R.string.update_333_changes, Changelog.latestRes("3.3.3"))
         // v3.3.2 の文面も残す。
@@ -462,9 +463,13 @@ class WidgetV331Test {
     @Test
     fun announcementsLinkTheNewHostsInBodyAndUrl() {
         val body = "回答はこちら https://forms.gle/abc123 です。Xは https://x.com/demo です。"
-        val segments = AnnouncementGate.bodySegments(body)
-        val links = segments.filterIsInstance<AnnouncementGate.BodySegment.Link>()
-        assertEquals(listOf("https://forms.gle/abc123", "https://x.com/demo"), links.map { it.url })
+        // v4.0-beta0.0: 旧 bodySegments は削除し、annotatedBody のリンク注釈で確認する。
+        val annotated = AnnouncementGate.annotatedBody(
+            body, androidx.compose.ui.graphics.Color(0xFF0000FF), onLink = {}
+        )
+        val links = annotated.getLinkAnnotations(0, annotated.length)
+            .map { (it.item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag }
+        assertEquals(listOf("https://forms.gle/abc123", "https://x.com/demo"), links)
         assertNull("http はリンクにしない", AnnouncementGate.safeUrl("http://forms.gle/abc123"))
         assertNull("443以外のポート", AnnouncementGate.safeUrl("https://forms.gle:8443/abc123"))
         assertNull("IP直指定", AnnouncementGate.safeUrl("https://docs.google.com@1.2.3.4/x"))

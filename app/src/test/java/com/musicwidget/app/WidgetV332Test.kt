@@ -738,19 +738,19 @@ class WidgetV332Test {
         assertTrue("箇条書きが整形されていない", plain.contains("• "))
         assertTrue("太字が消えた", plain.contains("太字"))
         // URL は文字として残り、リンクとして扱われる（判定は同じ許可リスト）。
-        val links = AnnouncementGate.bodySegments(body)
-            .filterIsInstance<AnnouncementGate.BodySegment.Link>()
+        // v4.0-beta0.0: 旧 bodySegments は削除し、annotatedBody のリンク注釈で確認する。
+        val links = text.getLinkAnnotations(0, text.length)
         assertEquals("安全なリンクが消えた", 1, links.size)
-        assertTrue(links[0].url.startsWith("https://docs.google.com/forms/d/e/"))
+        val linkTag = (links[0].item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag
+        assertTrue(linkTag.startsWith("https://docs.google.com/forms/d/e/"))
         // 許可外のホストはリンクにしない（文字のまま）。
         val unsafeBody = "https://evil.example.com/x"
-        assertTrue(
-            AnnouncementGate.bodySegments(unsafeBody)
-                .filterIsInstance<AnnouncementGate.BodySegment.Link>()
-                .isEmpty()
-        )
         val unsafe = AnnouncementGate.annotatedBody(unsafeBody, androidx.compose.ui.graphics.Color(0xFF0000FF)) { opened += it }
         assertTrue("許可外の URL を消している", unsafe.text.contains("https://evil.example.com/x"))
+        assertTrue(
+            "許可外の URL がリンクになっている",
+            unsafe.getLinkAnnotations(0, unsafe.length).isEmpty()
+        )
     }
 
     @Test

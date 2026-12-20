@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- v2.1-beta2: 下部フローティング島の 2 択ボタンの塗り。
-     選択中だけ secondaryContainer で満たし、残りは島の面（透明）に溶かす。 -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true" android:color="?attr/colorSecondaryContainer" />
-    <item android:color="@android:color/transparent" />
-</selector>
