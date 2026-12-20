@@ -548,7 +548,7 @@ private fun PreviewControls(state: AppState, look: Look) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         // v4.0-beta1.0: 左: 「デザイン / カスタム（Coming soon…）」の切り替え。
-        // （以前ここにあった One UI / Material 3 の大きな切替はデザイン選択カードへ统合した）
+        // （以前ここにあった One UI / Material 3 の大きな切替はデザイン選択カードへ統合した）
         DesignModeSwitch(
             selected = state.designMode,
             onSelect = { state.chooseDesignMode(it) },

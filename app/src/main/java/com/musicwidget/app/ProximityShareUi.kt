@@ -148,7 +148,7 @@ internal fun ProximityDetail(state: AppState) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    val format = remember { SimpleDateFormat("MM/dd HH:mm", Locale.JAPAN) }
+                    val format = remember { SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()) }
                     for (entry in encounters) {
                         val track = if (entry.trackTag.isBlank()) {
                             stringRes(R.string.proximity_nearby_unknown_track)

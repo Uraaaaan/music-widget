@@ -423,7 +423,7 @@
     <string name="proximity_nearby_entry">%1$s ・ %2$s</string>
     <string name="proximity_nearby_unknown_track">곡 정보 없음</string>
     <string name="proximity_clear">기록 지우기</string>
-    <string name="proximity_channel_note">Bluetooth 저전력 통신(BLE)을 사용합니다. 배터리를 아끼기 위해 앱을 닫으면 멈춥니다.</string>
+    <string name="proximity_channel_note">Bluetooth 저전력 통신(BLE)을 사용합니다. 배터리를 아끼기 위해 앱 프로세스가 종료되면 멈춥니다.</string>
     <string name="widget_tab_label">Music Widget (Tab)</string>
     <string name="widget_tab_description">태블릿 홈 화면용 대형 위젯. 곡 정보·조작 버튼과 가사(일본어 시)를 표시합니다.</string>
 </resources>

@@ -605,7 +605,7 @@
     <string name="proximity_nearby_entry">%1$s ・ %2$s</string>
     <string name="proximity_nearby_unknown_track">曲情報なし</string>
     <string name="proximity_clear">記録を消す</string>
-    <string name="proximity_channel_note">Bluetooth の近距離通信（BLE）を使います。電池を節約するため、アプリを閉じると止まります。</string>
+    <string name="proximity_channel_note">Bluetooth の近距離通信（BLE）を使います。電池を節約するため、アプリのプロセスが終了すると止まります。</string>
     <string name="widget_tab_label">Music Widget (Tab)</string>
     <string name="widget_tab_description">タブレットのホーム画面向けの大きなウィジェット。曲情報・操作ボタンと歌詞（日本語時）を表示します</string>
 </resources>

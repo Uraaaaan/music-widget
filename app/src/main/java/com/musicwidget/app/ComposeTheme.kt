@@ -116,7 +116,13 @@ private val ExpressiveShapes = Shapes(
  * モーションは全画面で [ExpressiveMotion]。
  */
 @Composable
-fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
+fun WidgetAppTheme(
+    themeVersion: Int,
+    // v4.0-beta1.0: at Music は常に濃色グラデ背景なので、その画面のときだけ
+    // ステータスバーのアイコンを白（濃い背景向け）にする。
+    darkStatusBar: Boolean = false,
+    content: @Composable () -> Unit
+) {
     val context = LocalContext.current
     val activity = context as? Activity
     val dark = runCatching { AppTheme.isNight(context) }.getOrDefault(false)
@@ -214,9 +220,14 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
     val animOnPrimary by animateColorAsState(scheme.onPrimary, colorSpec, label = "themeOnPrimary")
     val animPrimaryContainer by animateColorAsState(scheme.primaryContainer, colorSpec, label = "themePrimaryContainer")
     val animOnPrimaryContainer by animateColorAsState(scheme.onPrimaryContainer, colorSpec, label = "themeOnPrimaryContainer")
+    val animSecondary by animateColorAsState(scheme.secondary, colorSpec, label = "themeSecondary")
+    val animOnSecondary by animateColorAsState(scheme.onSecondary, colorSpec, label = "themeOnSecondary")
     val animSecondaryContainer by animateColorAsState(scheme.secondaryContainer, colorSpec, label = "themeSecondaryContainer")
+    val animOnSecondaryContainer by animateColorAsState(scheme.onSecondaryContainer, colorSpec, label = "themeOnSecondaryContainer")
     val animTertiary by animateColorAsState(scheme.tertiary, colorSpec, label = "themeTertiary")
+    val animOnTertiary by animateColorAsState(scheme.onTertiary, colorSpec, label = "themeOnTertiary")
     val animTertiaryContainer by animateColorAsState(scheme.tertiaryContainer, colorSpec, label = "themeTertiaryContainer")
+    val animOnTertiaryContainer by animateColorAsState(scheme.onTertiaryContainer, colorSpec, label = "themeOnTertiaryContainer")
     val animBackground by animateColorAsState(scheme.background, colorSpec, label = "themeBackground")
     val animOnBackground by animateColorAsState(scheme.onBackground, colorSpec, label = "themeOnBackground")
     val animSurface by animateColorAsState(scheme.surface, colorSpec, label = "themeSurface")
@@ -232,10 +243,14 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
         onPrimary = animOnPrimary,
         primaryContainer = animPrimaryContainer,
         onPrimaryContainer = animOnPrimaryContainer,
+        secondary = animSecondary,
+        onSecondary = animOnSecondary,
         secondaryContainer = animSecondaryContainer,
-        onSecondaryContainer = scheme.onSecondaryContainer,
+        onSecondaryContainer = animOnSecondaryContainer,
         tertiary = animTertiary,
+        onTertiary = animOnTertiary,
         tertiaryContainer = animTertiaryContainer,
+        onTertiaryContainer = animOnTertiaryContainer,
         background = animBackground,
         onBackground = animOnBackground,
         surface = animSurface,
@@ -259,10 +274,12 @@ fun WidgetAppTheme(themeVersion: Int, content: @Composable () -> Unit) {
         val view = LocalView.current
         SideEffect {
             val window = activity.window
-            window.statusBarColor = shownScheme.surface.toArgb()
+            // v4.0-beta1.0: at Music（darkStatusBar）は濃色グラデの背景色に合わせ、
+            // ステータスバーのアイコンを白にする。
+            window.statusBarColor = if (darkStatusBar) 0xFF3A1560.toInt() else shownScheme.surface.toArgb()
             window.navigationBarColor = shownScheme.surface.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
+                isAppearanceLightStatusBars = if (darkStatusBar) false else !dark
                 isAppearanceLightNavigationBars = !dark
             }
         }

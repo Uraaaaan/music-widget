@@ -547,7 +547,9 @@ class WidgetV336Test {
         assertTrue("直リンク時のボタン文言が無い", notice.contains("R.string.update_open_apk"))
         val notifier = source("UpdateNotifier.kt")
         assertTrue("通知のタップ先が直リンクを使っていない", notifier.contains("info.apkUrl ?: info.htmlUrl"))
-        assertEquals("APK をダウンロード", context.getString(R.string.update_open_apk))
+        // v4.0-beta1.0: 多言語化に伴い、このテストの qualifiers（英語）では英語の訳も返る。
+        val openApk = context.getString(R.string.update_open_apk)
+        assertTrue(openApk == "APK をダウンロード" || openApk == "Download APK")
         val manifest = File("src/main/AndroidManifest.xml").let { if (it.isFile) it else File("app/src/main/AndroidManifest.xml") }.readText()
         assertFalse(
             "インストール権限を追加している",

@@ -38,8 +38,19 @@ import java.util.zip.CRC32
  */
 object ProximityProtocol {
 
-    /** 16-bit UUID として扱われるカスタムサービスUUID（Bluetooth の base UUID）。 */
-    const val SERVICE_UUID_STRING = "0000f1d0-0000-1000-8000-00805f9b34fb"
+    /**
+     * この機能専用のランダムな 128-bit UUID（UUIDv4 を固定値として使用）。
+     *
+     * v4.0-beta1.0 修正: 以前は 16-bit の 0xF1D0 を使っていたが、FIDO Alliance の
+     * セキュリティキー等で使われている UUID と衝突するおそれがあったため、
+     * 他と重ならない独自の 128-bit UUID へ変更した。
+     *
+     * 13バイトのペイロードと合わせて 2（長さ・種別）+ 16（UUID）+ 13 = 31 バイトに収め、
+     * 旧来の広告パケットの上限（31バイト）にちょうど収まるようにしているため、
+     * Service UUID のリストには入れず Service Data の中だけに含める（接続しない広告では
+     * Flags は付かない）。スキャン側も Service Data の UUID と先頭の版バイトで絞り込む。
+     */
+    const val SERVICE_UUID_STRING = "db9cd72c-6012-4254-8447-b3d62b088e17"
     val SERVICE_UUID: UUID = UUID.fromString(SERVICE_UUID_STRING)
 
     const val VERSION = 1
@@ -245,10 +256,27 @@ object ProximityShare {
     private var ephemeral: ByteArray = ProximityProtocol.randomEphemeral()
     private var ephemeralCreatedAtMs = 0L
 
-    private val rotateTask = Runnable {
-        if (!running) return@Runnable
-        rotateEphemeral(System.currentTimeMillis())
-        restartAdvertising()
+    /** すれ違いの記録の読み書きを1つずつ行うためのロック。 */
+    private val encounterLock = Any()
+
+    private val rotateTask: Runnable = object : Runnable {
+        override fun run() {
+            if (!running) return
+            rotateEphemeral(System.currentTimeMillis())
+            // v4.0-beta1.0 修正: 5分ごとに繰り返し作り直す（以前は1回で止まっていた）。
+            val ok = restartAdvertising()
+            if (!ok) {
+                onRuntimeFailure()
+                return
+            }
+            if (running) {
+                try {
+                    mainHandler.postDelayed(this, ProximityProtocol.ROTATE_MS)
+                } catch (t: Throwable) {
+                    // 予約できなくても動き続ける。
+                }
+            }
+        }
     }
 
     internal fun currentEphemeralHex(): String =
@@ -360,17 +388,41 @@ object ProximityShare {
     fun onTrackChanged(context: Context) {
         if (!running) return
         try {
-            restartAdvertising()
+            if (!restartAdvertising()) onRuntimeFailure()
         } catch (t: Throwable) {
-            // 次のローテーションで追いつく。
+            onRuntimeFailure()
+        }
+    }
+
+    /**
+     * 広告・スキャンが実行時に失敗したときの後始末（v4.0-beta1.0 追加）。
+     * 失敗したまま「ON・動作中」に見え続けないよう、停止して設定も OFF に戻す。
+     */
+    private fun onRuntimeFailure() {
+        try {
+            mainHandler.post {
+                val app = appContext
+                if (app != null) {
+                    try {
+                        prefs(app).edit().putBoolean(KEY_ENABLED, false).apply()
+                    } catch (t: Throwable) {
+                        // 保存できなくても停止はする。
+                    }
+                }
+                stopInternal(cancelRotation = true)
+            }
+        } catch (t: Throwable) {
+            // メインスレッドへ戻せなくても、その場で止める。
+            stopInternal(cancelRotation = true)
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun restartAdvertising() {
-        val app = appContext ?: return
-        if (!running || !hasPermissions(app)) return
-        val adapter = bluetoothAdapter(app) ?: return
+    private fun restartAdvertising(): Boolean {
+        val app = appContext ?: return false
+        if (!running || !hasPermissions(app)) return false
+        val adapter = bluetoothAdapter(app) ?: return false
+        if (!adapter.isEnabled) return false
         try {
             advertiseCallback?.let { advertiser?.stopAdvertising(it) }
         } catch (t: Throwable) {
@@ -378,7 +430,7 @@ object ProximityShare {
         }
         advertiseCallback = null
         advertiser = null
-        startAdvertising(adapter)
+        return startAdvertising(adapter)
     }
 
     @SuppressLint("MissingPermission")
@@ -392,9 +444,10 @@ object ProximityShare {
                 .setTimeout(0)
                 .build()
             val uuid = ParcelUuid(ProximityProtocol.SERVICE_UUID)
+            // v4.0-beta1.0 修正: 128-bit UUID は Service Data にだけ含める
+            // （Service UUID リストにも入れると 31 バイトの上限を超えて失敗するため）。
             val data = AdvertiseData.Builder()
                 .setIncludeDeviceName(false)
-                .addServiceUuid(uuid)
                 .addServiceData(uuid, currentPayload())
                 .build()
             val callback = object : AdvertiseCallback() {
@@ -404,6 +457,9 @@ object ProximityShare {
 
                 override fun onStartFailure(errorCode: Int) {
                     Log.i(TAG, "advertise failed code=$errorCode")
+                    DiagnosticLog.add("proximity", "advertise failed code=$errorCode")
+                    // v4.0-beta1.0 修正: 非同期の失敗でも ON のままにしない。
+                    onRuntimeFailure()
                 }
             }
             advertiser = adv
@@ -420,8 +476,13 @@ object ProximityShare {
     private fun startScanning(adapter: BluetoothAdapter): Boolean {
         return try {
             val sc = adapter.bluetoothLeScanner ?: return false
+            // v4.0-beta1.0 修正: Service UUID リストではなく Service Data の UUID と
+            // 先頭の版バイト（1）で絞り込む。
             val filter = ScanFilter.Builder()
-                .setServiceUuid(ParcelUuid(ProximityProtocol.SERVICE_UUID))
+                .setServiceData(
+                    ParcelUuid(ProximityProtocol.SERVICE_UUID),
+                    byteArrayOf(ProximityProtocol.VERSION.toByte())
+                )
                 .build()
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
@@ -438,6 +499,9 @@ object ProximityShare {
 
                 override fun onScanFailed(errorCode: Int) {
                     Log.i(TAG, "scan failed code=$errorCode")
+                    DiagnosticLog.add("proximity", "scan failed code=$errorCode")
+                    // v4.0-beta1.0 修正: 非同期の失敗でも ON のままにしない。
+                    onRuntimeFailure()
                 }
             }
             scanner = sc
@@ -469,44 +533,50 @@ object ProximityShare {
 
     // ------------------------------------------------------------ 記録 --//
 
-    fun encounters(context: Context, nowMs: Long = System.currentTimeMillis()): List<ProximityProtocol.Encounter> {
-        val stored = try {
-            ProximityProtocol.parseEncounters(encounterPrefs(context).getString(KEY_ENCOUNTERS, ""))
-        } catch (t: Throwable) {
-            emptyList()
-        }
-        val pruned = ProximityProtocol.prune(stored, nowMs, ENCOUNTER_TTL_MS, MAX_ENCOUNTERS)
-        if (pruned != stored) {
-            try {
-                encounterPrefs(context).edit()
-                    .putString(KEY_ENCOUNTERS, ProximityProtocol.formatEncounters(pruned)).apply()
+    fun encounters(context: Context, nowMs: Long = System.currentTimeMillis()): List<ProximityProtocol.Encounter> =
+        synchronized(encounterLock) {
+            val stored = try {
+                ProximityProtocol.parseEncounters(encounterPrefs(context).getString(KEY_ENCOUNTERS, ""))
             } catch (t: Throwable) {
-                // 書き戻せなくても表示はできる。
+                emptyList()
             }
+            val pruned = ProximityProtocol.prune(stored, nowMs, ENCOUNTER_TTL_MS, MAX_ENCOUNTERS)
+            if (pruned != stored) {
+                try {
+                    encounterPrefs(context).edit()
+                        .putString(KEY_ENCOUNTERS, ProximityProtocol.formatEncounters(pruned)).apply()
+                } catch (t: Throwable) {
+                    // 書き戻せなくても表示はできる。
+                }
+            }
+            pruned
         }
-        return pruned
-    }
 
     internal fun recordEncounter(
         context: Context,
         encounter: ProximityProtocol.Encounter,
         nowMs: Long = System.currentTimeMillis()
     ) {
-        try {
-            val prefs = encounterPrefs(context)
-            val stored = ProximityProtocol.parseEncounters(prefs.getString(KEY_ENCOUNTERS, ""))
-            val next = ProximityProtocol.addEncounter(stored, encounter, nowMs, ENCOUNTER_TTL_MS, MAX_ENCOUNTERS)
-            prefs.edit().putString(KEY_ENCOUNTERS, ProximityProtocol.formatEncounters(next)).apply()
-        } catch (t: Throwable) {
-            // 記録できなくても通信は続ける。
+        // v4.0-beta1.0 修正: BLE コールバックからの連続検出で記録を取りこぼさないよう排他する。
+        synchronized(encounterLock) {
+            try {
+                val prefs = encounterPrefs(context)
+                val stored = ProximityProtocol.parseEncounters(prefs.getString(KEY_ENCOUNTERS, ""))
+                val next = ProximityProtocol.addEncounter(stored, encounter, nowMs, ENCOUNTER_TTL_MS, MAX_ENCOUNTERS)
+                prefs.edit().putString(KEY_ENCOUNTERS, ProximityProtocol.formatEncounters(next)).apply()
+            } catch (t: Throwable) {
+                // 記録できなくても通信は続ける。
+            }
         }
     }
 
     fun clearEncounters(context: Context) {
-        try {
-            encounterPrefs(context).edit().clear().apply()
-        } catch (t: Throwable) {
-            // ignore
+        synchronized(encounterLock) {
+            try {
+                encounterPrefs(context).edit().clear().apply()
+            } catch (t: Throwable) {
+                // ignore
+            }
         }
     }
 

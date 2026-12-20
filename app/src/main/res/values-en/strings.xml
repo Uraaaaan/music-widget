@@ -423,7 +423,7 @@
     <string name="proximity_nearby_entry">%1$s · %2$s</string>
     <string name="proximity_nearby_unknown_track">No song info</string>
     <string name="proximity_clear">Clear records</string>
-    <string name="proximity_channel_note">Uses Bluetooth Low Energy (BLE). To save battery, it stops when the app is closed.</string>
+    <string name="proximity_channel_note">Uses Bluetooth Low Energy (BLE). To save battery, it stops when the app process ends.</string>
     <string name="widget_tab_label">Music Widget (Tab)</string>
     <string name="widget_tab_description">Large widget for tablet home screens. Shows song info, controls and lyrics (Japanese only).</string>
 </resources>

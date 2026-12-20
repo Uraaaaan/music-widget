@@ -61,7 +61,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppRoot(state: AppState) {
-    WidgetAppTheme(themeVersion = state.themeVersion) {
+    WidgetAppTheme(
+        themeVersion = state.themeVersion,
+        // v4.0-beta1.0: at Music の濃色グラデ背景ではステータスバーのアイコンを白にする。
+        darkStatusBar = state.route == Route.MAIN && state.tab == MainTab.MUSIC_NOW
+    ) {
         val annoContext = LocalContext.current
         val background = MaterialTheme.colorScheme.surface
         Surface(Modifier.fillMaxSize(), color = background) {

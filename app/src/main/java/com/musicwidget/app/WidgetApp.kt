@@ -44,6 +44,18 @@ class WidgetApp : Application() {
      */
     private var languageResources: Resources? = null
     private var languageResourcesSetting: String? = null
+    private var languageResourcesConfigKey: String? = null
+
+    /** v4.0-beta1.0 修正: ダークモード・文字サイズ・画面密度の変化でも包んだ資源を作り直す。 */
+    private fun configKey(config: Configuration): String =
+        "${config.uiMode}|${config.fontScale}|${config.densityDpi}|${config.screenWidthDp}|${config.screenHeightDp}"
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        languageResources = null
+        languageResourcesSetting = null
+        languageResourcesConfigKey = null
+        super.onConfigurationChanged(newConfig)
+    }
 
     override fun getResources(): Resources {
         val base = super.getResources()
@@ -51,7 +63,10 @@ class WidgetApp : Application() {
             val setting = AppLanguage.setting(this)
             if (setting == AppLanguage.SYSTEM) return base
             val locale = AppLanguage.localeFor(setting) ?: return base
-            if (languageResources != null && languageResourcesSetting == setting) {
+            val key = configKey(base.configuration)
+            if (languageResources != null && languageResourcesSetting == setting &&
+                languageResourcesConfigKey == key
+            ) {
                 return languageResources!!
             }
             val config = Configuration(base.configuration)
@@ -60,6 +75,7 @@ class WidgetApp : Application() {
             val wrapped = baseContext.createConfigurationContext(config).resources
             languageResources = wrapped
             languageResourcesSetting = setting
+            languageResourcesConfigKey = key
             wrapped
         } catch (t: Throwable) {
             base

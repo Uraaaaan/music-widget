@@ -961,9 +961,11 @@ class WidgetV321Test {
                 "・アプリテーマで「カスタム」を選択した際にスライダーの色が正しく表示されないバグ",
             context.getString(R.string.update_321_changes)
         )
-        assertEquals(
-            "**v" + BuildConfig.VERSION_NAME + "へ更新しました**",
-            context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME)
+        // v4.0-beta1.0: 多言語化に伴い、このテストの qualifiers（英語）では英語の訳も返る。
+        val updateTitle = context.getString(R.string.update_dialog_title, BuildConfig.VERSION_NAME)
+        assertTrue(
+            updateTitle == "**v" + BuildConfig.VERSION_NAME + "へ更新しました**" ||
+                updateTitle == "**Updated to v" + BuildConfig.VERSION_NAME + "**"
         )
     }
 

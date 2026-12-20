@@ -3,6 +3,8 @@ package com.musicwidget.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.session.PlaybackState
+import android.os.SystemClock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -490,6 +492,111 @@ class WidgetV40Beta1Test {
         // Robolectric でも RemoteViews を組み立てられる。
         val views = TabWidgetUpdater.buildViews(context)
         assertNotNull(views)
+    }
+
+    // ------------------------------------------- 修正後の回帰テスト（監査指摘） --//
+
+    @Test
+    fun proximityRotationRepeatsAndUsesCustom128BitUuid() {
+        val src = source("ProximityShare.kt")
+        // 5分ごとのローテーションが1回で止まらない（次回の予約をやり直す）。
+        assertTrue(src.contains("postDelayed(this, ProximityProtocol.ROTATE_MS)"))
+        // FIDO などの既存 16-bit UUID（0xF1D0）を使わない独自の 128-bit UUID。
+        assertNotEquals("0000f1d0-0000-1000-8000-00805f9b34fb", ProximityProtocol.SERVICE_UUID_STRING)
+        assertFalse(ProximityProtocol.SERVICE_UUID_STRING.endsWith("-0000-1000-8000-00805f9b34fb"))
+        assertEquals(4, ProximityProtocol.SERVICE_UUID_STRING.count { it == '-' })
+        // 128-bit UUID は Service Data にだけ入れ、31バイトに収める。
+        assertTrue(src.contains(".addServiceData(uuid, currentPayload())"))
+        assertFalse("Service UUID リストにも入れると31バイトを超える", src.contains(".addServiceUuid("))
+        assertTrue(src.contains(".setServiceData("))
+        assertFalse("スキャンも Service UUID リストでは一致しない", src.contains(".setServiceUuid("))
+        // 非同期の失敗で ON のままにしない。
+        assertTrue(src.contains("onRuntimeFailure()"))
+        assertTrue(src.contains("synchronized(encounterLock)"))
+    }
+
+    @Test
+    fun sleepTimerPauseNeverTogglesPlaybackBackOn() {
+        val actions = PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PLAY_PAUSE
+        fun state(code: Int) = PlaybackState.Builder()
+            .setState(code, 10_000L, 1f, SystemClock.elapsedRealtime())
+            .setActions(actions)
+            .build()
+
+        val paused = FakeSleepControls(NowPlaying.SPOTIFY_PACKAGE, state(PlaybackState.STATE_PAUSED))
+        try {
+            MediaActionReceiver.controlsProvider = { paused }
+            assertFalse("一時停止中は何もしない", MediaActionReceiver.pauseForSleepTimer(context))
+            assertTrue("一時停止中に play を呼んではいけない", paused.calls.isEmpty())
+
+            val playing = FakeSleepControls(NowPlaying.SPOTIFY_PACKAGE, state(PlaybackState.STATE_PLAYING))
+            MediaActionReceiver.controlsProvider = { playing }
+            NowPlaying.isPlaying = true
+            assertTrue("再生中は pause を送る", MediaActionReceiver.pauseForSleepTimer(context))
+            assertEquals(listOf("pause"), playing.calls)
+            assertFalse("一時停止後は停止表示", NowPlaying.isPlaying)
+        } finally {
+            MediaActionReceiver.resetControlsProviderForTest()
+        }
+
+        // Apple Music は「一時停止 / Pause」の Action だけを選び、「再生 / Play」は選ばない。
+        assertTrue(MediaActionReceiver.matchesApplePauseTitle("一時停止"))
+        assertTrue(MediaActionReceiver.matchesApplePauseTitle("Pause"))
+        assertFalse(MediaActionReceiver.matchesApplePauseTitle("再生"))
+        assertFalse(MediaActionReceiver.matchesApplePauseTitle("Play"))
+        assertFalse(MediaActionReceiver.matchesApplePauseTitle("前のアイテム"))
+        val playOnly = listOf(
+            MusicNotificationListener.NotificationActionEntry(0, "再生", null),
+            MusicNotificationListener.NotificationActionEntry(1, "再生", null)
+        )
+        assertNull(
+            "再生の Action しか無いときに選んではいけない",
+            MediaActionReceiver.selectApplePauseAction(playOnly)
+        )
+        val withPause = listOf(
+            MusicNotificationListener.NotificationActionEntry(0, "前のアイテム", null),
+            MusicNotificationListener.NotificationActionEntry(1, "一時停止", null),
+            MusicNotificationListener.NotificationActionEntry(2, "次のアイテム", null)
+        )
+        assertEquals(1, MediaActionReceiver.selectApplePauseAction(withPause)?.index)
+    }
+
+    @Test
+    fun languageSwitchAndWidgetCacheAndThemeFixesAreWiredUp() {
+        val appState = source("AppState.kt")
+        assertTrue(appState.contains("WidgetUpdater.updateAllAsync(activity)"))
+        assertTrue(appState.contains("TabWidgetUpdater.updateAll(activity)"))
+        val app = source("WidgetApp.kt")
+        assertTrue(app.contains("override fun onConfigurationChanged(newConfig: Configuration)"))
+        assertTrue(app.contains("configKey(base.configuration)"))
+        assertTrue(app.contains("config.uiMode"))
+        assertTrue(app.contains("config.fontScale"))
+        val theme = source("ComposeTheme.kt")
+        assertTrue(theme.contains("animOnSecondaryContainer"))
+        assertTrue(theme.contains("animOnTertiaryContainer"))
+        assertTrue(theme.contains("darkStatusBar: Boolean = false"))
+        assertTrue(source("AppRoot.kt").contains("darkStatusBar = state.route == Route.MAIN && state.tab == MainTab.MUSIC_NOW"))
+        // for Tab ウィジェットのジャケットが最小高さ 110dp に収まる。
+        val layout = File("src/main/res/layout/widget_tab.xml").readText()
+        assertFalse(layout.contains("android:layout_width=\"124dp\""))
+        assertTrue(layout.contains("android:layout_width=\"86dp\""))
+        assertTrue(layout.contains("android:padding=\"8dp\""))
+        // 「アプリを閉じると止まる」ではなくプロセス終了で止まる（実装と一致）。
+        assertTrue(context.getString(R.string.proximity_channel_note).contains("プロセスが終了すると"))
+        // コメントの簡体字混入を直している。
+        assertFalse(source("MainScreen.kt").contains("统合"))
+    }
+
+    private class FakeSleepControls(
+        override val packageName: String,
+        override val playbackState: PlaybackState?
+    ) : MediaActionReceiver.PlayerControls {
+        val calls = mutableListOf<String>()
+        override fun play() { calls.add("play") }
+        override fun pause() { calls.add("pause") }
+        override fun skipToNext() { calls.add("next") }
+        override fun skipToPrevious() { calls.add("prev") }
     }
 
     // ------------------------------------------------- プライバシーポリシー --//

@@ -464,6 +464,18 @@ class AppState(
     /** 設定 > 言語。保存して画面を作り直す（タブ・ルートは保存値から戻る）。 */
     fun setAppLanguage(value: String) {
         AppLanguage.setSetting(activity, value)
+        // v4.0-beta1.0 修正: 言語を変えたら、配置済みのウィジェット（日本語以外では
+        // 歌詞を出さない等）もすぐに新しい言語で描き直す。
+        try {
+            WidgetUpdater.updateAllAsync(activity)
+        } catch (t: Throwable) {
+            // 更新できなくても言語切替は続ける。
+        }
+        try {
+            TabWidgetUpdater.updateAll(activity)
+        } catch (t: Throwable) {
+            // for Tab ウィジェットが無い・更新できなくても続ける。
+        }
         try {
             activity.recreate()
         } catch (t: Throwable) {

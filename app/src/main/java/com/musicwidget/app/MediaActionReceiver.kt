@@ -211,6 +211,43 @@ class MediaActionReceiver : BroadcastReceiver() {
         }
 
         /**
+         * v4.0-beta1.0: おやすみタイマー用。Apple Music の通知 Action から
+         * 「一時停止」のものだけを選ぶ（再生の Action は選ばない）。
+         */
+        internal fun matchesApplePauseTitle(title: String?): Boolean {
+            val text = title?.trim()?.lowercase(Locale.ROOT) ?: return false
+            if (text.isEmpty()) return false
+            val prev = text.contains("前") || text.contains("prev")
+            val next = text.contains("次") || text.contains("next") ||
+                (text.contains("skip") && !prev)
+            if (prev || next) return false
+            return text.contains("一時停止") || PAUSE_WORD.containsMatchIn(text)
+        }
+
+        /**
+         * v4.0-beta1.0: おやすみタイマー用の Apple Music 通知 Action 選択。
+         * タイトルが「一時停止 / Pause」のものを優先し、見つからないときは
+         * 再生中の並び（0=前 / 1=一時停止・再生 / 2=次）の 1 を使う。
+         */
+        internal fun selectApplePauseAction(
+            actions: List<MusicNotificationListener.NotificationActionEntry>
+        ): MusicNotificationListener.NotificationActionEntry? {
+            if (actions.isEmpty()) return null
+            actions.firstOrNull { matchesApplePauseTitle(it.title) }?.let { return it }
+            // 「再生」の Action しか無い（一時停止中に再生へ戻す通知）ときは選ばない。
+            val hasPlayTitle = actions.any { entry ->
+                val text = entry.title?.trim()?.lowercase(Locale.ROOT) ?: ""
+                text.isNotEmpty() && !matchesApplePauseTitle(entry.title) &&
+                    (text.contains("再生") || PLAY_WORD.containsMatchIn(text))
+            }
+            if (hasPlayTitle) return null
+            if (actions.size >= 3) {
+                return actions.firstOrNull { it.index == 1 } ?: actions.getOrNull(1)
+            }
+            return null
+        }
+
+        /**
          * v3.3.5: Apple Music の通知 Action の PendingIntent を送る。
          *
          * API 34+ は送信側の BAL opt-in を付けて送り、失敗したら opt-in なしで
@@ -399,11 +436,82 @@ class MediaActionReceiver : BroadcastReceiver() {
         }
 
         /**
-         * v4.0-beta1.0: おやすみタイマー用の一時停止。再生中のときに呼ぶ
-         * （既存のトグル経路 = Apple Music は通知 Action、ほかは transportControls）。
+         * v4.0-beta1.0 修正: おやすみタイマー用の一時停止。
+         *
+         * 以前はトグル（ACTION_TOGGLE）を呼んでいたため、一時停止中の曲変更や
+         * 手動停止との競合で**再生を再開してしまう**ことがあった。
+         * ここでは必ず「一時停止」だけを行い、再生中でなければ何もしない。
+         *  - Apple Music: 通知 Action の「一時停止 / Pause」を優先（無ければ並びの 1）。
+         *    送れないときだけ transportControls.pause() を試す。
+         *  - ほかのアプリ: transportControls.pause() のみ。
+         *  - セッションが無い・失敗時に音楽アプリを起動するフォールバックはしない。
+         *
+         * @return 一時停止を送れたら true
          */
-        internal fun pauseForSleepTimer(context: Context) {
-            handleAction(context, WidgetUpdater.ACTION_TOGGLE)
+        internal fun pauseForSleepTimer(context: Context): Boolean {
+            val app = context.applicationContext
+            val controls = try {
+                controlsProvider(app)
+            } catch (t: Throwable) {
+                Log.i(TAG, "sleep pause controller lookup failed: ${t.javaClass.simpleName}")
+                null
+            } ?: return false
+            val state = controls.playbackState
+            if (!isValidState(state)) return false
+            val playing = NowPlaying.isPlayingState(state?.state) ||
+                (NowPlaying.isOptimisticHold() && NowPlaying.isPlaying)
+            if (!playing) return false
+            DiagnosticLog.add("action", "sleep pause pkg=${controls.packageName} state=${state?.state}")
+
+            fun afterPause() {
+                NowPlaying.markToggled(false)
+                WidgetUpdater.updateAllAsync(app)
+                try {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        try {
+                            NowPlaying.refresh(app)
+                            WidgetUpdater.updateAllAsync(app)
+                        } catch (t: Throwable) {
+                            // 次の更新で追いつく。
+                        }
+                    }, REFRESH_DELAY_MS)
+                } catch (t: Throwable) {
+                    // 予約できなくても表示は更新済み。
+                }
+            }
+
+            if (controls.packageName == NowPlaying.APPLE_MUSIC_PACKAGE) {
+                val actions = try {
+                    appleActionsProvider.invoke()
+                } catch (t: Throwable) {
+                    Log.i(TAG, "sleep apple actions lookup failed: ${t.javaClass.simpleName}")
+                    null
+                }
+                val chosen = actions?.let { selectApplePauseAction(it) }
+                val pending = chosen?.pendingIntent
+                if (chosen != null && pending != null) {
+                    val sent = sendAppleNotificationAction(app, pending)
+                    DiagnosticLog.add(
+                        "action",
+                        "sleep apple pause idx=${chosen.index} title=${DiagnosticLog.sanitizeActionTitle(chosen.title)} sent=$sent"
+                    )
+                    if (sent) {
+                        afterPause()
+                        return true
+                    }
+                }
+                DiagnosticLog.add("action", "sleep apple pause unavailable; try transport")
+            }
+
+            return try {
+                controls.pause()
+                afterPause()
+                true
+            } catch (t: Throwable) {
+                Log.i(TAG, "sleep pause failed: ${t.javaClass.simpleName}")
+                DiagnosticLog.add("action", "sleep pause failed: ${t.javaClass.simpleName}")
+                false
+            }
         }
 
         /**

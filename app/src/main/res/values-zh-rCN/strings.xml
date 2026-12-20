@@ -423,7 +423,7 @@
     <string name="proximity_nearby_entry">%1$s ・ %2$s</string>
     <string name="proximity_nearby_unknown_track">无歌曲信息</string>
     <string name="proximity_clear">清除记录</string>
-    <string name="proximity_channel_note">使用蓝牙低功耗（BLE）。为节省电量，关闭应用后会停止。</string>
+    <string name="proximity_channel_note">使用蓝牙低功耗（BLE）。为节省电量，应用进程结束后会停止。</string>
     <string name="widget_tab_label">Music Widget (Tab)</string>
     <string name="widget_tab_description">适用于平板主屏幕的大尺寸小组件。显示歌曲信息、操作按钮和歌词（仅日语）。</string>
 </resources>

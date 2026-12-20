@@ -9,12 +9,14 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/widget_tab_bg"
-    android:padding="16dp">
+    android:padding="8dp">
 
+    <!-- v4.0-beta1.0 修正: 最小サイズ 4×2（高さ 110dp）でも上下が欠けないように
+         ジャケット・余白・文字サイズ・ボタンを 110dp に収めた。 -->
     <ImageView
         android:id="@+id/tab_art"
-        android:layout_width="124dp"
-        android:layout_height="124dp"
+        android:layout_width="86dp"
+        android:layout_height="86dp"
         android:layout_gravity="center_vertical"
         android:scaleType="centerCrop"
         android:src="@drawable/art_placeholder_m3_square"
@@ -24,7 +26,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:orientation="vertical"
         android:gravity="center_vertical">
 
@@ -35,7 +37,7 @@
             android:fontFamily="sans-serif-medium"
             android:text="@string/widget_idle_title"
             android:textColor="#FF1B1B1F"
-            android:textSize="22sp"
+            android:textSize="18sp"
             android:maxLines="1"
             android:ellipsize="end"
             android:includeFontPadding="false" />
@@ -47,7 +49,7 @@
             android:layout_marginTop="2dp"
             android:fontFamily="sans-serif"
             android:textColor="#FF5B5568"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end"
             android:includeFontPadding="false" />
@@ -56,8 +58,8 @@
             android:id="@+id/tab_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
-            android:layout_marginTop="10dp"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
             android:max="1000"
             android:progress="0"
             android:progressTint="#FF7C4DFF"
@@ -66,32 +68,32 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
             <ImageButton
                 android:id="@+id/tab_prev"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:background="@drawable/widget_tab_btn_bg"
                 android:src="@drawable/ic_tab_previous"
                 android:contentDescription="@string/cd_previous" />
 
             <ImageButton
                 android:id="@+id/tab_toggle"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:layout_marginStart="10dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/widget_tab_play_bg"
                 android:src="@drawable/ic_play"
                 android:contentDescription="@string/cd_toggle" />
 
             <ImageButton
                 android:id="@+id/tab_next"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:layout_marginStart="10dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/widget_tab_btn_bg"
                 android:src="@drawable/ic_tab_next"
                 android:contentDescription="@string/cd_next" />
@@ -103,7 +105,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1.1"
-            android:layout_marginStart="16dp"
+            android:layout_marginStart="12dp"
             android:orientation="vertical"
             android:gravity="center_vertical"
             android:visibility="gone">
