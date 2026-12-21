@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.application") version "8.13.2" apply false
+    id("com.android.application") version "9.5.3" apply false
     id("org.jetbrains.kotlin.android") version "2.2.20" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.20" apply false
     // v3.2: 依存ライブラリの既知の脆弱性を調べる（dependencyCheckAnalyze）。
