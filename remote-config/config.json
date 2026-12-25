@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "configVersion": 15,
+  "generatedAt": "2026-12-22T13:31:49Z",
+  "expiresAt": "2027-03-13T00:00:00Z",
+  "minAppVersionCode": 56,
+  "colorPresets": [],
+  "labSettings": {
+    "interlude_intro_ms": 2000,
+    "interlude_gap_ms": 8000,
+    "interlude_hold_ms": 6000,
+    "interlude_switch_before_next_ms": 2500
+  },
+  "tips": [
+    {
+      "id": "shape_grid",
+      "title": "形は5列のグリッドから",
+      "body": "デザイン > 形で、枠・ジャケット・ボタンの形を24種類から選べます。",
+      "order": 1,
+      "target": "shape",
+      "condition": "always"
+    },
+    {
+      "id": "full_cover",
+      "title": "全面ジャケット",
+      "body": "デザインで「全面ジャケット」を選ぶと、写真だけのウィジェットになります。曲名は設定で出せます。横長・縦長でも形は歪みません。",
+      "order": 2,
+      "target": "design",
+      "condition": "always"
+    }
+  ],
+  "lyricsTiming": {
+    "introThresholdMs": 2000,
+    "gapThresholdMs": 8000,
+    "holdMs": 6000,
+    "switchBeforeNextMs": 2500,
+    "fadeMs": 250,
+    "offsetMs": 0,
+    "refreshIntervalMs": 1000
+  },
+  "supportedApps": [
+    {
+      "packageName": "jp.co.rakuten.music",
+      "displayName": "楽天ミュージック",
+      "enabled": true,
+      "metadataStrategy": "media_session"
+    }
+  ],
+  "titleNormalization": [
+    {
+      "id": "default_title_rules",
+      "target": "title",
+      "rules": [
+        {
+          "operation": "trim"
+        },
+        {
+          "operation": "collapse_whitespace"
+        },
+        {
+          "operation": "remove_suffix",
+          "value": " - Remastered"
+        },
+        {
+          "operation": "replace_literal",
+          "from": "feat.",
+          "to": "ft."
+        }
+      ]
+    },
+    {
+      "id": "default_artist_rules",
+      "target": "artist",
+      "rules": [
+        {
+          "operation": "trim"
+        },
+        {
+          "operation": "collapse_whitespace"
+        },
+        {
+          "operation": "remove_parenthetical_containing",
+          "value": "feat"
+        }
+      ]
+    }
+  ],
+  "lyricsNormalization": [
+    {
+      "id": "default_lyrics_rules",
+      "target": "lyrics",
+      "rules": [
+        {
+          "operation": "trim"
+        },
+        {
+          "operation": "remove_suffix",
+          "value": " - Remastered"
+        },
+        {
+          "operation": "remove_parenthetical_containing",
+          "value": "Remaster"
+        }
+      ]
+    }
+  ],
+  "announcement": {
+    "id": "v40-beta30-major-change-notice",
+    "title": "【お知らせ】v4.0-beta3.0 の大きな変更について",
+    "body": "次回の v4.0-beta3.0 では、ウィジェットの M3 / One UI 統合（個別デザイン対応）や設定・at Music・遷移アニメなど、根本から大きく変わります。\n\n不具合が起きる可能性がありますが、ご容赦ください。気づいた点は「設定 > バグ報告」から教えてもらえると助かります。",
+    "minVersion": "4.0-beta0.0",
+    "maxVersion": "4.0-beta2.2",
+    "expiresAt": 1804896000000
+  },
+  "widgetPresets": []
+}
