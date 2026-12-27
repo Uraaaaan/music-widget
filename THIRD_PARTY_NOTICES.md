@@ -1,22 +1,45 @@
-# 第三者ライブラリのライセンス表示（THIRD_PARTY_NOTICES）
+# 第三者ソフトウェア・フォントのライセンス表示
 
-Music Widget（`com.musicwidget.app`）は、以下のオープンソースライブラリを
-含んでビルドされます。各ライブラリの著作権は、それぞれの著作権者に帰属します。
+対象アプリ: **Music Widget** (`com.musicwidget.app`)
 
-このファイルは `v3.2` の時点で、Gradle の `releaseRuntimeClasspath`
-（アプリに実際に含まれる依存関係。推移的依存を含む）と
-`debugUnitTestRuntimeClasspath`（テストのみ）を解決して作成しました。
+対象バージョン: **v4.0-beta6.0**（versionCode 84）
 
-> 本リポジトリはソースコードの閲覧を目的として公開しています。
-> Music Widget 本体にはオープンソースライセンスを付与していません。
-> 本ファイルは、アプリが利用している第三者ライブラリの表示であり、
-> アプリ本体のソースコードにライセンスを与えるものではありません。
+## リポジトリと本ファイルについて
 
-## 1. アプリに含まれるライブラリ（releaseRuntimeClasspath）
+公開リポジトリ [Uraaaaan/music-widget](https://github.com/Uraaaaan/music-widget) は、Music Widget の **APK 配布専用リポジトリ**です。アプリ本体のソースコードは公開していません。
 
-すべて **Apache License 2.0** です。全文は末尾に掲載しています。
+本ファイルは、アプリのビルドに使用する第三者ライブラリおよび同梱フォントについて、各ライセンスを表示するためのものです。**本ファイルは、Music Widget 本体にオープンソースライセンスを付与するものではありません。** アプリ本体の著作権および利用条件は、第三者コンポーネントのライセンスとは別に扱われます。
 
-| ライブラリ | バージョン | ライセンス | 著作権表示 | 公式リンク |
+## 依存関係の記載範囲
+
+以下は、v4.0-beta6.0 の Gradle ビルド設定で実際に依存関係を解決して得られた全依存関係です（推移的依存を含みます）。
+
+- **セクション 1**: `releaseRuntimeClasspath` に解決される全 86 件（アプリ実行時に含まれる直接依存・推移的依存）
+- **セクション 2**: `debugUnitTestRuntimeClasspath` にのみ含まれるテスト専用の 33 件（`releaseRuntimeClasspath` には含まれないもの）。このほか、release と共通する依存のうち 2 件はテスト実行時に異なるバージョンへ解決されます。
+
+Gradle プラグインやビルドツール（Android Gradle Plugin など）は、アプリの実行時依存関係ではないため、この一覧には含めていません。テスト専用依存関係は、APK に同梱されるアプリ実行時ライブラリとは区別して記載しています。
+
+### 解決方法
+
+`./gradlew :app:dependencies --configuration releaseRuntimeClasspath` および `--configuration debugUnitTestRuntimeClasspath` を実行し、あわせて Gradle で各 configuration の解決済み artifact（`resolvedArtifacts`）を確認して、`group:name:version` を実測値として一覧化しました。表のバージョンは、競合解消後の実際の解決バージョンです。
+
+## 1. アプリ実行時の依存関係（`releaseRuntimeClasspath`・推移的依存を含む）
+
+v4.0-beta6.0 の `releaseRuntimeClasspath` で実際に解決された全 86 件です。`app/build.gradle.kts` で `implementation` として直接宣言した次の 7 件と、そこから推移的に解決された依存を含みます。
+
+- `androidx.compose.material3:material3:1.4.0`
+- `androidx.compose.ui:ui:1.8.2`
+- `androidx.compose.ui:ui-graphics:1.8.2`
+- `androidx.compose.foundation:foundation:1.8.1`
+- `androidx.activity:activity-compose:1.10.1`
+- `com.google.android.material:material:1.12.0`
+- `androidx.appcompat:appcompat:1.7.0`
+
+Compose などのマルチプラットフォーム向けモジュールは、宣言したモジュール名（例: `androidx.compose.ui:ui`）ではなく、解決後にクラスパスへ載る実体 artifact（例: `androidx.compose.ui:ui-android`）の名前で記載しています。
+
+すべて **Apache License 2.0** です。全文は「4. Apache License 2.0」に掲載しています。
+
+| ライブラリ | バージョン | ライセンス | 著作権表示・権利者 | 公式情報 |
 | --- | --- | --- | --- | --- |
 | `androidx.activity:activity-compose` | 1.10.1 | Apache License 2.0 | The Android Open Source Project | https://developer.android.com/jetpack/androidx/releases/activity |
 | `androidx.activity:activity-ktx` | 1.10.1 | Apache License 2.0 | The Android Open Source Project | https://developer.android.com/jetpack/androidx/releases/activity |
@@ -105,42 +128,196 @@ Music Widget（`com.musicwidget.app`）は、以下のオープンソースラ�
 | `org.jetbrains:annotations` | 23.0.0 | Apache License 2.0 | JetBrains s.r.o. | https://central.sonatype.com/artifact/org.jetbrains/annotations/23.0.0 |
 | `org.jspecify:jspecify` | 1.0.0 | Apache License 2.0 | The JSpecify Authors | https://central.sonatype.com/artifact/org.jspecify/jspecify/1.0.0 |
 
-## 2. テストにのみ使うライブラリ（debugUnitTestRuntimeClasspath）
-
-これらは APK には含まれません（`testImplementation`）。
-
-| ライブラリ | バージョン | ライセンス | 著作権表示 | 公式リンク |
-| --- | --- | --- | --- | --- |
-| `junit:junit` | 4.13.2 | Eclipse Public License 1.0 | Copyright JUnit contributors | https://github.com/junit-team/junit4 |
-| `org.hamcrest:hamcrest-core` | 1.3 | BSD 3-Clause License | Copyright (c) 2000-2006, www.hamcrest.org | https://hamcrest.org/JavaHamcrest/ |
-| `org.robolectric:robolectric`（および `annotations` / `junit` / `nativeruntime` / `resources` / `sandbox` / `pluginapi` / `plugins-maven-dependency-resolver` / `nativeruntime-dist-compat`） | 4.16.1（nativeruntime-dist-compat は 1.0.18） | MIT License | Copyright (c) 2010-2014 Xtreme Labs, Pivotal Labs and related contributors | https://robolectric.org/ |
-| `com.google.guava:guava` | 33.4.8-jre | Apache License 2.0 | Copyright Google LLC | https://github.com/google/guava |
-| `com.google.guava:failureaccess` | 1.0.3 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/guava |
-| `com.google.auto.value:auto-value-annotations` | 1.11.0 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/auto |
-| `com.google.errorprone:error_prone_annotation` | 2.41.0 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/error-prone |
-| `com.google.errorprone:error_prone_annotations` | 2.36.0 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/error-prone |
-| `com.google.j2objc:j2objc-annotations` | 3.0.0 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/j2objc |
-| `com.google.testparameterinjector:test-parameter-injector` | 1.18 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/TestParameterInjector |
-| `org.ow2.asm:asm` / `asm-tree` / `asm-commons` | 9.8 | BSD 3-Clause License | Copyright (c) 2000-2011 INRIA, France Telecom | https://asm.ow2.io/ |
-| `com.ibm.icu:icu4j` | 77.1 | Unicode License V3 | Copyright (c) 1991-2025 Unicode, Inc. | https://icu.unicode.org/ |
-| `org.bouncycastle:bcprov-jdk18on` | 1.81 | Bouncy Castle License（MIT 系） | Copyright (c) 2000-2025 The Legion of the Bouncy Castle Inc. | https://www.bouncycastle.org/ |
-| `org.conscrypt:conscrypt-openjdk-uber` | 2.5.2 | Apache License 2.0 | Copyright Google LLC | https://github.com/google/conscrypt |
-| `com.almworks.sqlite4java:sqlite4java` | 1.0.392 | Apache License 2.0 | Copyright ALM Works | https://github.com/almworks/sqlite4java |
-| `javax.inject:javax.inject` | 1 | Apache License 2.0 | Copyright Google LLC | https://github.com/javax-inject/javax-inject |
-| `javax.annotation:javax.annotation-api` | 1.3.2 | CDDL 1.0 / GPL 2.0 with Classpath Exception | Copyright (c) Oracle and/or its affiliates | https://github.com/javaee/javax.annotation |
-| `org.jspecify:jspecify` | 1.0.0 | Apache License 2.0 | Copyright The JSpecify Authors | https://jspecify.dev/ |
-| `org.jetbrains:annotations` | 23.0.0 | Apache License 2.0 | Copyright JetBrains s.r.o. | https://github.com/JetBrains/java-annotations |
-
-## 3. AndroidX / Google のリンク
+参考リンク:
 
 - AndroidX の各ライブラリ: https://developer.android.com/jetpack/androidx
 - Google Maven: https://maven.google.com/
 - Material Components for Android: https://github.com/material-components/material-components-android
 
-## 4. Apache License 2.0 の全文
+## 2. テスト専用の依存関係（`debugUnitTestRuntimeClasspath` のうち release に含まれないもの）
+
+v4.0-beta6.0 の `debugUnitTestRuntimeClasspath` の解決結果は、プロジェクト自身（`:app`）を含めて 120 件です。内訳は、release 実行時と同一の解決結果 84 件、release と共通の名前でテスト実行時にバージョンが異なるもの 2 件（下記「テスト実行時のバージョン差異」）、本セクションのテスト専用 33 件、プロジェクト自身（`:app`）1 件です。
+
+テスト専用の依存は `testImplementation`（`junit:junit:4.13.2`、`org.robolectric:robolectric:4.16.1`）とその推移的依存で、Release APK には含まれません。
+
+| ライブラリ | バージョン | ライセンス | 著作権表示・権利者 | 公式情報 |
+| --- | --- | --- | --- | --- |
+| `androidx.test.espresso:espresso-idling-resource` | 3.7.0 | Apache License 2.0 | The Android Open Source Project | https://developer.android.com/jetpack/androidx/releases/test |
+| `androidx.test:monitor` | 1.8.0 | Apache License 2.0 | The Android Open Source Project | https://developer.android.com/jetpack/androidx/releases/test |
+| `com.almworks.sqlite4java:sqlite4java` | 1.0.392 | Apache License 2.0 | ALM Works | https://github.com/almworks/sqlite4java |
+| `com.google.auto.value:auto-value-annotations` | 1.11.0 | Apache License 2.0 | Google LLC | https://github.com/google/auto |
+| `com.google.errorprone:error_prone_annotation` | 2.41.0 | Apache License 2.0 | Google LLC | https://github.com/google/error-prone |
+| `com.google.guava:failureaccess` | 1.0.3 | Apache License 2.0 | Google LLC | https://github.com/google/guava |
+| `com.google.guava:guava` | 33.4.8-jre | Apache License 2.0 | Google LLC | https://github.com/google/guava |
+| `com.google.j2objc:j2objc-annotations` | 3.0.0 | Apache License 2.0 | Google LLC | https://github.com/google/j2objc |
+| `com.google.testparameterinjector:test-parameter-injector` | 1.18 | Apache License 2.0 | Google LLC | https://github.com/google/TestParameterInjector |
+| `com.ibm.icu:icu4j` | 77.1 | Unicode License V3 | Unicode, Inc. | https://icu.unicode.org/ |
+| `javax.annotation:javax.annotation-api` | 1.3.2 | CDDL 1.0 / GPL 2.0 with Classpath Exception | Oracle and/or its affiliates | https://github.com/javaee/javax.annotation |
+| `javax.inject:javax.inject` | 1 | Apache License 2.0 | Google LLC | https://github.com/javax-inject/javax-inject |
+| `junit:junit` | 4.13.2 | Eclipse Public License 1.0 | JUnit contributors | https://github.com/junit-team/junit4 |
+| `org.bouncycastle:bcprov-jdk18on` | 1.81 | Bouncy Castle License（MIT 系） | The Legion of the Bouncy Castle Inc. | https://www.bouncycastle.org/ |
+| `org.conscrypt:conscrypt-openjdk-uber` | 2.5.2 | Apache License 2.0 | Google LLC | https://github.com/google/conscrypt |
+| `org.hamcrest:hamcrest-core` | 1.3 | BSD 3-Clause License | hamcrest.org | https://hamcrest.org/JavaHamcrest/ |
+| `org.ow2.asm:asm` | 9.8 | BSD 3-Clause License | INRIA, France Telecom | https://asm.ow2.io/ |
+| `org.ow2.asm:asm-commons` | 9.8 | BSD 3-Clause License | INRIA, France Telecom | https://asm.ow2.io/ |
+| `org.ow2.asm:asm-tree` | 9.8 | BSD 3-Clause License | INRIA, France Telecom | https://asm.ow2.io/ |
+| `org.robolectric:annotations` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:junit` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:nativeruntime` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:nativeruntime-dist-compat` | 1.0.18 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:pluginapi` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:plugins-maven-dependency-resolver` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:resources` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:robolectric` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:sandbox` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:shadowapi` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:shadows-framework` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:utils` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.robolectric:utils-reflector` | 4.16.1 | MIT License | Xtreme Labs、Pivotal Labs、Google Inc. および貢献者 | https://robolectric.org/ |
+| `org.yaml:snakeyaml` | 2.4 | Apache License 2.0 | SnakeYAML Project | https://bitbucket.org/snakeyaml/snakeyaml |
+
+### テスト実行時のバージョン差異（release と共通の依存）
+
+次の 2 件は、`debugUnitTestRuntimeClasspath` では release 実行時と異なるバージョンに解決されます。いずれも Apache License 2.0 です。
+
+| ライブラリ | release 実行時 | debugUnitTestRuntimeClasspath（テスト実行時） | 著作権表示・権利者 | 公式情報 |
+| --- | --- | --- | --- | --- |
+| `com.google.errorprone:error_prone_annotations` | 2.15.0 | 2.36.0 | Google LLC | https://github.com/google/error-prone |
+| `com.google.guava:listenablefuture` | 1.0 | 9999.0-empty-to-avoid-conflict-with-guava | Google LLC | https://github.com/google/guava |
+
+### Apache License 2.0 以外のライセンス（テスト専用依存）
+
+上記のテスト専用依存のうち、Apache License 2.0 以外のライセンスのライブラリは次のとおりです。配布条件の原文は、表のリンク先を参照してください。
+
+| ライブラリ | ライセンス | ライセンス原文・公式情報 |
+| --- | --- | --- |
+| `junit:junit` | Eclipse Public License 1.0 | https://github.com/junit-team/junit4/blob/main/LICENSE-junit.txt |
+| `org.robolectric:*`（13 件） | MIT License | https://github.com/robolectric/robolectric/blob/master/LICENSE |
+| `org.hamcrest:hamcrest-core` | BSD 3-Clause License | https://hamcrest.org/JavaHamcrest/ |
+| `org.ow2.asm:asm` / `asm-tree` / `asm-commons` | BSD 3-Clause License | https://asm.ow2.io/ |
+| `com.ibm.icu:icu4j` | Unicode License V3 | https://icu.unicode.org/ |
+| `org.bouncycastle:bcprov-jdk18on` | Bouncy Castle License（MIT 系） | https://www.bouncycastle.org/ |
+| `javax.annotation:javax.annotation-api` | CDDL 1.0 / GPL 2.0 with Classpath Exception | https://github.com/javaee/javax.annotation |
+
+参考リンク: AndroidX Test - https://developer.android.com/jetpack/androidx/releases/test
+
+## 3. 同梱フォント
+
+### Anton
+
+- 使用ファイル: `app/src/main/res/font/anton_regular.ttf`
+- 用途: at Music の見出し、再生時間、順位数字などの英数字表示
+- ライセンス: SIL Open Font License, Version 1.1
+- 取得元: [Google Fonts - Anton](https://github.com/google/fonts/tree/main/ofl/anton)
+- ライセンス原文: [`licenses/Anton-OFL.txt`](licenses/Anton-OFL.txt)
+
+フォントファイルには Basic Latin と数字を中心としたサブセットが使用されています。Anton の著作権表示と SIL Open Font License 1.1 の全文は、同梱の `licenses/Anton-OFL.txt`（および下記）を参照してください。
+
+v4.0-beta6.0 でアプリに同梱しているフォントは Anton のみです（`app/src/main/res/font/` の `anton_regular.ttf`、`licenses/` の `Anton-OFL.txt`）。
+
+### SIL Open Font License 1.1（Anton）
 
 ```
+Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
 
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+## 4. Apache License 2.0
+
+以下は Apache License 2.0 の全文です。
+
+```
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -346,109 +523,4 @@ Music Widget（`com.musicwidget.app`）は、以下のオープンソースラ�
 
 ---
 
-## Anton (res/font/anton_regular.ttf)
-
-- 用途: at Music の見出し・大きな再生時間・順位数字（英数字）の表示
-- ライセンス: SIL Open Font License, Version 1.1
-- 取得元: https://github.com/google/fonts/tree/main/ofl/anton
-- 同梱ファイル: `app/src/main/res/font/anton_regular.ttf`（Basic Latin と数字にサブセット済み）、`licenses/Anton-OFL.txt`
-
-```
-Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
-
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
-
-
------------------------------------------------------------
-SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
------------------------------------------------------------
-
-PREAMBLE
-The goals of the Open Font License (OFL) are to stimulate worldwide
-development of collaborative font projects, to support the font creation
-efforts of academic and linguistic communities, and to provide a free and
-open framework in which fonts may be shared and improved in partnership
-with others.
-
-The OFL allows the licensed fonts to be used, studied, modified and
-redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
-redistributed and/or sold with any software provided that any reserved
-names are not used by derivative works. The fonts and derivatives,
-however, cannot be released under any other type of license. The
-requirement for fonts to remain under this license does not apply
-to any document created using the fonts or their derivatives.
-
-DEFINITIONS
-"Font Software" refers to the set of files released by the Copyright
-Holder(s) under this license and clearly marked as such. This may
-include source files, build scripts and documentation.
-
-"Reserved Font Name" refers to any names specified as such after the
-copyright statement(s).
-
-"Original Version" refers to the collection of Font Software components as
-distributed by the Copyright Holder(s).
-
-"Modified Version" refers to any derivative made by adding to, deleting,
-or substituting -- in part or in whole -- any of the components of the
-Original Version, by changing formats or by porting the Font Software to a
-new environment.
-
-"Author" refers to any designer, engineer, programmer, technical
-writer or other person who contributed to the Font Software.
-
-PERMISSION & CONDITIONS
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of the Font Software, to use, study, copy, merge, embed, modify,
-redistribute, and sell modified and unmodified copies of the Font
-Software, subject to the following conditions:
-
-1) Neither the Font Software nor any of its individual components,
-in Original or Modified Versions, may be sold by itself.
-
-2) Original or Modified Versions of the Font Software may be bundled,
-redistributed and/or sold with any software, provided that each copy
-contains the above copyright notice and this license. These can be
-included either as stand-alone text files, human-readable headers or
-in the appropriate machine-readable metadata fields within text or
-binary files as long as those fields can be easily viewed by the user.
-
-3) No Modified Version of the Font Software may use the Reserved Font
-Name(s) unless explicit written permission is granted by the corresponding
-Copyright Holder. This restriction only applies to the primary font name as
-presented to the users.
-
-4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-Software shall not be used to promote, endorse or advertise any
-Modified Version, except to acknowledge the contribution(s) of the
-Copyright Holder(s) and the Author(s) or with their explicit written
-permission.
-
-5) The Font Software, modified or unmodified, in part or in whole,
-must be distributed entirely under this license, and must not be
-distributed under any other license. The requirement for fonts to
-remain under this license does not apply to any document created
-using the Font Software.
-
-TERMINATION
-This license becomes null and void if any of the above conditions are
-not met.
-
-DISCLAIMER
-THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
-OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
-COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
-DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
-OTHER DEALINGS IN THE FONT SOFTWARE.
-```
-
----
-
-最終更新: 2026年12月22日（v4.0-beta2.1）
+最終更新: 2026年12月27日（v4.0-beta6.0）
